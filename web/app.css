@@ -49,6 +49,7 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 .acerca .version { margin: 8px 0 12px; color: var(--tenue); }
 .estado-actualizacion { margin-top: 16px; color: var(--tenue); }
 .acciones-acerca { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.acciones-acerca .boton.principal { height: 44px; }
 .office { width: min(504px, calc(100% - 32px)); max-height: calc(100% - 32px); }
 .office > :not(:first-child) { margin-top: 16px; }
 .office-campos { display: grid; gap: 12px; }
