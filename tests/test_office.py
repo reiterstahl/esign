@@ -14,6 +14,7 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.hazmat.primitives.serialization import pkcs12
 from cryptography.x509.oid import NameOID
 
+import firma_app
 import firma_office
 from firma_movil import FirmaMovilPendiente, IdentidadMovil
 
@@ -125,10 +126,13 @@ class PruebasOffice(unittest.TestCase):
         pfx.write_bytes(pkcs12.serialize_key_and_certificates(b"prueba", clave, cert, None, serialization.NoEncryption()))
         raiz = x509.Certificate.load(cert.public_bytes(serialization.Encoding.DER))
         powershell = Path(os.environ["WINDIR"]) / "System32" / "WindowsPowerShell" / "v1.0" / "powershell.exe"
+        zona = b"[ZoneTransfer]\r\nZoneId=3\r\n"
         for sufijo in ARCHIVOS:
             with self.subTest(sufijo=sufijo):
                 origen = self.carpeta / ("original" + sufijo)
                 crear_paquete(origen)
+                if sufijo == ".docx":
+                    Path(f"{origen}:Zone.Identifier").write_bytes(zona)
                 sesion = firma_office.preparar_office(origen, IDENTIDAD)
                 resultado = subprocess.run(
                     [str(powershell), "-NoProfile", "-NonInteractive", "-Command", FIRMAR_OPC_PRUEBA],
@@ -141,4 +145,13 @@ class PruebasOffice(unittest.TestCase):
                     otra = firma_office.SesionOffice(origen, sesion.archivo, IdentidadMovil("Otra Persona", "1-0123-4567", "Cédula"),
                                                     sesion.original, sesion.estado_archivo)
                     firma_office.verificar_office(otra, sesion.archivo, raices=[raiz])
+                if sufijo == ".docx":
+                    with (patch.object(firma_app, "cargar_identidad", return_value=None),
+                          patch.object(firma_app, "guardar_identidad"),
+                          patch.object(firma_app, "verificar_office", side_effect=lambda s, a: firma_office.verificar_office(s, a, [raiz]))):
+                        app = firma_app.Aplicacion()
+                        app._office_sesion = sesion
+                        salida = app._guardar_office(sesion.archivo)
+                    destino = self.carpeta / salida["archivo"]
+                    self.assertEqual(Path(f"{destino}:Zone.Identifier").read_bytes(), zona)
                 self.assertFalse(firma_office.leer_paquete(origen).firmas)

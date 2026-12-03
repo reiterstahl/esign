@@ -539,6 +539,9 @@ class Aplicacion:
             if esperar_escritura and not is_zipfile(copia):
                 raise FirmaMovilPendiente("GAUDI todavía está guardando el documento.")
             verificar_office(sesion, copia)
+            if sesion.zona_windows is not None:
+                # Al abrir la copia, Office conserva la información sobre la procedencia del archivo.
+                Path(f"{copia}:Zone.Identifier").write_bytes(sesion.zona_windows)
             destino = _ruta_libre(sesion.origen.with_name(f"{sesion.origen.stem}-firmado{sufijo}"))
             publicar_copia(copia, destino)
         self._office_copia, self._office_sesion, self._identidad = destino, None, sesion.identidad

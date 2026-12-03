@@ -93,6 +93,7 @@ class SesionOffice:
     identidad: IdentidadMovil
     original: PaqueteOffice
     estado_archivo: tuple[int, int]
+    zona_windows: bytes | None = None
 
 
 def _uri(nombre):
@@ -183,12 +184,18 @@ def preparar_office(origen, identidad):
     try:
         copyfile(origen, archivo)
         original = leer_paquete(archivo)
+        zona = None
+        if os.name == "nt":
+            try:
+                zona = Path(f"{origen}:Zone.Identifier").read_bytes()
+            except FileNotFoundError:
+                pass
     except (ValueError, OSError):
         archivo.unlink(missing_ok=True)
         carpeta.rmdir()
         raise
     estado = archivo.stat()
-    return SesionOffice(origen, archivo, identidad, original, (estado.st_size, estado.st_mtime_ns))
+    return SesionOffice(origen, archivo, identidad, original, (estado.st_size, estado.st_mtime_ns), zona)
 
 
 def _firmas_opc(archivo):
