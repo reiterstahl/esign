@@ -10,11 +10,14 @@ from io import BytesIO
 import json
 import os
 from pathlib import Path
+from shutil import copyfile
 import subprocess
+from tempfile import TemporaryDirectory
 from threading import Lock
 from time import sleep
 from uuid import uuid4
 import webbrowser
+from zipfile import is_zipfile
 
 import pkcs11
 import pypdfium2 as pdfium
@@ -30,8 +33,9 @@ from firma_movil import (
     TIPOS_IDENTIFICACION, FirmaMovilPendiente, IdentidadMovil, carpeta_datos, cargar_identidad, guardar_identidad,
     guardar_json, guardar_respuesta_gaudi, iniciar_gaudi, preparar_para_gaudi, verificar_respuesta_gaudi,
 )
+from firma_office import FILTRO_OFFICE, TIPOS_OFFICE, preparar_office, verificar_office
 from firma_visible import RAIZ_NACIONAL, AvisoVisible, TarjetaNoDisponible, datos_certificado, detectar_tarjeta
-from firmar_pdf import firmar_con_pkcs11, load_certs_from_pemder
+from firmar_pdf import firmar_con_pkcs11, load_certs_from_pemder, publicar_copia
 
 
 WEB = Path(__file__).with_name("web")
@@ -111,6 +115,9 @@ class Aplicacion:
         self._tarjeta = None
         self._cerrojo_tarjeta = Lock()
         self._sesion = None
+        self._office_origen = None
+        self._office_sesion = None
+        self._office_copia = None
         self._ocupado = Lock()
 
     # Documento
@@ -391,15 +398,21 @@ class Aplicacion:
 
     # GAUDI
 
-    @_responder
-    def preparar_gaudi(self, opciones):
-        persona = opciones["persona"]
+    @staticmethod
+    def _identidad_para_firmar(persona):
         identidad = IdentidadMovil(
             " ".join(persona["nombre"].split()), persona["identificacion"].strip(), persona["tipo"],
         )
         if not identidad.nombre or not identidad.identificacion or identidad.tipo not in TIPOS_IDENTIFICACION:
             raise ValueError("Ingresá el nombre y la identificación del certificado.")
+        return identidad
+
+    @_responder
+    def preparar_gaudi(self, opciones):
+        identidad = self._identidad_para_firmar(opciones["persona"])
         with self._operacion():
+            if self._office_sesion is not None:
+                raise ValueError("Terminá o cancelá la solicitud de Office antes de enviar este PDF.")
             if opciones.get("huella") and huella_documento(self._contenido).hex() != opciones["huella"]:
                 raise ValueError("El PDF cambió desde que guardaste el aviso. Revisá la posición otra vez.")
             indice, recuadro = self._ubicacion(opciones)
@@ -479,6 +492,102 @@ class Aplicacion:
     def cancelar_gaudi(self):
         with self._operacion():
             self._sesion = None
+
+    # Office
+
+    @_responder
+    def elegir_office(self):
+        with self._operacion():
+            if self._office_sesion is not None:
+                raise ValueError("Terminá o cancelá la solicitud de Office antes de elegir otro documento.")
+            referencia = self._office_origen or self._origen
+            rutas = self._ventana.create_file_dialog(webview.FileDialog.OPEN, directory=str(referencia.parent) if referencia else "",
+                                                    file_types=FILTRO_OFFICE)
+            if rutas:
+                ruta = Path(rutas if isinstance(rutas, str) else rutas[0]).resolve()
+                if ruta.suffix.lower() not in TIPOS_OFFICE or not ruta.is_file():
+                    raise ValueError("Elegí un archivo .docx, .xlsx o .pptx.")
+                self._office_origen, self._office_copia = ruta, None
+                return {"archivo": ruta.name, "carpeta": str(ruta.parent)}
+
+    @_responder
+    def enviar_office(self, persona):
+        identidad = self._identidad_para_firmar(persona)
+        with self._operacion():
+            if self._office_origen is None:
+                raise ValueError("Elegí el documento de Office que querés firmar.")
+            if self._office_sesion is not None or self._sesion is not None:
+                raise ValueError("Terminá o cancelá la solicitud pendiente de GAUDI.")
+            sesion = preparar_office(self._office_origen, identidad)
+            self._office_sesion = sesion
+            return {"abierta": iniciar_gaudi(sesion.archivo), "archivo": sesion.archivo.name,
+                    "carpeta": str(sesion.archivo.parent)}
+
+    def _sesion_office_activa(self):
+        if self._office_sesion is None:
+            raise ValueError("Enviá el documento a GAUDI antes de comprobar la firma.")
+        return self._office_sesion
+
+    def _guardar_office(self, archivo, *, esperar_escritura=False):
+        sesion = self._sesion_office_activa()
+        sufijo = sesion.origen.suffix
+        if archivo.suffix.lower() != sufijo.lower():
+            raise ValueError(f"Elegí la copia firmada en formato {sufijo}.")
+        with TemporaryDirectory(prefix=".office-", dir=sesion.origen.parent) as carpeta:
+            copia = Path(carpeta) / ("resultado" + sufijo)
+            copyfile(archivo, copia)
+            if esperar_escritura and not is_zipfile(copia):
+                raise FirmaMovilPendiente("GAUDI todavía está guardando el documento.")
+            verificar_office(sesion, copia)
+            destino = _ruta_libre(sesion.origen.with_name(f"{sesion.origen.stem}-firmado{sufijo}"))
+            publicar_copia(copia, destino)
+        self._office_copia, self._office_sesion, self._identidad = destino, None, sesion.identidad
+        resultado = {"archivo": destino.name, "carpeta": str(destino.parent), "identidad": asdict(sesion.identidad)}
+        try:
+            guardar_identidad(sesion.identidad)
+        except OSError:
+            resultado["nota"] = "No se pudo guardar tu identidad para la próxima firma."
+        return resultado
+
+    @_responder
+    def comprobar_office(self):
+        with self._operacion():
+            sesion = self._sesion_office_activa()
+            carpeta = sesion.archivo.parent
+            candidatos = [sesion.archivo, *sorted(ruta for ruta in carpeta.iterdir()
+                          if ruta != sesion.archivo and ruta.suffix.lower() == sesion.archivo.suffix.lower())]
+            error = None
+            for archivo in candidatos:
+                try:
+                    estado = archivo.stat()
+                    if archivo == sesion.archivo and (estado.st_size, estado.st_mtime_ns) == sesion.estado_archivo:
+                        continue
+                    return self._guardar_office(archivo, esperar_escritura=True)
+                except (FirmaMovilPendiente, FileNotFoundError, PermissionError, IsADirectoryError):
+                    continue
+                except ValueError as motivo:
+                    error = error or motivo
+            if error:
+                raise error
+            return {"pendiente": "Esperando la copia de GAUDI. Si la guardaste en otro lugar, podés elegirla."}
+
+    @_responder
+    def elegir_office_firmado(self):
+        with self._operacion():
+            sesion = self._sesion_office_activa()
+            rutas = self._ventana.create_file_dialog(webview.FileDialog.OPEN, directory=str(sesion.archivo.parent),
+                                                    file_types=FILTRO_OFFICE)
+            if rutas:
+                return self._guardar_office(Path(rutas if isinstance(rutas, str) else rutas[0]))
+
+    @_responder
+    def cancelar_office(self):
+        with self._operacion():
+            self._office_sesion = None
+
+    @_responder
+    def abrir_office_firmado(self):
+        self._abrir_archivo(self._office_copia)
 
     # Sistema
 

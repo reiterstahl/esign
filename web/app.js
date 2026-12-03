@@ -171,6 +171,7 @@ function dibujar() {
     colocarAviso();
   }
   $("abrir-otro").disabled = estado.ocupado || pantalla === "espera" || Boolean(loteGaudi);
+  $("abrir-office").disabled = $("abrir-otro").disabled;
   presionar($("estilos"), estado.estilo);
   presionar($("formatos"), estado.formato);
   presionar($("modos"), estado.modo);
@@ -637,9 +638,8 @@ async function firmar(evento) {
 
 const leerGaudi = () => ({ nombre: $("gaudi-nombre").value, identificacion: $("gaudi-numero").value, tipo: $("gaudi-tipo").value });
 
-function ajustarNumeroGaudi() {
-  const campo = $("gaudi-numero");
-  const cedula = $("gaudi-tipo").value === "Cédula";
+function ajustarNumeroGaudi(campo = $("gaudi-numero"), tipo = $("gaudi-tipo").value) {
+  const cedula = tipo === "Cédula";
   campo.inputMode = cedula ? "numeric" : "text";
   campo.placeholder = cedula ? "0-0000-0000" : "";
   if (!cedula) return;
@@ -836,6 +836,127 @@ function conectarAcerca({ version, puedeActualizar }) {
   });
 }
 
+function conectarOffice(tipos) {
+  const dialogo = $("office"), campos = $("office-campos");
+  let fase = "seleccion", documento = null, timer;
+  $("office-tipo").replaceChildren(...tipos.map((tipo) => new Option(tipo, tipo)));
+
+  function mostrarFase(nueva) {
+    fase = nueva;
+    $("formulario-office").hidden = fase !== "seleccion";
+    $("office-espera").hidden = fase !== "espera";
+    $("office-listo").hidden = fase !== "listo";
+    mostrarError("error-office");
+  }
+
+  async function consultar(pedir) {
+    if (estado.ocupado) return {};
+    estado.ocupado = true;
+    for (const boton of dialogo.querySelectorAll("button")) boton.disabled = true;
+    try {
+      return await pedir();
+    } catch {
+      return { error: "No se pudo completar la operación con el documento de Office." };
+    } finally {
+      estado.ocupado = false;
+      for (const boton of dialogo.querySelectorAll("button")) boton.disabled = false;
+    }
+  }
+
+  async function elegir() {
+    const respuesta = await consultar(() => api().elegir_office());
+    if (respuesta.error) return mostrarError("error-office", respuesta.error);
+    if (!respuesta.archivo) return;
+    documento = respuesta;
+    mostrarFase("seleccion");
+    $("office-archivo").textContent = $("office-archivo").title = documento.archivo;
+    $("office-carpeta").textContent = $("office-carpeta").title = documento.carpeta;
+    const persona = estado.persona ?? { nombre: "", tipo: "Cédula", identificacion: "" };
+    $("office-nombre").value = persona.nombre;
+    $("office-tipo").value = persona.tipo;
+    $("office-numero").value = persona.identificacion;
+    ajustarNumeroGaudi($("office-numero"), $("office-tipo").value);
+    campos.hidden = false;
+    $("office-nombre").focus();
+  }
+
+  function programar() {
+    clearTimeout(timer);
+    if (dialogo.open && fase === "espera") timer = setTimeout(() => comprobar(), 2000);
+  }
+
+  async function comprobar(pedir = () => api().comprobar_office(), manual = false) {
+    if (fase !== "espera") return;
+    clearTimeout(timer);
+    if (manual) {
+      $("office-estado").textContent = "Comprobando la firma…";
+      mostrarError("error-office");
+    }
+    const respuesta = await consultar(pedir);
+    if (respuesta.error) {
+      $("office-estado").textContent = "Revisá la copia firmada en GAUDI.";
+      return mostrarError("error-office", respuesta.error);
+    }
+    if (respuesta.archivo) {
+      estado.persona = respuesta.identidad;
+      mostrarFase("listo");
+      $("office-resultado").textContent = respuesta.archivo;
+      $("office-destino").textContent = respuesta.carpeta;
+      $("office-nota-listo").textContent = respuesta.nota ?? "";
+      $("office-nota-listo").hidden = !respuesta.nota;
+      $("abrir-office-firmado").focus();
+      return;
+    }
+    if (manual) $("office-estado").textContent = respuesta.pendiente ?? `Esperando la firma de ${documento.archivo} en GAUDI.`;
+    programar();
+  }
+
+  $("abrir-office").addEventListener("click", () => {
+    dialogo.showModal();
+    if (!documento) elegir();
+    else programar();
+  });
+  $("cerrar-office").addEventListener("click", () => dialogo.close());
+  dialogo.addEventListener("cancel", (evento) => { if (estado.ocupado) evento.preventDefault(); });
+  dialogo.addEventListener("close", () => clearTimeout(timer));
+  $("elegir-office").addEventListener("click", elegir);
+  $("otro-office").addEventListener("click", elegir);
+  for (const [id, evento] of [["office-numero", "input"], ["office-tipo", "change"]]) {
+    $(id).addEventListener(evento, (e) => {
+      if (!e.isComposing) ajustarNumeroGaudi($("office-numero"), $("office-tipo").value);
+    });
+  }
+  $("formulario-office").addEventListener("submit", async (evento) => {
+    evento.preventDefault();
+    if (!documento) return;
+    const persona = { nombre: $("office-nombre").value, tipo: $("office-tipo").value,
+      identificacion: $("office-numero").value };
+    mostrarError("error-office");
+    const respuesta = await consultar(() => api().enviar_office(persona));
+    if (respuesta.error) return mostrarError("error-office", respuesta.error);
+    if (!respuesta.archivo) return;
+    mostrarFase("espera");
+    $("office-estado").textContent = `Esperando la firma de ${documento.archivo} en GAUDI.`;
+    $("office-nota").textContent = respuesta.abierta ? "" : `Elegí la copia ${respuesta.archivo} en el Agente GAUDI. Está en ${respuesta.carpeta}`;
+    $("office-nota").hidden = respuesta.abierta;
+    $("comprobar-office").focus();
+    programar();
+  });
+  $("comprobar-office").addEventListener("click", () => comprobar(() => api().comprobar_office(), true));
+  $("elegir-office-firmado").addEventListener("click", () => comprobar(() => api().elegir_office_firmado(), true));
+  $("cancelar-office").addEventListener("click", async () => {
+    clearTimeout(timer);
+    const respuesta = await consultar(() => api().cancelar_office());
+    if (respuesta.error) return mostrarError("error-office", respuesta.error);
+    mostrarFase("seleccion");
+    $("elegir-office").focus();
+  });
+  $("abrir-office-firmado").addEventListener("click", async () => {
+    const respuesta = await consultar(() => api().abrir_office_firmado());
+    if (respuesta.error) mostrarError("error-office", respuesta.error);
+  });
+}
+
 function conectar() {
   $("estilos").prepend(...Object.entries(ESTILOS).map(([id, nombre]) => {
     const boton = document.createElement("button");
@@ -933,7 +1054,7 @@ function conectar() {
   }).observe($("mesa"));
 
   document.addEventListener("keydown", (evento) => {
-    if ($("acerca").open) return;
+    if ($("acerca").open || $("office").open) return;
     if (evento.ctrlKey && evento.key.toLowerCase() === "o") { evento.preventDefault(); abrir(); }
     if (evento.key === "Escape" && !estado.ocupado && ["tarjeta", "gaudi"].includes(estado.pantalla)) ir("editor");
   });
@@ -1009,6 +1130,7 @@ async function iniciar() {
   $("gaudi-tipo").replaceChildren(...inicial.tipos.map((tipo) => new Option(tipo, tipo)));
   conectar();
   conectarAcerca(inicial);
+  conectarOffice(inicial.tipos);
   if (inicial.documento) recibirDocumento(inicial);
   else ir("inicio");
   if (inicial.aviso) mostrarError("error-inicio", inicial.aviso);

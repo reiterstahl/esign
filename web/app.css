@@ -49,6 +49,13 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 .acerca .version { margin: 8px 0 12px; color: var(--tenue); }
 .estado-actualizacion { margin-top: 16px; color: var(--tenue); }
 .acciones-acerca { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.office { width: min(504px, calc(100% - 32px)); max-height: calc(100% - 32px); }
+.office > :not(:first-child) { margin-top: 16px; }
+.office-campos { display: grid; gap: 12px; }
+#office-campos { margin-top: 16px; }
+.acciones-office { display: flex; flex-wrap: wrap; gap: 8px; }
+.office .enlace { justify-self: start; }
+#abrir-office { padding-inline: 12px; }
 .lote { flex: none; display: flex; align-items: center; gap: 14px; padding: 8px 20px; background: var(--panel); border-bottom: 1px solid var(--linea); }
 .lote select { width: min(420px, 48vw); }
 .lote .ayuda { margin-left: auto; }

@@ -35,6 +35,7 @@
     <button type="button" class="icono" id="acercar" aria-label="Acercar"><svg aria-hidden="true"><use href="#i-mas"/></svg></button>
   </div>
   <div class="grupo final">
+    <button type="button" class="boton" id="abrir-office" aria-label="Firmar documento de Office" aria-haspopup="dialog">Office</button>
     <button type="button" class="icono" id="abrir-acerca" title="Acerca de eSign" aria-label="Acerca de eSign" aria-haspopup="dialog"><svg aria-hidden="true" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7"/><path d="M10 9.6V13.3M10 6.7h.02"/></svg></button>
     <button type="button" class="icono" id="cambiar-tema"><svg aria-hidden="true" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7"/><path d="M10 3A7 7 0 0 1 10 17Z" fill="currentColor"/></svg></button>
     <button type="button" class="boton con-documento" id="abrir-otro">Agregar PDFs</button>
@@ -51,6 +52,55 @@
     <button type="button" class="boton principal" id="buscar-actualizaciones">Buscar actualizaciones</button>
     <button type="button" class="boton" id="cerrar-acerca" autofocus>Cerrar</button>
   </div>
+</dialog>
+
+<dialog class="acerca office" id="office" aria-labelledby="titulo-office">
+  <h2 class="titulo" id="titulo-office">Firmar documento de Office</h2>
+  <form id="formulario-office">
+    <div class="bloque">
+      <div class="destino">
+        <div><strong id="office-archivo"></strong><span class="ayuda" id="office-carpeta"></span></div>
+        <button type="button" class="boton" id="elegir-office">Elegir archivo</button>
+      </div>
+    </div>
+    <div class="office-campos" id="office-campos" hidden>
+      <div class="bloque">
+        <label class="etiqueta" for="office-nombre">Nombre, igual que en el certificado</label>
+        <input type="text" id="office-nombre" autocomplete="off" required>
+      </div>
+      <div class="dos-campos">
+        <div class="bloque">
+          <label class="etiqueta" for="office-tipo">Documento</label>
+          <select id="office-tipo"></select>
+        </div>
+        <div class="bloque">
+          <label class="etiqueta" for="office-numero">Número</label>
+          <input type="text" id="office-numero" autocomplete="off" required>
+        </div>
+      </div>
+      <p class="ayuda">Dejá la tarjeta conectada para firmar con ella en el Agente GAUDI. Para aprobar desde el teléfono, retirala antes de enviar.</p>
+      <button type="submit" class="boton principal" id="enviar-office">Enviar copia a GAUDI</button>
+    </div>
+  </form>
+  <div class="office-campos" id="office-espera" hidden>
+    <p id="office-estado" role="status">Completá la firma en el Agente GAUDI o desde el teléfono.</p>
+    <p class="ayuda" id="office-nota" hidden></p>
+    <div class="acciones-office">
+      <button type="button" class="boton principal" id="comprobar-office">Comprobar firma</button>
+      <button type="button" class="boton" id="elegir-office-firmado">Elegir copia firmada</button>
+    </div>
+    <button type="button" class="enlace" id="cancelar-office">Cancelar espera</button>
+  </div>
+  <div class="office-campos" id="office-listo" hidden>
+    <div class="ficha" role="status"><strong id="office-resultado"></strong><span id="office-destino"></span></div>
+    <p class="ayuda" id="office-nota-listo" hidden></p>
+    <div class="acciones-office">
+      <button type="button" class="boton principal" id="abrir-office-firmado">Abrir copia firmada</button>
+      <button type="button" class="boton" id="otro-office">Firmar otro</button>
+    </div>
+  </div>
+  <div class="error" id="error-office" role="alert" hidden></div>
+  <button type="button" class="enlace" id="cerrar-office">Cerrar</button>
 </dialog>
 
 <div class="lote" id="barra-lote" hidden>

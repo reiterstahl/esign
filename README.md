@@ -7,13 +7,13 @@
   </picture>
 </h1>
 
-**Firmá PDF en Windows con la firma digital de Costa Rica, con tu tarjeta o desde el teléfono con GAUDI.**
+**Firmá PDFs y documentos de Office en Windows con la firma digital de Costa Rica, con tu tarjeta o desde el teléfono con GAUDI.**
 
 [![Versión](https://img.shields.io/github/v/release/reiterstahl/esign?style=flat-square&label=versi%C3%B3n&color=1f5138)](https://github.com/reiterstahl/esign/releases/latest) [![Compilación](https://img.shields.io/github/actions/workflow/status/reiterstahl/esign/paquete-windows.yml?branch=main&style=flat-square&label=compilaci%C3%B3n)](https://github.com/reiterstahl/esign/actions/workflows/paquete-windows.yml) ![Windows 10 y 11 de 64 bits](https://img.shields.io/badge/Windows-10%20y%2011%20%C2%B7%2064%20bits-0078D4?style=flat-square) ![Firma PAdES B-LTA](https://img.shields.io/badge/firma-PAdES%20B--LTA-F2541B?style=flat-square) [![Licencia GPL 3.0](https://img.shields.io/badge/licencia-GPL%203.0-A42E2B?style=flat-square)](LICENSE)
 
 ### [⬇️ Descargar eSign para Windows](https://github.com/reiterstahl/esign/releases/latest/download/Instalar-eSign.exe)
 
-[Instalación](#instalación) · [Avisos](#avisos-de-firma) · [Cómo firma](#cómo-firma) · [Seguridad](#seguridad-y-privacidad) · [Desarrollo](#desarrollo)
+[Instalación](#instalación) · [Avisos](#avisos-de-firma) · [Office](#firmar-documentos-de-office) · [Cómo firma](#cómo-firma) · [Seguridad](#seguridad-y-privacidad) · [Desarrollo](#desarrollo)
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/editor-oscuro.webp"><img src="docs/img/editor-claro.webp" width="900" alt="Editor de eSign con un contrato abierto y el aviso de firma colocado sobre la línea de firma"></picture>
 
@@ -91,6 +91,14 @@ En **Acerca de eSign** (el botón ⓘ de la barra) podés ver tu versión y busc
 Seleccioná varios archivos al abrir o usá **Agregar PDFs**. Elegí cada documento en la lista, ubicá su aviso en la página que querás y pulsá **Guardar posición**. Cuando todos estén listos, elegí tarjeta o GAUDI y pulsá **Firmar todos**.
 
 Con tarjeta ingresás el PIN una vez. Con GAUDI aprobás cada solicitud en el teléfono y eSign prepara la siguiente al validar la anterior. Cada copia firmada se guarda junto a su PDF original. Si el lote se interrumpe, podés volver a los PDFs y retomar los pendientes.
+
+## Firmar documentos de Office
+
+1. Pulsá **Office** en la barra de eSign y elegí un archivo de Word (`.docx`), Excel (`.xlsx`) o PowerPoint (`.pptx`).
+2. Revisá el nombre y la identificación del certificado. Con la tarjeta conectada, completá la firma en el Agente GAUDI de Windows. Para aprobarla desde el teléfono, retirala antes de pulsar **Enviar copia a GAUDI**.
+3. eSign comprueba la firma nativa, la identidad del certificado y el contenido del documento. Si GAUDI guardó el resultado en otro lugar, usá **Elegir copia firmada**. El resultado `-firmado` queda junto al original.
+
+Los tres formatos requieren el **Agente GAUDI**. Podés ver la firma invisible desde **Archivo → Información → Ver firmas** en Office de escritorio. [Guía de Microsoft para consultar las firmas](https://support.microsoft.com/en-us/office/security-privacy/view-digital-signature-and-certificate-details).
 
 ## Cómo firma
 
@@ -172,7 +180,7 @@ Esta opción aparece en los PDF con etiquetas de accesibilidad y viene activada.
 | Qué | Cómo lo trata eSign |
 | --- | --- |
 | **PIN** | Se usa para abrir la sesión con la tarjeta. No se guarda ni aparece en los mensajes de error. |
-| **Documento** | Al firmar con tarjeta no sale de tu equipo. eSign pide los sellos de tiempo con huellas y consulta el estado del certificado. En el flujo móvil, la copia se entrega al Agente GAUDI. |
+| **Documento** | Al firmar un PDF directamente con tarjeta, eSign solicita los sellos de tiempo con huellas y consulta el estado del certificado. Para Office y para la firma móvil de PDFs, se entrega una copia al Agente GAUDI. |
 | **Confianza** | La cadena del certificado debe llegar a la [raíz nacional SHA-2](https://www.bccr.fi.cr/cr/es/firma-digital/informacion-general/certificados-de-la-autoridad-certificadora-ca.html), incluida en la aplicación, y la revocación siempre se comprueba. |
 | **Archivo de salida** | Se publica completo o no se publica. Un error a medio camino no deja un PDF incompleto. |
 
@@ -255,6 +263,7 @@ flowchart TB
 | [`firmar_pdf.py`](firmar_pdf.py) | Firma con PKCS#11, sellos de tiempo y uso desde la terminal |
 | [`firma_visible.py`](firma_visible.py) | Detección de la tarjeta, datos del certificado y aviso dentro de la firma |
 | [`firma_movil.py`](firma_movil.py) | Preparación de la copia para GAUDI y comprobación de la respuesta |
+| [`firma_office.py`](firma_office.py) | Preparación y verificación de firmas nativas en Word, Excel y PowerPoint |
 | [`gaudi_etiquetas.py`](gaudi_etiquetas.py) | Reconoce la etiqueta que GAUDI añade a algunos PDF etiquetados |
 | [`aviso_dibujo.py`](aviso_dibujo.py), [`aviso_formas.py`](aviso_formas.py), [`aviso_pdf.py`](aviso_pdf.py) | Diseños, geometría y ubicación del aviso |
 | [`aviso_fractales.py`](aviso_fractales.py), [`aviso_cielo.py`](aviso_cielo.py) | Conjuntos de Mandelbrot y Julia, y posición de las estrellas |
@@ -333,10 +342,6 @@ En cada push a `main`, GitHub Actions crea el ZIP portátil y el instalador, y p
 - el paquete `*.nupkg`
 
 El ZIP portátil es opcional y no se actualiza solo.
-
-## Próximo paso
-
-- [ ] Firma digital nativa e invisible para `.docx`, `.xlsx` y `.pptx`, verificable desde el panel **Firmas** de Word, Excel y PowerPoint.
 
 ## Licencia
 
