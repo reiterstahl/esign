@@ -188,8 +188,10 @@ def preparar_office(origen, identidad):
         if os.name == "nt":
             try:
                 zona = Path(f"{origen}:Zone.Identifier").read_bytes()
-            except FileNotFoundError:
-                pass
+            except OSError as error:
+                # Algunos sistemas de archivos no admiten flujos de datos alternativos.
+                if not isinstance(error, FileNotFoundError) and getattr(error, "winerror", None) not in {1, 50, 123}:
+                    raise
     except (ValueError, OSError):
         archivo.unlink(missing_ok=True)
         carpeta.rmdir()
