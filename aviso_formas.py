@@ -159,3 +159,160 @@ def trazo_nombre(nombre, ancho, alto, lineas):
             ))
         cinta.append(polilinea(puntos))
     return cinta
+
+
+def _hoja(x, y, angulo, largo, ancho):
+    """Folíolo con punta, que nace en (x, y)."""
+    c, s = cos(angulo), sin(angulo)
+
+    def punto(a, b):
+        return x + a * c - b * s, y + a * s + b * c
+
+    return [
+        ("M", x, y), ("C", *punto(largo * 0.15, -ancho), *punto(largo * 0.7, -ancho * 0.75), *punto(largo, 0)),
+        ("C", *punto(largo * 0.7, ancho * 0.55), *punto(largo * 0.15, ancho * 0.6), x, y), ("Z",),
+    ]
+
+
+def helecho(semilla, largo):
+    """Fronda que nace en el origen, crece hacia arriba y se enrolla. Devuelve el tallo, los nervios y las hojas."""
+    sentido = 1 if semilla[0] % 2 else -1
+    pares = 7 + semilla[1] % 7
+    inclinacion = -pi / 2 - sentido * (0.15 + semilla[2] / 255 * 0.25)
+    enrollado = 5.6 + semilla[3] / 255 * 2.6
+    apertura = 0.85 + semilla[4] / 255 * 0.45
+    vigor = 0.27 + semilla[5] / 255 * 0.17
+    caida = 0.2 + semilla[6] / 255 * 0.6
+    pasos = 240
+    x = y = 0.0
+    angulo, tallo = inclinacion, [(0.0, 0.0)]
+    rumbo = [angulo]
+    for i in range(pasos):
+        t = i / pasos
+        angulo = inclinacion + sentido * (0.75 * t + enrollado * max(0, t - 0.56) ** 2 * 5.6)
+        avance = largo / pasos
+        x, y = x + cos(angulo) * avance, y + sin(angulo) * avance
+        tallo.append((x, y))
+        rumbo.append(angulo)
+
+    nervios, hojas = [], []
+    for k in range(pares * 2):
+        t = 0.12 + 0.6 * (k / (pares * 2 - 1)) ** 0.9
+        i = min(int(t * pasos), pasos)
+        lado = 1 if k % 2 else -1
+        tamano = largo * vigor * max(0, sin(pi * (0.24 + 0.76 * (t - 0.12) / 0.61))) ** 0.8
+        if lado == sentido:
+            tamano *= 1 - 0.55 * max(0, t - 0.3) / 0.42  # El lado interior deja libre la espiral.
+        if tamano < largo * 0.012:
+            continue
+        direccion = rumbo[i] + lado * apertura * (1 - 0.25 * t)
+        px, py = tallo[i]
+        curva = [(px, py)]
+        cantidad = max(3, round(tamano / (largo * 0.026)))
+        for n in range(cantidad):
+            u = (n + 1) / cantidad
+            paso = tamano / cantidad
+            giro = direccion - lado * (0.5 - caida) * u
+            px, py = px + cos(giro) * paso, py + sin(giro) * paso
+            curva.append((px, py))
+            hoja = min(tamano * 0.22, largo * 0.052) * (1 - u) ** 0.6 + largo * 0.008
+            for cara in (-1, 1):
+                hojas += _hoja(px, py, giro + cara * 1.0, hoja, hoja * 0.24)
+        hojas += _hoja(px, py, giro, largo * 0.02, largo * 0.005)
+        nervios += polilinea(curva)
+    return polilinea(tallo), nervios, hojas
+
+
+def carreta(semilla):
+    """Rueda pintada, centrada en el origen y de radio 46. Devuelve pares (color, trazo); el color es un índice."""
+    puntas = (8, 10, 12, 16)[semilla[0] % 4]
+    tonos = [1, 2, 3, 4]
+    for i in range(3, 0, -1):
+        j = semilla[i] % (i + 1)
+        tonos[i], tonos[j] = tonos[j], tonos[i]
+    a, b, c, d = tonos
+    blanco, tinta = 5, 0
+    piezas = [(tinta, circulo(0, 0, 46)), (a, circulo(0, 0, 45))]
+
+    def polar(radio, angulo):
+        return radio * cos(angulo), radio * sin(angulo)
+
+    def petalo(angulo, desde, hasta, medio, base=0.0):
+        punta = polar(hasta, angulo)
+        cuerpo = desde + (hasta - desde) * 0.62
+        return [
+            ("M", *polar(desde, angulo - base)),
+            ("C", *polar(desde + (hasta - desde) * 0.2, angulo - medio), *polar(cuerpo, angulo - medio * 1.15), *punta),
+            ("C", *polar(cuerpo, angulo + medio * 1.15), *polar(desde + (hasta - desde) * 0.2, angulo + medio),
+             *polar(desde, angulo + base)),
+            ("Z",),
+        ]
+
+    def corona(cantidad, color, desde, hasta, medio, giro=0.0, base=0.0):
+        trazo = []
+        for k in range(cantidad):
+            trazo += petalo(2 * pi * (k + giro) / cantidad - pi / 2, desde, hasta, medio, base)
+        piezas.append((color, trazo))
+
+    def puntos(cantidad, color, radio, tamano, giro=0.0):
+        trazo = []
+        for k in range(cantidad):
+            trazo += circulo(*polar(radio, 2 * pi * (k + giro) / cantidad - pi / 2), tamano)
+        piezas.append((color, trazo))
+
+    def triangulos(cantidad, color, desde, hasta):
+        trazo = []
+        for k in range(cantidad):
+            t, m = 2 * pi * k / cantidad - pi / 2, pi / cantidad
+            trazo += polilinea([polar(desde, t - m), polar(hasta, t), polar(desde, t + m)], cerrar=True)
+        piezas.append((color, trazo))
+
+    paso = pi / puntas
+    # Borde
+    if semilla[4] % 3 == 0:
+        triangulos(puntas * 3, blanco, 45, 39.5)
+    elif semilla[4] % 3 == 1:
+        puntos(puntas * 3, blanco, 42, 1.5)
+        puntos(puntas * 3, tinta, 42, 0.6)
+    else:
+        triangulos(puntas * 2, blanco, 45, 38.8)
+        puntos(puntas * 2, d, 42.9, 1.2)
+    piezas.append((tinta, circulo(0, 0, 38.6)))
+    piezas.append((b, circulo(0, 0, 37.8)))
+    # Pétalos grandes y los que asoman entre ellos
+    corona(puntas, tinta, 15, 37.6, paso * 0.98, 0.5)
+    corona(puntas, c, 15, 36.6, paso * 0.86, 0.5)
+    corona(puntas, blanco, 15, 37.4, paso * 0.80)
+    corona(puntas, d, 15, 35.4, paso * 0.60)
+    if semilla[5] % 2:
+        corona(puntas, tinta, 19, 31, paso * 0.22)
+        puntos(puntas, blanco, 32.2, 1.0, 0.5)
+    else:
+        corona(puntas, blanco, 20, 29, paso * 0.26)
+        puntos(puntas, tinta, 30.5, 1.1, 0.5)
+    # Centro
+    piezas.append((tinta, circulo(0, 0, 19)))
+    piezas.append((a, circulo(0, 0, 18.2)))
+    if semilla[6] % 2:
+        triangulos(puntas, blanco, 18.2, 13.4)
+    else:
+        puntos(puntas, blanco, 15.7, 1.3, 0.5)
+    piezas.append((tinta, circulo(0, 0, 12.6)))
+    piezas.append((blanco, circulo(0, 0, 11.9)))
+    corona(8, c, 2, 11.4, pi / 8 * 0.95)
+    corona(8, b, 2, 8.2, pi / 8 * 0.7, 0.5)
+    piezas.append((tinta, circulo(0, 0, 3.4)))
+    piezas.append((d if d != 0 else a, circulo(0, 0, 2.6)))
+    return piezas
+
+
+def pulso(huella, ancho, alto, separacion=0.42):
+    """Una barra por cada dígito hexadecimal de la huella. La altura de la barra es el valor del dígito."""
+    digitos = [valor for byte in huella for valor in (byte >> 4, byte & 15)]
+    paso = ancho / len(digitos)
+    grosor = paso * (1 - separacion)
+    barras = []
+    for i, valor in enumerate(digitos):
+        altura = alto * (0.07 + 0.93 * valor / 15)
+        barras.append(rectangulo_redondeado(i * paso, (alto - altura) / 2, grosor, altura, min(grosor / 2, altura / 2)))
+    return barras

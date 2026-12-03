@@ -46,7 +46,9 @@ jobs:
               '_internal/web/eSign-logo.svg',
               '_internal/web/eSign-logo-oscuro.svg',
               '_internal/web/eSign-icono.svg',
-              '_internal/certificados/raiz-nacional-cr.pem'
+              '_internal/certificados/raiz-nacional-cr.pem',
+              '_internal/datos/cielo.json',
+              '_internal/datos/LICENCIA-d3-celestial.txt'
           )) {
               if (!(Test-Path -LiteralPath (Join-Path $portatil $archivo))) {
                   throw "El paquete no incluye $archivo."

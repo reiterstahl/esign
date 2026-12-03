@@ -128,12 +128,12 @@ body:not([data-pantalla="editor"]) .aviso button { display: none; }
 .bloque { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
 .subtitulo { margin-bottom: 2px; font-size: 17px; line-height: 22px; font-weight: 700; }
 .titulo { font-size: 26px; line-height: 1.1; font-weight: 700; letter-spacing: -.02em; text-wrap: balance; outline: 0; }
-.estilos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 10px; }
-.estilo { padding: 0 0 4px; display: flex; flex-direction: column; gap: 2px; border: 0; border-radius: 8px; background: transparent; overflow: hidden; font-size: 13px; line-height: 18px; font-weight: 600; }
-.estilo > span:first-child { height: 88px; display: grid; place-items: center; background: #fff; border: 1px solid var(--linea); border-radius: 8px 8px 0 0; }
-.estilo img { width: 82px; height: 82px; }
+.estilos { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px 7px; }
+.estilo { padding: 0 0 4px; display: flex; flex-direction: column; gap: 2px; border: 0; border-radius: 8px; background: transparent; overflow: hidden; font-size: 12px; line-height: 16px; font-weight: 600; }
+.estilo > span:first-child { height: 60px; display: grid; place-items: center; background: #fff; border: 1px solid var(--linea); border-radius: 8px 8px 0 0; }
+.estilo img { width: 57px; height: 57px; }
 .estilo:hover:not([aria-pressed="true"]) { background: var(--hundido); }
-.chico { padding: 8px; border: 1px solid var(--borde); border-radius: 8px; background: transparent; font-size: 13px; line-height: 17px; font-weight: 600; }
+.chico { padding: 4px; border: 1px solid var(--borde); border-radius: 8px; background: transparent; font-size: 12px; line-height: 15px; font-weight: 600; }
 .chico:hover { background: var(--hundido); }
 [data-modo="gaudi"] .solo-tarjeta, [data-modo="tarjeta"] .solo-gaudi { display: none; }
 .volver { align-self: flex-start; height: 36px; margin-left: -6px; padding: 0 12px 0 6px; display: flex; align-items: center; gap: 4px; border: 0; border-radius: 8px; background: transparent; color: var(--tenue); font-weight: 600; }
