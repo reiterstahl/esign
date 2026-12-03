@@ -1,95 +1,321 @@
+<div align="center">
+
 <h1>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="web/eSign-logo-oscuro.svg">
-    <img src="web/eSign-logo.svg" width="210" alt="eSign">
+    <img src="web/eSign-logo.svg" width="300" alt="eSign">
   </picture>
 </h1>
 
-Aplicación de Windows para firmar una copia de un PDF con firma digital de Costa Rica, mediante tarjeta o GAUDI. Si vas a continuar el desarrollo, empezá por [RETOMAR.md](RETOMAR.md).
+**Firmá PDF en Windows con la firma digital de Costa Rica, con tu tarjeta o desde el teléfono con GAUDI.**
 
-## Firmar desde la terminal
+[![Versión](https://img.shields.io/github/v/release/reiterstahl/esign?style=flat-square&label=versi%C3%B3n&color=1f5138)](https://github.com/reiterstahl/esign/releases/latest) [![Compilación](https://img.shields.io/github/actions/workflow/status/reiterstahl/esign/paquete-windows.yml?branch=main&style=flat-square&label=compilaci%C3%B3n)](https://github.com/reiterstahl/esign/actions/workflows/paquete-windows.yml) ![Windows 10 y 11 de 64 bits](https://img.shields.io/badge/Windows-10%20y%2011%20%C2%B7%2064%20bits-0078D4?style=flat-square) ![Firma PAdES B-LTA](https://img.shields.io/badge/firma-PAdES%20B--LTA-F2541B?style=flat-square)
 
-`firmar_pdf.py` firma con una tarjeta PKCS#11. Añade la razón si se indica, solicita los sellos de tiempo a TSA-SINPE e incorpora al PDF los datos para verificar la firma con el tiempo. El PIN se solicita en la terminal.
+### [⬇️ Descargar eSign para Windows](https://github.com/reiterstahl/esign/releases/latest/download/Instalar-eSign.exe)
 
-### Preparación en Windows
+[Instalación](#instalación) · [Avisos](#avisos-de-firma) · [Cómo firma](#cómo-firma) · [Seguridad](#seguridad-y-privacidad) · [Desarrollo](#desarrollo)
 
-Usá Python de la misma arquitectura que el controlador PKCS#11 y tené el lector y los [controladores de Soporte Firma Digital](https://edigital.soportefirmadigital.com/sfdj/guias) instalados. Descargá la raíz nacional SHA-2 desde la [página de certificados del BCCR](https://www.bccr.fi.cr/cr/es/firma-digital/informacion-general/certificados-de-la-autoridad-certificadora-ca.html) y guardala en esta carpeta como `raiz.crt`.
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/editor-oscuro.webp"><img src="docs/img/editor-claro.webp" width="900" alt="Editor de eSign con un contrato abierto y el aviso de firma colocado sobre la línea de firma"></picture>
 
-```powershell
-py -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+</div>
+
+## Qué hace
+
+- 💳 **Firma con tarjeta.** Detecta el lector y el certificado de firma. Solo tenés que ingresar el PIN.
+- 📱 **Firma con GAUDI.** Prepara la copia, abre el Agente GAUDI y comprueba el archivo cuando aprobás en el teléfono.
+- 🎨 **Aviso visible a tu gusto.** Hay cuatro diseños vectoriales en tres formatos. Los arrastrás y estirás sobre la página.
+- 🕒 **Validez en el tiempo.** Al firmar con tarjeta, el PDF guarda los sellos de tiempo del SINPE y los datos para verificar la firma años después.
+- 📄 **El original no se toca.** eSign siempre guarda una copia nueva y nunca reemplaza un archivo existente.
+- 🔄 **Se actualiza sola.** Descarga la versión nueva en segundo plano y la aplica la próxima vez que la abrís.
+
+<div align="center">
+<img src="docs/img/demo.webp" width="820" alt="Demostración: el aviso se arrastra por la página, cambia de formato al estirarlo y cambia de diseño desde el panel">
+</div>
+
+## Avisos de firma
+
+Cada diseño toma su forma de un dato de la firma. El texto del aviso se puede seleccionar en el PDF.
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/img/aviso-roseta.webp" alt="Aviso Roseta en formato estándar, franja y cuadro"><br><b>Roseta</b><br>Nace del nombre y la identificación. Es igual en todas las firmas de una persona.</td>
+    <td width="50%"><img src="docs/img/aviso-mosaico.webp" alt="Aviso Mosaico en formato estándar, franja y cuadro"><br><b>Mosaico</b><br>Nace de la huella SHA-256 del PDF antes de firmarlo.</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/img/aviso-dial.webp" alt="Aviso Dial en formato estándar, franja y cuadro"><br><b>Dial</b><br>Marca la hora en un reloj de 24 horas.</td>
+    <td width="50%"><img src="docs/img/aviso-trazo.webp" alt="Aviso Trazo en formato estándar, franja y cuadro"><br><b>Trazo</b><br>Nace de las letras del nombre. No lleva fondo.</td>
+  </tr>
+</table>
+
+Los formatos son **estándar**, **franja** y **cuadro**. Al estirar el aviso desde la esquina, eSign elige el que mejor calza. La razón de la firma solo se muestra en el formato estándar, al firmar con tarjeta.
+
+| Acción | Con el teclado |
+| --- | --- |
+| Abrir un PDF | <kbd>Ctrl</kbd> + <kbd>O</kbd> |
+| Mover el aviso seleccionado | <kbd>←</kbd> <kbd>↑</kbd> <kbd>→</kbd> <kbd>↓</kbd> |
+| Cambiar su tamaño | <kbd>Mayús</kbd> + flechas |
+
+**Exportar una muestra** guarda una copia sin firmar, con el aviso marcado como «Vista previa», para revisar cómo queda.
+
+## Instalación
+
+1. **Instalá el software oficial** para la forma de firmar que vayas a usar:
+
+   | Para firmar con | Necesitás |
+   | --- | --- |
+   | 💳 Tarjeta | Lector y controladores de [Soporte Firma Digital](https://edigital.soportefirmadigital.com/sfdj/index?lang=es). El portal pide la serie de la tarjeta. |
+   | 📱 GAUDI | Agente GAUDI, disponible en el [sitio del Banco Central](https://www.bccr.fi.cr/cr/es/firma-digital/certificados-de-personas-fisicas.html). |
+
+2. **Descargá y abrí [`Instalar-eSign.exe`](https://github.com/reiterstahl/esign/releases/latest/download/Instalar-eSign.exe).** Incluye todo lo demás, prepara WebView2 si hace falta y agrega eSign al menú Inicio de tu cuenta.
+
+Si el instalador no encuentra un controlador compatible ni el Agente GAUDI, te ofrece abrir el portal oficial. Después de instalar lo que falta, volvé a ejecutarlo.
+
+## Cómo firma
+
+### 💳 Con tarjeta
+
+<table>
+  <tr>
+    <td align="center" valign="top" width="33%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/tarjeta-1-oscuro.webp"><img src="docs/img/tarjeta-1-claro.webp" width="270" alt="Paso 1: revisar los datos del certificado e ingresar el PIN"></picture><br><b>1.</b> Ingresá el PIN</td>
+    <td align="center" valign="top" width="33%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/tarjeta-2-oscuro.webp"><img src="docs/img/tarjeta-2-claro.webp" width="270" alt="Paso 2: eSign firma y pide el sello de tiempo"></picture><br><b>2.</b> eSign firma y pide el sello</td>
+    <td align="center" valign="top" width="33%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/tarjeta-3-oscuro.webp"><img src="docs/img/tarjeta-3-claro.webp" width="270" alt="Paso 3: la copia firmada está lista"></picture><br><b>3.</b> Abrí o validá la copia</td>
+  </tr>
+</table>
+
+```mermaid
+sequenceDiagram
+    actor P as Persona
+    participant E as eSign
+    participant T as Tarjeta
+    participant C as Servicios del certificado
+    participant S as TSA del SINPE
+
+    P->>E: Coloca el aviso e ingresa el PIN
+    E->>C: Consulta la cadena y la revocación
+    C-->>E: Datos de validación
+    E->>T: Pide firmar la huella del documento
+    T-->>E: Firma (la clave no sale de la tarjeta)
+    E->>S: Pide el sello de tiempo de la firma
+    S-->>E: Sello de tiempo
+    E->>E: Guarda los datos de validación en el PDF
+    E->>S: Pide el sello del documento completo
+    S-->>E: Sello de archivo
+    E-->>P: contrato-firmado.pdf
 ```
 
-Configurá `$modulo` con la ruta que corresponda a tu controlador. Si tu instalación usa Smart Card Middleware, esta es una ruta posible. El primer comando muestra las etiquetas que se usan en el segundo.
+### 📱 Con GAUDI
+
+<table>
+  <tr>
+    <td align="center" valign="top" width="33%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/gaudi-1-oscuro.webp"><img src="docs/img/gaudi-1-claro.webp" width="270" alt="Paso 1: confirmar el nombre y la identificación del certificado"></picture><br><b>1.</b> Confirmá tus datos</td>
+    <td align="center" valign="top" width="33%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/gaudi-2-oscuro.webp"><img src="docs/img/gaudi-2-claro.webp" width="270" alt="Paso 2: aprobar la firma en el teléfono"></picture><br><b>2.</b> Aprobá en el teléfono</td>
+    <td align="center" valign="top" width="33%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/gaudi-3-oscuro.webp"><img src="docs/img/gaudi-3-claro.webp" width="270" alt="Paso 3: eSign comprobó la copia firmada y muestra la hora oficial"></picture><br><b>3.</b> eSign comprueba la copia</td>
+  </tr>
+</table>
+
+```mermaid
+sequenceDiagram
+    actor P as Persona
+    participant E as eSign
+    participant G as Agente GAUDI
+    participant M as Teléfono
+
+    P->>E: Coloca el aviso y confirma sus datos
+    E->>E: Prepara una copia con el aviso
+    E->>G: Abre la acción de firma
+    G->>M: Envía la solicitud
+    P->>M: Aprueba
+    M-->>G: Aprobación
+    G-->>E: PDF firmado en la carpeta de la solicitud
+    E->>E: Comprueba firma, identidad, sello y aviso
+    E-->>P: contrato-firmado-gaudi.pdf
+```
+
+- **Retirá la tarjeta del lector** antes de continuar, para que GAUDI pida la aprobación en el teléfono.
+- **Si GAUDI no se abre**, eSign te muestra la carpeta. Elegí `para-gaudi.pdf` desde el Agente GAUDI.
+- **Si GAUDI guardó la copia en otro lugar**, usá **Elegir el archivo firmado**.
+- **La hora del aviso es la de la solicitud.** La hora oficial queda en el sello del PDF y se muestra al terminar.
+- **Un PDF que ya tiene una firma** no se puede preparar para GAUDI, porque agregar el aviso cambiaría lo firmado.
+
+<details>
+<summary><b>Compatibilidad con Acrobat</b></summary>
+<br>
+
+Esta opción aparece en los PDF con etiquetas de accesibilidad y viene activada. Reescribe la copia sin esas etiquetas antes de que GAUDI la firme, porque Acrobat puede marcar el sello de tiempo como un cambio posterior. Desmarcala si necesitás conservar las etiquetas en ese documento.
+
+</details>
+
+## Seguridad y privacidad
+
+| Qué | Cómo lo trata eSign |
+| --- | --- |
+| **PIN** | Se usa para abrir la sesión con la tarjeta. No se guarda ni aparece en los mensajes de error. |
+| **Documento** | Al firmar con tarjeta no sale de tu equipo. eSign pide los sellos de tiempo con huellas y consulta el estado del certificado. En el flujo móvil, la copia se entrega al Agente GAUDI. |
+| **Confianza** | La cadena del certificado debe llegar a la [raíz nacional SHA-2](https://www.bccr.fi.cr/cr/es/firma-digital/informacion-general/certificados-de-la-autoridad-certificadora-ca.html), incluida en la aplicación, y la revocación siempre se comprueba. |
+| **Archivo de salida** | Se publica completo o no se publica. Un error a medio camino no deja un PDF incompleto. |
+
+Antes de aceptar una copia de GAUDI, eSign comprueba que:
+
+- [x] empiece con los mismos bytes del PDF que preparó;
+- [x] la firma sea íntegra, válida y de confianza;
+- [x] el nombre y la identificación del certificado coincidan con los del aviso;
+- [x] tenga un sello de tiempo verificable;
+- [x] la página del aviso se vea exactamente igual que antes de firmar.
+
+Para una comprobación independiente, usá el [validador del Banco Central](https://www.centraldirecto.fi.cr/Sitio/FVA_ValidarDocumentoPublico/ValidarDocumentoPublico). La pantalla final tiene un botón que lo abre.
+
+<details>
+<summary><b>Qué guarda eSign en tu cuenta de Windows</b></summary>
+<br>
+
+Los datos quedan en `%LOCALAPPDATA%\eSign`:
+
+| Archivo | Contenido |
+| --- | --- |
+| `identidad.json` | Nombre e identificación de la última firma verificada con GAUDI |
+| `preferencias.json` | Diseño del aviso, tema y forma de firmar |
+| `GAUDI\` | Copias preparadas para GAUDI. Podés borrarlas cuando terminés de firmar. |
+| `actualizaciones.log` | Errores al descargar actualizaciones |
+
+</details>
+
+## Desarrollo
+
+### Tecnologías
+
+<div align="center">
+
+<img src="https://img.shields.io/badge/Python%203.11-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.11"> <img src="https://img.shields.io/badge/JavaScript-F7DF1E?style=for-the-badge&logo=javascript&logoColor=black" alt="JavaScript"> <img src="https://img.shields.io/badge/HTML5-E34F26?style=for-the-badge&logo=html5&logoColor=white" alt="HTML5"> <img src="https://img.shields.io/badge/CSS-663399?style=for-the-badge&logo=css&logoColor=white" alt="CSS"> <img src="https://img.shields.io/badge/C%23-512BD4?style=for-the-badge&logo=dotnet&logoColor=white" alt="C#"> <img src="https://img.shields.io/badge/PowerShell-2E5C9A?style=for-the-badge" alt="PowerShell">
+
+<img src="https://img.shields.io/badge/pyHanko-1F5138?style=for-the-badge" alt="pyHanko"> <img src="https://img.shields.io/badge/PDFium-4285F4?style=for-the-badge&logo=googlechrome&logoColor=white" alt="PDFium"> <img src="https://img.shields.io/badge/pywebview-2A6A4A?style=for-the-badge" alt="pywebview"> <img src="https://img.shields.io/badge/WebView2-0B7A75?style=for-the-badge" alt="WebView2"> <img src="https://img.shields.io/badge/PKCS%2311-8A3B12?style=for-the-badge" alt="PKCS#11">
+
+<img src="https://img.shields.io/badge/Velopack-5B3CC4?style=for-the-badge" alt="Velopack"> <img src="https://img.shields.io/badge/PyInstaller-3F4A54?style=for-the-badge" alt="PyInstaller"> <img src="https://img.shields.io/badge/GitHub%20Actions-2088FF?style=for-the-badge&logo=githubactions&logoColor=white" alt="GitHub Actions">
+
+</div>
+
+### Arquitectura
+
+La interfaz es una página local en WebView2. Llama a los métodos públicos de `Aplicacion`, y Python dibuja tanto las páginas como el aviso. Por eso lo que ves en pantalla es el mismo dibujo que queda en el PDF.
+
+```mermaid
+flowchart TB
+    subgraph UI["Interfaz · WebView2"]
+        web["web/<br>HTML, CSS y JavaScript"]
+    end
+
+    subgraph PY["Aplicación · Python"]
+        app["firma_app.py<br>ventana y operaciones"]
+        visible["firma_visible.py<br>tarjeta y aviso visible"]
+        nucleo["firmar_pdf.py<br>firma PAdES"]
+        movil["firma_movil.py<br>preparación y comprobación"]
+        aviso["aviso_pdf.py · aviso_dibujo.py · aviso_formas.py<br>dibujo vectorial"]
+    end
+
+    subgraph EXT["Firma digital de Costa Rica"]
+        tarjeta["Tarjeta · PKCS#11"]
+        tsa["TSA del SINPE"]
+        gaudi["Agente GAUDI"]
+    end
+
+    web <-->|pywebview| app
+    app --> visible & nucleo & movil & aviso
+    visible --> aviso
+    movil --> aviso
+    visible --> tarjeta
+    nucleo --> tarjeta
+    nucleo --> tsa
+    movil --> gaudi
+```
+
+| Ruta | Contenido |
+| --- | --- |
+| [`firma_app.py`](firma_app.py) | Ventana y métodos que usa la interfaz |
+| [`firmar_pdf.py`](firmar_pdf.py) | Firma con PKCS#11, sellos de tiempo y uso desde la terminal |
+| [`firma_visible.py`](firma_visible.py) | Detección de la tarjeta, datos del certificado y aviso dentro de la firma |
+| [`firma_movil.py`](firma_movil.py) | Preparación de la copia para GAUDI y comprobación de la respuesta |
+| [`gaudi_etiquetas.py`](gaudi_etiquetas.py) | Reconoce la etiqueta que GAUDI añade a algunos PDF etiquetados |
+| [`aviso_dibujo.py`](aviso_dibujo.py), [`aviso_formas.py`](aviso_formas.py), [`aviso_pdf.py`](aviso_pdf.py) | Diseños, geometría y ubicación del aviso |
+| [`inicio_firma.py`](inicio_firma.py) | Entrada del ejecutable y actualizaciones |
+| [`web/`](web) | Interfaz, logos y fuentes |
+| [`windows/`](windows) | Lanzador, instalador y empaquetado |
+
+### Abrir desde el código
+
+Necesitás Windows y Python 3.11 de 64 bits. Cloná el repositorio y abrí el lanzador, que prepara el entorno y abre eSign:
+
+```powershell
+git clone https://github.com/reiterstahl/esign.git
+cd esign
+.\windows\Abrir-eSign.cmd
+```
+
+Con el entorno listo también podés abrirla directamente. Los tres argumentos son opcionales:
+
+```powershell
+.\.venv\Scripts\python.exe .\firma_app.py .\documento.pdf --modulo C:\ruta\al\modulo.dll --depurar
+```
+
+`--modulo` indica otro controlador PKCS#11 y `--depurar` abre las herramientas de desarrollo. Sin `--modulo`, eSign busca Smart Card Middleware y SafeSign.
+
+<details>
+<summary><b>Firmar desde la terminal</b></summary>
+<br>
+
+`firmar_pdf.py` firma con tarjeta sin abrir la ventana y sin aviso visible. Python debe tener la misma arquitectura que el controlador. El primer comando muestra las etiquetas que usa el segundo, y el PIN se pide en la terminal.
 
 ```powershell
 $modulo = 'C:\Program Files\Smart Card Middleware\bin\idoPKCS.dll'
 .\.venv\Scripts\python.exe .\firmar_pdf.py tarjetas --modulo $modulo
 
-.\.venv\Scripts\python.exe .\firmar_pdf.py firmar .\sin_firmar.pdf .\prueba-tarjeta.pdf `
+.\.venv\Scripts\python.exe .\firmar_pdf.py firmar .\documento.pdf .\documento-firmado.pdf `
   --modulo $modulo --token 'Etiqueta de la tarjeta' --certificado 'Etiqueta del certificado de firma' `
-  --raiz .\raiz.crt --razon 'He revisado este documento'
+  --raiz .\certificados\raiz-nacional-cr.pem --razon 'He revisado este documento'
 ```
 
-Elegí el certificado de **firma** de la tarjeta. Si el controlador usa otra etiqueta para la clave, indicála con `--clave`. Podés indicar archivos de certificados intermedios con `--cadena`, una vez por archivo. El prototipo necesita acceso a TSA-SINPE y a las fuentes de información de revocación indicadas por los certificados.
+Elegí el certificado de **firma** de la tarjeta. Si la clave tiene otra etiqueta, indicala con `--clave`. Para agregar certificados intermedios, usá `--cadena` una vez por archivo.
 
-La prueba se completa al guardar `prueba-tarjeta.pdf` y comprobar en el [validador del BCCR](https://www.centraldirecto.fi.cr/Sitio/FVA_ValidarDocumentoPublico/ValidarDocumentoPublico) el firmante, la integridad y los sellos de tiempo.
+</details>
 
-## Abrir la aplicación
+<details>
+<summary><b>Crear el instalador</b></summary>
+<br>
 
-En Windows, extraé el ZIP del código fuente y abrí `windows\Abrir-eSign.cmd`. El lanzador usa Python 3.11 de 64 bits, prepara el entorno local y abre eSign.
-
-Con las dependencias instaladas, abrí la ventana con:
+Con `.venv` preparado y el SDK de .NET instalado:
 
 ```powershell
-.\.venv\Scripts\python.exe .\firma_app.py
+.\windows\empaquetar.ps1
+.\windows\empaquetar-instalador.ps1
 ```
 
-La ventana usa [WebView2](https://developer.microsoft.com/microsoft-edge/webview2/), incluido en Windows 11. Podés indicar un PDF para abrirlo al iniciar, otro módulo PKCS#11 con `--modulo` o abrir las herramientas de desarrollo con `--depurar`.
+El primer comando crea `dist\eSign-Windows.zip`, la versión portátil. El segundo deja el instalador y los archivos del canal de actualización en `dist\velopack`.
 
-Abrí un PDF o soltalo sobre la ventana. Elegí la página y el aviso, arrastralo para moverlo y estirá su esquina inferior derecha para cambiar el tamaño. Con el foco en el aviso, las flechas lo mueven y **Mayús + flechas** cambian su tamaño.
+</details>
 
-## Avisos de firma
+### Publicar una versión
 
-El aviso es un dibujo vectorial con texto seleccionable. Cada diseño toma su forma de un dato de la firma:
+```mermaid
+flowchart LR
+    v["Cambiar VERSION"] --> p["Push a main"]
+    p --> ci["GitHub Actions<br>empaqueta y prueba"]
+    ci --> r["GitHub Release"]
+    r --> d["eSign la descarga<br>en segundo plano"]
+    d --> a["Se aplica al<br>volver a abrir"]
+```
 
-| Aviso | Qué lo dibuja |
-| --- | --- |
-| Roseta | El nombre y la identificación de la persona. Es igual en todas sus firmas. |
-| Mosaico | La huella SHA-256 del PDF antes de firmarlo. |
-| Dial | La hora de la firma en un reloj de 24 horas. |
-| Trazo | Las letras del nombre. No lleva fondo. |
+En cada push a `main`, GitHub Actions crea el ZIP portátil y el instalador, y prueba una actualización completa entre dos versiones. La publicación es manual. Adjuntá estos archivos de la misma compilación a un release:
 
-Todos tienen los formatos estándar, franja y cuadro. Al estirar el aviso, la aplicación elige el formato según la proporción. La razón de la firma solo se muestra en el formato estándar.
+- `Instalar-eSign.exe`
+- `releases.win.json`
+- el paquete `*.nupkg`
 
-**Exportar una muestra** guarda una copia con el aviso marcado como «Vista previa» para comprobar la posición y el diseño.
+El ZIP portátil es opcional y no se actualiza solo.
 
-## Firmar con tarjeta
+## Próximo paso
 
-Conectá el lector y pulsá **Continuar con la tarjeta**. Revisá el nombre, la identificación y el archivo de salida, e ingresá el PIN. La razón elegida se guarda como parte de la firma aunque no se muestre en el aviso.
+- [ ] Firma digital nativa e invisible para `.docx`, `.xlsx` y `.pptx`, verificable desde el panel **Firmas** de Word, Excel y PowerPoint.
 
-La aplicación incluye el [certificado raíz nacional SHA-2](https://www.bccr.fi.cr/cr/es/firma-digital/informacion-general/certificados-de-la-autoridad-certificadora-ca.html) y detecta los controladores Smart Card Middleware y SafeSign. La fecha y la hora se muestran en la zona de Costa Rica. El sello de tiempo del SINPE queda dentro del PDF para validación.
+---
 
-## Firmar desde el teléfono
-
-Elegí **GAUDI** y pulsá **Continuar con GAUDI**. Confirmá el nombre y la identificación de tu certificado, retirá la tarjeta si está conectada y prepará la copia. eSign abre la acción de firma del Agente GAUDI cuando está disponible en el Explorador. Si no aparece, elegí `para-gaudi.pdf` en el Agente GAUDI desde la carpeta que se abre.
-
-**Compatibilidad con Acrobat** viene activada para los PDF etiquetados. Reescribe la copia sin las etiquetas de accesibilidad antes de que GAUDI la firme. Podés desmarcarla para conservar esas etiquetas en ese documento. eSign pone `eSign` como productor al preparar la copia. El Agente GAUDI agrega su propia atribución durante la firma.
-
-Aprobá en tu teléfono. eSign busca automáticamente la copia firmada en la carpeta de la solicitud. Si GAUDI la guardó en otra ubicación, pulsá **Elegir el archivo firmado**. La aplicación comprueba la identificación, la firma, el sello de tiempo y que el aviso se conserve. Después guarda la copia junto al documento original y muestra la hora del sello en la pantalla de resultado. El aviso impreso indica la hora de preparación de la solicitud.
-
-Las copias temporales quedan en `%LOCALAPPDATA%\eSign\GAUDI`. En esa misma carpeta de la cuenta se guardan el nombre y la identificación de la última firma móvil verificada y las preferencias de diseño.
-
-## Paquete para Windows
-
-Descargá `Instalar-eSign.exe` desde [GitHub Releases](https://github.com/reiterstahl/esign/releases/latest). Incluye la aplicación, Python y sus bibliotecas. Velopack prepara WebView2 si hace falta, instala eSign para tu cuenta y agrega un acceso al menú Inicio.
-
-Antes de instalar, el ejecutable comprueba si encuentra un controlador de tarjeta compatible o la acción de firma del Agente GAUDI. Si falta ese requisito, abre el portal oficial que elijás. La descarga para tarjeta se hace en [Soporte Firma Digital](https://edigital.soportefirmadigital.com/sfdj/index?lang=es) con la serie y verificación que pide el portal. El [Banco Central](https://www.bccr.fi.cr/cr/es/firma-digital/certificados-de-personas-fisicas.html) ofrece el instalador del Agente GAUDI para el flujo móvil. Después de instalar los componentes oficiales, volvé a ejecutar `Instalar-eSign.exe`.
-
-En Windows, con `.venv` y el SDK de .NET instalados, ejecutá `.\windows\empaquetar.ps1` y después `.\windows\empaquetar-instalador.ps1`. El instalador usa la `-Version` indicada al empaquetar la aplicación. El ejecutable y los archivos del canal de actualización quedan en `dist\velopack`. GitHub Actions también publica la aplicación en un ZIP portátil para pruebas.
-
-GitHub Actions configura GitHub Releases como canal de actualizaciones. Para publicar una versión, actualizá `VERSION`, verificá el paquete de Windows y publicá `Instalar-eSign.exe`, `releases.win.json` y el paquete `*.nupkg` como adjuntos de la misma versión. La instalación descarga actualizaciones en segundo plano y las aplica al abrir eSign de nuevo. El perfil local se guarda en `%LOCALAPPDATA%\eSign`.
-
-## Siguiente fase
-
-Firma digital nativa invisible para los archivos `.docx`, `.xlsx` y `.pptx`, verificable desde el panel Firmas de Word, Excel y PowerPoint.
+<div align="center">
+Las capturas usan una persona y un documento ficticios. Las fuentes incluidas se distribuyen con la licencia SIL Open Font License, disponible en <a href="web/fuentes"><code>web/fuentes</code></a>.
+</div>
