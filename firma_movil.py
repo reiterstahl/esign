@@ -1,0 +1,237 @@
+from contextlib import closing
+from dataclasses import asdict, dataclass, replace
+from datetime import datetime
+from io import BytesIO
+import json
+import os
+from pathlib import Path
+import subprocess
+from tempfile import TemporaryDirectory, mkdtemp
+from unicodedata import normalize
+
+from PIL import ImageChops
+import pypdfium2 as pdfium
+
+from aviso_pdf import PDFIUM, ZONA, DatosAviso, Diseno, exportar_aviso, huella_documento
+from firma_visible import RAIZ_NACIONAL, datos_certificado
+from firmar_pdf import definir_productor, load_certs_from_pemder, publicar_copia
+from gaudi_etiquetas import politica_gaudi
+from pyhanko.pdf_utils.incremental_writer import IncrementalPdfFileWriter
+from pyhanko.pdf_utils.reader import PdfFileReader
+from pyhanko.pdf_utils.writer import copy_into_new_writer
+from pyhanko.sign.validation import validate_pdf_signature, validate_pdf_timestamp
+from pyhanko.sign.validation.dss import DocumentSecurityStore
+from pyhanko.sign.validation.status import SignatureCoverageLevel
+
+
+TIPOS_IDENTIFICACION = ("Cédula", "DIMEX", "DIDI", "Identificación")
+ACCION_GAUDI = r"""
+$ErrorActionPreference = 'Stop'
+$archivo = Get-Item -LiteralPath $env:FIRMA_PDF_GAUDI
+$shell = New-Object -ComObject Shell.Application
+$item = $shell.Namespace($archivo.DirectoryName).ParseName($archivo.Name)
+$accion = $item.Verbs() | Where-Object { $_.Name.Replace('&','').Trim() -eq 'Agente GAUDI Firmar' } | Select-Object -First 1
+if ($null -eq $accion) { exit 3 }
+$accion.DoIt()
+"""
+
+
+class FirmaMovilPendiente(ValueError):
+    pass
+
+
+@dataclass(frozen=True)
+class IdentidadMovil:
+    nombre: str
+    identificacion: str
+    tipo: str
+
+    def coincide(self, certificado):
+        datos = datos_certificado(certificado)
+
+        def normalizar(texto):
+            return "".join(c for c in normalize("NFKD", texto).casefold() if c.isalnum())
+
+        esperada = normalizar(self.identificacion)
+        firmada = normalizar(datos.identificacion)
+        if self.tipo == datos.tipo_identificacion == "Cédula":
+            esperada, firmada = esperada.lstrip("0"), firmada.lstrip("0")
+        return self.tipo == datos.tipo_identificacion and esperada == firmada and (
+            normalizar(self.nombre) == normalizar(datos.nombre)
+        )
+
+
+def carpeta_datos():
+    """Carpeta local de la cuenta. Fuera de Windows solo sirve para desarrollar la interfaz."""
+    return Path(os.environ.get("LOCALAPPDATA") or Path.home() / ".local" / "share") / "eSign"
+
+
+def cargar_identidad(ruta=None):
+    ruta = carpeta_datos() / "identidad.json" if ruta is None else ruta
+    try:
+        valores = json.loads(ruta.read_text(encoding="utf-8"))
+        identidad = IdentidadMovil(**valores)
+    except (OSError, TypeError, ValueError):
+        return None
+    campos = (identidad.nombre, identidad.identificacion, identidad.tipo)
+    if not all(isinstance(campo, str) and campo.strip() for campo in campos):
+        return None
+    return identidad if identidad.tipo in TIPOS_IDENTIFICACION else None
+
+
+def guardar_identidad(identidad, ruta=None):
+    ruta = carpeta_datos() / "identidad.json" if ruta is None else ruta
+    guardar_json(ruta, asdict(identidad))
+
+
+def guardar_json(ruta, valores):
+    ruta.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=ruta.parent, prefix=".perfil-") as carpeta:
+        temporal = Path(carpeta) / ruta.name
+        temporal.write_text(json.dumps(valores, ensure_ascii=False), encoding="utf-8")
+        temporal.replace(ruta)
+
+
+@dataclass(frozen=True)
+class SesionMovil:
+    archivo: Path
+    contenido: bytes
+    indice: int
+    identidad: IdentidadMovil
+    origen: Path | None = None
+    conserva_etiquetas: bool = False
+
+
+@dataclass(frozen=True)
+class RespuestaMovil:
+    contenido: bytes
+    hora: datetime
+    sello_del_documento: bool
+
+
+def _normalizar_para_acrobat(escritor):
+    # Quitar las referencias a etiquetas antes de reescribir la copia sin sus revisiones anteriores.
+    raiz = escritor.root
+    raiz.pop("/StructTreeRoot", None)
+    raiz.pop("/MarkInfo", None)
+    for indice in range(raiz["/Pages"]["/Count"]):
+        referencia, _ = escritor.find_page_for_modification(indice)
+        pagina = referencia.get_object()
+        pagina.pop("/StructParents", None)
+        if pagina.get("/Tabs") == "/S":
+            del pagina["/Tabs"]
+        if "/Annots" in pagina:
+            for referencia_anotacion in pagina["/Annots"]:
+                referencia_anotacion.get_object().pop("/StructParent", None)
+    copia = copy_into_new_writer(escritor)
+    copia.ensure_output_version(escritor.output_version)
+    return copia
+
+
+def preparar_para_gaudi(contenido, indice, recuadro, diseno: Diseno, identidad, *, carpeta=None, origen=None,
+                        compatibilidad_acrobat=False):
+    if PdfFileReader(BytesIO(contenido), strict=False).embedded_signatures:
+        raise ValueError("El PDF ya tiene una firma. Agregar el aviso de GAUDI cambiaría su contenido firmado.")
+    if carpeta is None:
+        carpeta = carpeta_datos() / "GAUDI"
+    carpeta.mkdir(parents=True, exist_ok=True)
+    espacio = Path(mkdtemp(prefix="firma-", dir=carpeta))
+    archivo = espacio / "para-gaudi.pdf"
+    datos = DatosAviso(identidad.nombre, identidad.identificacion, identidad.tipo, huella_documento(contenido),
+                      solicitud=datetime.now(ZONA))
+    with TemporaryDirectory(dir=espacio, prefix=".preparar-") as temporal:
+        con_aviso = Path(temporal) / "copia.pdf"
+        exportar_aviso(contenido, con_aviso, indice, recuadro, replace(diseno, mostrar_razon=False), datos)
+        with con_aviso.open("rb") as entrada, archivo.open("xb") as salida:
+            escritor = IncrementalPdfFileWriter(entrada, strict=False)
+            definir_productor(escritor)
+            if compatibilidad_acrobat:
+                escritor = _normalizar_para_acrobat(escritor)
+            conserva_etiquetas = "/StructTreeRoot" in escritor.root
+            escritor.write(salida)
+    return SesionMovil(archivo, archivo.read_bytes(), indice, identidad, origen, conserva_etiquetas)
+
+
+def iniciar_gaudi(archivo):
+    if os.name != "nt":
+        return False
+    entorno = os.environ.copy()
+    entorno["FIRMA_PDF_GAUDI"] = str(archivo)
+    windows = Path(os.environ["WINDIR"])
+    powershell = windows / "System32" / "WindowsPowerShell" / "v1.0" / "powershell.exe"
+    try:
+        resultado = subprocess.run(
+            [str(powershell), "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", ACCION_GAUDI],
+            env=entorno, capture_output=True, timeout=15, creationflags=subprocess.CREATE_NO_WINDOW,
+        )
+        if resultado.returncode == 0:
+            return True
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    subprocess.Popen(f'"{windows / "explorer.exe"}" /select,"{archivo}"')
+    return False
+
+
+def _vista_pagina(contenido, indice):
+    with PDFIUM, pdfium.PdfDocument(contenido) as pdf:
+        if pdf.get_formtype() == pdfium.raw.FORMTYPE_ACRO_FORM:
+            pdf.init_forms()
+        with closing(pdf[indice]) as pagina:
+            escala = min(2, 1800 / max(pagina.get_size()))
+            with closing(pagina.render(scale=escala)) as mapa:
+                return mapa.to_pil().convert("RGB")
+
+
+def verificar_respuesta_gaudi(sesion, archivo, raices=None, *, al_comprobar=None, esperar_escritura=False):
+    contenido = archivo.read_bytes()
+    if contenido == sesion.contenido:
+        raise FirmaMovilPendiente("GAUDI todavía no ha firmado esta copia.")
+    if not contenido.startswith(sesion.contenido):
+        raise ValueError("El archivo firmado debe corresponder al PDF que preparó eSign.")
+
+    # Un lector puede recuperar una revisión anterior mientras se escribe la última.
+    if esperar_escritura and not contenido[-1024:].rstrip(b"\x00\t\n\f\r ").endswith(b"%%EOF"):
+        raise FirmaMovilPendiente("GAUDI todavía está escribiendo el PDF.")
+    pdf = PdfFileReader(BytesIO(contenido), strict=False)
+    if not pdf.embedded_regular_signatures:
+        raise FirmaMovilPendiente("El PDF todavía no contiene una firma de GAUDI.")
+    if al_comprobar is not None:
+        al_comprobar()
+    dss = DocumentSecurityStore.read_dss(pdf)
+    raices = list(load_certs_from_pemder([RAIZ_NACIONAL])) if raices is None else raices
+    contexto = dict(trust_roots=raices, revocation_mode="require")
+    horas_documento, horas_firma = [], []
+    sellos_verificados = []
+    for sello in pdf.embedded_timestamp_signatures:
+        estado = validate_pdf_timestamp(sello, dss.as_validation_context(contexto))
+        if not (estado.intact and estado.valid and estado.trusted):
+            raise ValueError("No se pudo verificar el sello de tiempo del documento.")
+        if estado.coverage >= SignatureCoverageLevel.ENTIRE_REVISION:
+            sellos_verificados.append(sello)
+            horas_documento.append(estado.timestamp)
+    politica = politica_gaudi(sellos_verificados) if sellos_verificados else None
+    for firma in pdf.embedded_regular_signatures:
+        estado = validate_pdf_signature(firma, dss.as_validation_context(contexto), diff_policy=politica)
+        if not estado.bottom_line:
+            if estado.intact and estado.valid and estado.trusted and not estado.docmdp_ok:
+                raise ValueError("El PDF contiene cambios posteriores a la firma que eSign no pudo validar.")
+            raise ValueError("No se pudo verificar la firma de GAUDI.")
+        if not sesion.identidad.coincide(firma.signer_cert):
+            raise ValueError("El nombre o la identificación del certificado difiere del aviso preparado.")
+        sello_asociado = estado.timestamp_validity
+        if sello_asociado and sello_asociado.intact and sello_asociado.valid and sello_asociado.trusted:
+            horas_firma.append(sello_asociado.timestamp)
+    if not (horas_firma or horas_documento):
+        raise ValueError("La firma no tiene un sello de tiempo verificable.")
+    antes = _vista_pagina(sesion.contenido, sesion.indice)
+    despues = _vista_pagina(contenido, sesion.indice)
+    if antes.size != despues.size or ImageChops.difference(antes, despues).getbbox() is not None:
+        raise ValueError("La página del aviso cambió al firmar con GAUDI.")
+    return RespuestaMovil(contenido, min(horas_firma or horas_documento).astimezone(ZONA), not horas_firma)
+
+
+def guardar_respuesta_gaudi(contenido, destino):
+    with TemporaryDirectory(dir=destino.parent, prefix=".firma-") as carpeta:
+        temporal = Path(carpeta) / "resultado.pdf"
+        temporal.write_bytes(contenido)
+        publicar_copia(temporal, destino)

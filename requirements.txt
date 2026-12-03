@@ -1,0 +1,5 @@
+pyHanko[pkcs11,opentype]==0.37.0
+pypdfium2==5.15.2
+Pillow==12.3.0
+pywebview==6.2.1
+velopack==1.2.161; sys_platform == "win32"

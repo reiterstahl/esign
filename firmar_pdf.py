@@ -1,0 +1,216 @@
+import argparse
+import asyncio
+import getpass
+from io import BytesIO
+import os
+from pathlib import Path
+import sys
+from tempfile import TemporaryDirectory
+from uuid import uuid4
+import warnings
+
+import aiohttp
+import pkcs11
+from cryptography.utils import CryptographyDeprecationWarning
+
+# pyHanko importa DSA al iniciar para admitir formatos antiguos.
+with warnings.catch_warnings():
+    warnings.filterwarnings(
+        "ignore",
+        message=r"^DSA is deprecated and support will be removed in a future release\.",
+        category=CryptographyDeprecationWarning,
+        module=r"^pyhanko\.sign\.signers\.pdf_cms$",
+    )
+    from pyhanko.sign import PdfSignatureMetadata, PdfSigner
+
+from pyhanko.config.pkcs11 import PKCS11SignatureConfig, TokenCriteria
+from pyhanko.keys import load_certs_from_pemder
+from pyhanko.pdf_utils.generic import DictionaryObject, TextStringObject, pdf_name
+from pyhanko.pdf_utils.incremental_writer import IncrementalPdfFileWriter
+from pyhanko.pdf_utils.metadata import model as pdf_metadata
+from pyhanko.pdf_utils.misc import PdfError
+from pyhanko.sign.fields import SigFieldSpec, SigSeedSubFilter
+from pyhanko.sign.general import SigningError
+from pyhanko.sign.pkcs11 import PKCS11SigningContext
+from pyhanko.sign.timestamps import HTTPTimeStamper
+from pyhanko.sign.timestamps.common_utils import dummy_digest
+from pyhanko_certvalidator import ValidationContext
+from pyhanko_certvalidator.errors import PathBuildingError, ValidationError
+
+
+TSA_SINPE = "http://tsa.sinpe.fi.cr/tsahttp/"
+PRODUCTOR_PDF = "eSign"
+
+# pyHanko usa el mismo productor para XMP y para el escritor del sello de archivo.
+pdf_metadata.VENDOR = PRODUCTOR_PDF
+
+
+class SelladorConAvance(HTTPTimeStamper):
+    """Avisa cuando la tarjeta terminó de firmar y cuando llegó el sello de tiempo de la firma."""
+
+    def __init__(self, *args, avance, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.avance = avance
+        self.firma_sellada = False
+
+    async def async_timestamp(self, message_digest, md_algorithm):
+        # pyHanko pide un sello de prueba para calcular el espacio y otro para el documento completo.
+        if self.firma_sellada or message_digest == dummy_digest(md_algorithm):
+            return await super().async_timestamp(message_digest, md_algorithm)
+        self.avance("sello")
+        respuesta = await super().async_timestamp(message_digest, md_algorithm)
+        self.firma_sellada = True
+        self.avance("validacion")
+        return respuesta
+
+
+def publicar_copia(temporal, destino):
+    if os.name == "nt":
+        temporal.rename(destino)
+    else:
+        os.link(temporal, destino)
+
+
+def definir_productor(escritor):
+    clave = pdf_name("/Producer")
+    valor = TextStringObject(PRODUCTOR_PDF)
+    try:
+        info = escritor.trailer.raw_get("/Info")
+    except KeyError:
+        escritor.set_info(DictionaryObject({clave: valor}))
+    else:
+        info.get_object()[clave] = valor
+        escritor.mark_update(info)
+
+
+async def firmar_pdf(origen, destino, razon, firmante, sellador, contexto, *, aviso=None):
+    campo = f"Firma_{uuid4().hex}"
+    metadatos = PdfSignatureMetadata(
+        field_name=campo,
+        md_algorithm="sha256",
+        reason=razon,
+        subfilter=SigSeedSubFilter.PADES,
+        embed_validation_info=True,
+        use_pades_lta=True,
+        validation_context=contexto,
+    )
+    especificacion = SigFieldSpec(sig_field_name=campo)
+    estilo = None
+    if aviso is not None:
+        especificacion, estilo = aviso.preparar(origen, campo, firmante.signing_cert, razon)
+    firmador = PdfSigner(
+        metadatos,
+        firmante,
+        timestamper=sellador,
+        new_field_spec=especificacion,
+        stamp_style=estilo,
+    )
+
+    # Publicar el PDF completo de una vez y conservar cualquier archivo previo.
+    with TemporaryDirectory(dir=destino.parent, prefix=".firma-") as carpeta:
+        temporal = Path(carpeta) / "documento.pdf"
+        archivo = BytesIO(origen) if isinstance(origen, bytes) else origen.open("rb")
+        with archivo as entrada, temporal.open("wb") as salida:
+            escritor = IncrementalPdfFileWriter(entrada)
+            if escritor.prev.xrefs.hybrid_xrefs_present:
+                entrada.seek(0)
+                escritor = IncrementalPdfFileWriter(entrada, strict=False)
+            definir_productor(escritor)
+            try:
+                await firmador.async_sign_pdf(escritor, output=salida)
+            finally:
+                await contexto.aclose()
+        publicar_copia(temporal, destino)
+
+
+def listar_tarjetas(modulo):
+    tarjetas = list(pkcs11.lib(str(modulo)).get_tokens(token_flags=pkcs11.TokenFlag.TOKEN_INITIALIZED))
+    if not tarjetas:
+        print("No se detectaron tarjetas en ese módulo.")
+    for tarjeta in tarjetas:
+        print(f"Tarjeta {tarjeta.label!r}")
+        with tarjeta.open() as sesion:
+            certificados = sesion.get_objects({pkcs11.Attribute.CLASS: pkcs11.ObjectClass.CERTIFICATE})
+            for certificado in certificados:
+                print(f"  Certificado {certificado[pkcs11.Attribute.LABEL]!r}")
+
+
+async def firmar_con_tarjeta(args):
+    if not args.origen.is_file():
+        raise ValueError("El PDF de entrada no existe.")
+    if args.destino.exists():
+        raise ValueError("El archivo de salida ya existe. Elegí otro nombre.")
+    if not args.destino.parent.is_dir():
+        raise ValueError("La carpeta de salida no existe.")
+    if not sys.stdin.isatty():
+        raise ValueError("Abrí una terminal interactiva para introducir el PIN.")
+
+    raices = list(load_certs_from_pemder([args.raiz]))
+    cadena = list(load_certs_from_pemder(args.cadena))
+    configuracion = PKCS11SignatureConfig(
+        module_path=str(args.modulo),
+        token_criteria=TokenCriteria(label=args.token),
+        cert_label=args.certificado,
+        key_label=args.clave,
+        other_certs=cadena,
+    )
+    pin = getpass.getpass("PIN de la tarjeta: ")
+    await firmar_con_pkcs11(args.origen, args.destino, args.razon, configuracion, pin, raices, cadena)
+    print(f"Copia firmada guardada en {args.destino}")
+
+
+async def firmar_con_pkcs11(origen, destino, razon, configuracion, pin, raices, cadena=(), *, aviso=None,
+                            avance=lambda paso: None):
+    if not pin:
+        raise ValueError("El PIN está vacío.")
+    if destino.exists():
+        raise FileExistsError("El archivo de salida ya existe. Elegí otro nombre.")
+    if not destino.parent.is_dir():
+        raise ValueError("La carpeta de salida no existe.")
+    contexto = ValidationContext(
+        trust_roots=raices,
+        other_certs=cadena,
+        allow_fetching=True,
+        revocation_mode="require",
+    )
+    async with PKCS11SigningContext(configuracion, user_pin=pin) as firmante:
+        sellador = SelladorConAvance(TSA_SINPE, timeout=15, avance=avance)
+        await firmar_pdf(origen, destino, razon, firmante, sellador, contexto, aviso=aviso)
+
+
+def main():
+    programa = argparse.ArgumentParser(description="Prototipo de firma digital de PDF con tarjeta.")
+    comandos = programa.add_subparsers(dest="comando", required=True)
+    tarjetas = comandos.add_parser("tarjetas", help="Mostrar tarjetas y etiquetas de certificados accesibles.")
+    tarjetas.add_argument("--modulo", type=Path, required=True, help="Ruta al módulo PKCS#11 del lector.")
+
+    firma = comandos.add_parser("firmar", help="Firmar una copia del PDF con la tarjeta.")
+    firma.add_argument("origen", type=Path)
+    firma.add_argument("destino", type=Path)
+    firma.add_argument("--modulo", type=Path, required=True)
+    firma.add_argument("--token", required=True, help="Etiqueta de la tarjeta.")
+    firma.add_argument("--certificado", required=True, help="Etiqueta del certificado de firma.")
+    firma.add_argument("--clave", help="Etiqueta de la clave cuando difiere de la del certificado.")
+    firma.add_argument("--raiz", type=Path, required=True, help="Certificado raíz de confianza en DER o PEM.")
+    firma.add_argument("--cadena", type=Path, action="append", default=[], help="Certificados intermedios adicionales.")
+    firma.add_argument("--razon", help="Razón de la firma que se guardará en el PDF.")
+    args = programa.parse_args()
+    try:
+        if not args.modulo.is_file():
+            raise ValueError("El módulo PKCS#11 indicado no existe.")
+        if args.comando == "tarjetas":
+            listar_tarjetas(args.modulo.resolve())
+        else:
+            args.modulo = args.modulo.resolve()
+            asyncio.run(firmar_con_tarjeta(args))
+    except KeyboardInterrupt:
+        programa.exit(130, "\nFirma cancelada.\n")
+    except (
+        OSError, ValueError, PdfError, SigningError, pkcs11.PKCS11Error,
+        PathBuildingError, ValidationError, aiohttp.ClientError,
+    ) as error:
+        programa.exit(1, f"No se pudo completar la operación. {error or type(error).__name__}\n")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,431 @@
+"""Ventana de eSign. La interfaz está en `web/` y llama a los métodos públicos de `Aplicacion`."""
+
+import argparse
+import asyncio
+from base64 import b64encode
+from contextlib import closing, contextmanager
+from dataclasses import asdict
+from datetime import datetime
+from io import BytesIO
+import json
+import os
+from pathlib import Path
+import subprocess
+from threading import Lock
+import webbrowser
+
+import pypdfium2 as pdfium
+import webview
+from webview.dom import DOMEventHandler
+
+from aviso_pdf import (
+    CEDULA_MUESTRA, ESTILOS, FONDOS, NOMBRE_MUESTRA, PDFIUM, ZONA, DatosAviso, Diseno, Recuadro, exportar_aviso,
+    huella_documento, imagen_aviso,
+)
+from firma_movil import (
+    TIPOS_IDENTIFICACION, FirmaMovilPendiente, IdentidadMovil, carpeta_datos, cargar_identidad, guardar_identidad,
+    guardar_json, guardar_respuesta_gaudi, iniciar_gaudi, preparar_para_gaudi, verificar_respuesta_gaudi,
+)
+from firma_visible import RAIZ_NACIONAL, AvisoVisible, datos_certificado, detectar_tarjeta
+from firmar_pdf import firmar_con_pkcs11, load_certs_from_pemder
+
+
+WEB = Path(__file__).with_name("web")
+VALIDADOR = "https://www.centraldirecto.fi.cr/Sitio/FVA_ValidarDocumentoPublico/ValidarDocumentoPublico"
+LADO_MAXIMO = 5000  # Píxeles de la imagen de una página.
+
+
+def _mensaje(error):
+    if error.__cause__ is not None and type(error.__cause__).__name__ == "PinIncorrect":
+        return "El PIN es incorrecto. Revisalo antes de volver a intentar."
+    return str(error) or type(error).__name__
+
+
+def _png(contenido):
+    return "data:image/png;base64," + b64encode(contenido).decode("ascii")
+
+
+def _ruta_libre(ruta):
+    """Agrega un número cuando ya existe un archivo con ese nombre."""
+    candidata, numero = ruta, 2
+    while candidata.exists():
+        candidata = ruta.with_name(f"{ruta.stem}-{numero}{ruta.suffix}")
+        numero += 1
+    return candidata
+
+
+def _responder(metodo):
+    """Entrega a la interfaz los errores como texto, sin el PIN ni la traza."""
+    def envoltura(self, *args):
+        try:
+            return metodo(self, *args) or {}
+        except Exception as error:
+            return {"error": _mensaje(error)}
+    envoltura.__name__ = metodo.__name__
+    return envoltura
+
+
+class Aplicacion:
+    """pywebview publica los métodos sin guion bajo y llama a cada uno en su propio hilo."""
+
+    def __init__(self, modulo=None, archivo=None):
+        self._modulo = modulo
+        self._archivo_inicial = archivo
+        self._ventana = None
+        self._documento = None
+        self._contenido = None
+        self._origen = None
+        self._destino = None
+        self._copia = None
+        self._identidad = cargar_identidad()
+        self._tarjeta = None
+        self._cerrojo_tarjeta = Lock()
+        self._sesion = None
+        self._ocupado = Lock()
+
+    # Documento
+
+    def _abrir(self, ruta):
+        contenido = ruta.read_bytes()
+        with PDFIUM:
+            nuevo = pdfium.PdfDocument(contenido)
+            try:
+                if nuevo.get_formtype() == pdfium.raw.FORMTYPE_ACRO_FORM:
+                    nuevo.init_forms()
+                paginas = [nuevo.get_page_size(i) for i in range(len(nuevo))]
+                if not paginas:
+                    raise ValueError("El documento no tiene páginas.")
+            except Exception:
+                nuevo.close()
+                raise
+            if self._documento is not None:
+                self._documento.close()
+            self._documento = nuevo
+        self._contenido = contenido
+        return [{"ancho": ancho, "alto": alto} for ancho, alto in paginas]
+
+    def _abrir_original(self, ruta):
+        if self._ocupado.locked():
+            raise ValueError("Esperá a que termine la operación actual.")
+        paginas = self._abrir(ruta)
+        with PDFIUM:
+            etiquetado = bool(pdfium.raw.FPDFCatalog_IsTagged(self._documento.raw))
+        self._origen, self._copia, self._sesion, self._destino = ruta, None, None, None
+        self._ventana.set_title(f"eSign · {ruta.name}")
+        return {"documento": {"nombre": ruta.name, "paginas": paginas, "etiquetado": etiquetado}}
+
+    @_responder
+    def iniciar(self):
+        estado = {"identidad": self._identidad and asdict(self._identidad), "tipos": TIPOS_IDENTIFICACION,
+                  "preferencias": self._preferencias()}
+        if self._archivo_inicial is not None:
+            ruta, self._archivo_inicial = self._archivo_inicial, None
+            try:
+                estado |= self._abrir_original(ruta)
+            except (OSError, ValueError, pdfium.PdfiumError) as error:
+                estado["aviso"] = _mensaje(error)
+        return estado
+
+    @_responder
+    def elegir_pdf(self):
+        rutas = self._ventana.create_file_dialog(
+            webview.FileDialog.OPEN, directory=str(self._origen.parent) if self._origen else "",
+            file_types=("Documentos PDF (*.pdf)",),
+        )
+        return self._abrir_original(Path(rutas[0])) if rutas else None
+
+    def _soltar(self, evento):
+        archivos = evento.get("dataTransfer", {}).get("files", [])
+        ruta = next((a["pywebviewFullPath"] for a in archivos if a.get("pywebviewFullPath")), None)
+        if ruta is None:
+            return
+        try:
+            respuesta = self._abrir_original(Path(ruta))
+        except (OSError, ValueError, pdfium.PdfiumError) as error:
+            respuesta = {"error": _mensaje(error)}
+        self._avisar("abierto", respuesta)
+
+    @_responder
+    def pagina(self, indice, escala):
+        with PDFIUM, closing(self._documento[indice]) as pagina:
+            escala = min(escala, LADO_MAXIMO / max(pagina.get_size()))
+            with closing(pagina.render(scale=escala)) as mapa:
+                salida = BytesIO()
+                mapa.to_pil().save(salida, "PNG", compress_level=1)
+        return {"imagen": _png(salida.getvalue())}
+
+    # Aviso
+
+    def _datos_vista(self, opciones, muestra=False):
+        persona = opciones.get("persona") or {}
+        movil = opciones.get("modo") == "gaudi"
+        momento = datetime.now(ZONA).replace(second=0, microsecond=0)
+        return DatosAviso(
+            (persona.get("nombre") or "").strip() or NOMBRE_MUESTRA,
+            (persona.get("identificacion") or "").strip() or CEDULA_MUESTRA,
+            persona.get("tipo") or "Cédula",
+            huella_documento(self._contenido or b""),
+            None if movil else momento,
+            opciones.get("razon") or None,
+            muestra=muestra,
+            solicitud=momento if movil else None,
+        )
+
+    @staticmethod
+    def _diseno(opciones):
+        mostrar_razon = bool(opciones.get("mostrarRazon")) and opciones.get("modo") != "gaudi"
+        return Diseno(opciones["estilo"], opciones["formato"], opciones["fondo"], mostrar_razon)
+
+    def _ubicacion(self, opciones):
+        indice = int(opciones["pagina"])
+        with PDFIUM:
+            tamano = self._documento.get_page_size(indice)
+        return indice, Recuadro.ubicar(
+            opciones["formato"], float(opciones["x"]), float(opciones["y"]), float(opciones["escala"]), tamano,
+        )
+
+    @_responder
+    def aviso(self, opciones, escala):
+        return {"imagen": _png(imagen_aviso(self._diseno(opciones), self._datos_vista(opciones), min(escala, 12)))}
+
+    @_responder
+    def exportar_muestra(self, opciones):
+        rutas = self._ventana.create_file_dialog(
+            webview.FileDialog.SAVE, directory=str(self._origen.parent),
+            save_filename=_ruta_libre(self._origen.with_name(f"{self._origen.stem}-vista-previa.pdf")).name,
+            file_types=("Documentos PDF (*.pdf)",),
+        )
+        if not rutas:
+            return None
+        destino = self._ruta_dialogo(rutas)
+        indice, recuadro = self._ubicacion(opciones)
+        exportar_aviso(self._contenido, destino, indice, recuadro, self._diseno(opciones),
+                       self._datos_vista(opciones, muestra=True))
+        return {"archivo": destino.name}
+
+    @staticmethod
+    def _ruta_dialogo(rutas):
+        ruta = Path(rutas if isinstance(rutas, str) else rutas[0])
+        ruta = ruta if ruta.suffix.lower() == ".pdf" else ruta.with_name(ruta.name + ".pdf")
+        if ruta.exists():
+            raise ValueError("Elegí un nombre de archivo que no exista.")
+        return ruta
+
+    # Tarjeta
+
+    @_responder
+    def buscar_tarjeta(self):
+        if self._ocupado.locked():
+            raise ValueError("Esperá a que termine la operación actual.")
+        with self._cerrojo_tarjeta:
+            self._tarjeta = None
+            tarjeta = detectar_tarjeta(self._modulo)
+            datos = datos_certificado(tarjeta.signing_certificate)
+            self._tarjeta = tarjeta
+        identidad = IdentidadMovil(datos.nombre, datos.identificacion, datos.tipo_identificacion)
+        if self._identidad is None:
+            self._identidad = identidad
+        return {"identidad": asdict(identidad), "emisor": datos.cadena[-1]}
+
+    @_responder
+    def proponer_destino(self):
+        self._destino = _ruta_libre(self._origen.with_name(f"{self._origen.stem}-firmado.pdf"))
+        return {"archivo": self._destino.name, "carpeta": str(self._destino.parent)}
+
+    @_responder
+    def cambiar_destino(self):
+        rutas = self._ventana.create_file_dialog(
+            webview.FileDialog.SAVE, directory=str(self._destino.parent), save_filename=self._destino.name,
+            file_types=("Documentos PDF (*.pdf)",),
+        )
+        if not rutas:
+            return None
+        self._destino = self._ruta_dialogo(rutas)
+        return {"archivo": self._destino.name, "carpeta": str(self._destino.parent)}
+
+    @_responder
+    def firmar(self, opciones, pin):
+        if not pin:
+            raise ValueError("Ingresá el PIN de la tarjeta.")
+        if self._tarjeta is None:
+            raise ValueError("Volvé a conectar la tarjeta.")
+        with self._operacion(), self._cerrojo_tarjeta:
+            indice, recuadro = self._ubicacion(opciones)
+            raices = list(load_certs_from_pemder([RAIZ_NACIONAL]))
+            asyncio.run(firmar_con_pkcs11(
+                self._contenido, self._destino, opciones.get("razon") or None, self._tarjeta, pin, raices,
+                aviso=AvisoVisible(indice, recuadro, self._diseno(opciones)),
+                avance=lambda paso: self._avisar("avance", paso),
+            ))
+            return self._mostrar_copia(self._destino)
+
+    def _mostrar_copia(self, ruta):
+        self._copia = ruta
+        resultado = {"archivo": ruta.name, "carpeta": str(ruta.parent)}
+        try:
+            self._abrir(ruta)  # Desde acá la página se dibuja con el archivo firmado.
+            resultado["visible"] = True
+        except (OSError, ValueError, pdfium.PdfiumError):
+            pass  # La copia ya está guardada. Se conserva la vista anterior.
+        return resultado
+
+    # GAUDI
+
+    @_responder
+    def preparar_gaudi(self, opciones):
+        persona = opciones["persona"]
+        identidad = IdentidadMovil(
+            " ".join(persona["nombre"].split()), persona["identificacion"].strip(), persona["tipo"],
+        )
+        if not identidad.nombre or not identidad.identificacion or identidad.tipo not in TIPOS_IDENTIFICACION:
+            raise ValueError("Ingresá el nombre y la identificación del certificado.")
+        with self._operacion():
+            indice, recuadro = self._ubicacion(opciones)
+            self._sesion = preparar_para_gaudi(
+                self._contenido, indice, recuadro, self._diseno(opciones), identidad, origen=self._origen,
+                compatibilidad_acrobat=bool(opciones.get("compatibilidadAcrobat")),
+            )
+            return {"abierta": iniciar_gaudi(self._sesion.archivo), "carpeta": str(self._sesion.archivo.parent)}
+
+    def _verificar_gaudi(self, archivo, *, esperar_escritura=False):
+        return verificar_respuesta_gaudi(
+            self._sesion, archivo, esperar_escritura=esperar_escritura,
+            al_comprobar=lambda: self._avisar("comprobando-gaudi", None),
+        )
+
+    def _guardar_gaudi(self, respuesta):
+        sesion = self._sesion
+        destino = _ruta_libre(sesion.origen.with_name(f"{sesion.origen.stem}-firmado-gaudi.pdf"))
+        guardar_respuesta_gaudi(respuesta.contenido, destino)
+        self._identidad, self._sesion = sesion.identidad, None
+        resultado = self._mostrar_copia(destino)
+        resultado["sello"] = "Sello de tiempo del documento" if respuesta.sello_del_documento else "Hora oficial de la firma"
+        resultado["hora_sello"] = respuesta.hora.strftime("%d/%m/%Y %H:%M:%S") + " · Costa Rica"
+        notas = []
+        if sesion.conserva_etiquetas:
+            notas.append("Si Acrobat marca un cambio en el sello de tiempo, volvé a firmar con la opción de compatibilidad.")
+        try:
+            guardar_identidad(sesion.identidad)
+        except OSError:
+            notas.append("No se pudo guardar tu nombre para la próxima firma.")
+        if notas:
+            resultado["nota"] = " ".join(notas)
+        return resultado
+
+    @_responder
+    def comprobar_gaudi(self):
+        with self._operacion():
+            sesion = self._sesion
+            if sesion is None:
+                raise ValueError("Prepará una copia para GAUDI antes de comprobar la firma.")
+            # GAUDI puede devolver la firma con otro nombre en la carpeta de esta solicitud.
+            candidatos = [sesion.archivo, *sorted(
+                ruta for ruta in sesion.archivo.parent.iterdir()
+                if ruta != sesion.archivo and ruta.suffix.lower() == ".pdf"
+            )]
+            error = None
+            for archivo in candidatos:
+                try:
+                    if archivo.stat().st_size <= len(sesion.contenido):
+                        continue
+                    respuesta = self._verificar_gaudi(archivo, esperar_escritura=True)
+                except (FirmaMovilPendiente, FileNotFoundError, PermissionError, IsADirectoryError):
+                    continue
+                except ValueError as motivo:
+                    error = error or motivo
+                else:
+                    return self._guardar_gaudi(respuesta)
+            if error is not None:
+                raise error
+            return {"pendiente": "Todavía no aparece la copia firmada. Si GAUDI la guardó en otra carpeta, elegí el archivo firmado."}
+
+    @_responder
+    def elegir_gaudi(self):
+        with self._operacion():
+            if self._sesion is None:
+                raise ValueError("Prepará una copia para GAUDI antes de elegir el archivo firmado.")
+            rutas = self._ventana.create_file_dialog(
+                webview.FileDialog.OPEN, directory=str(self._sesion.archivo.parent), file_types=("Documentos PDF (*.pdf)",),
+            )
+            return self._guardar_gaudi(self._verificar_gaudi(Path(rutas[0]))) if rutas else None
+
+    @_responder
+    def cancelar_gaudi(self):
+        with self._operacion():
+            self._sesion = None
+
+    # Sistema
+
+    @_responder
+    def mostrar_en_carpeta(self):
+        if os.name == "nt":
+            subprocess.Popen(f'explorer.exe /select,"{self._copia}"')
+        else:
+            webbrowser.open(self._copia.parent.as_uri())
+
+    @_responder
+    def abrir_copia(self):
+        if os.name == "nt":
+            os.startfile(self._copia)
+        else:
+            webbrowser.open(self._copia.as_uri())
+
+    @_responder
+    def abrir_validador(self):
+        webbrowser.open(VALIDADOR)
+
+    def _preferencias(self):
+        try:
+            valores = json.loads((carpeta_datos() / "preferencias.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+        permitidos = {"estilo": ESTILOS, "fondo": FONDOS, "tema": ("claro", "oscuro"), "modo": ("tarjeta", "gaudi")}
+        if not isinstance(valores, dict):
+            return {}
+        return {clave: valores[clave] for clave, opciones in permitidos.items() if valores.get(clave) in opciones}
+
+    @_responder
+    def guardar_preferencias(self, valores):
+        guardar_json(carpeta_datos() / "preferencias.json", {
+            clave: valores.get(clave) for clave in ("estilo", "fondo", "tema", "modo")
+        })
+
+    @contextmanager
+    def _operacion(self):
+        """Impide cerrar la ventana o cambiar de documento mientras se firma."""
+        if not self._ocupado.acquire(blocking=False):
+            raise ValueError("Esperá a que termine la operación actual.")
+        try:
+            yield
+        finally:
+            self._ocupado.release()
+
+    def _avisar(self, evento, detalle):
+        self._ventana.run_js(f"window.firmaPDF.recibir({json.dumps(evento)}, {json.dumps(detalle)})")
+
+    def _conectar(self, ventana):
+        self._ventana = ventana
+        ventana.events.closing += lambda: not self._ocupado.locked()
+        ventana.events.loaded += self._al_cargar
+
+    def _al_cargar(self):
+        self._ventana.dom.document.events.drop += DOMEventHandler(self._soltar, prevent_default=True)
+
+
+def main():
+    programa = argparse.ArgumentParser(description="eSign con tarjeta o GAUDI y aviso visible.")
+    programa.add_argument("archivo", type=Path, nargs="?", help="PDF para abrir al iniciar.")
+    programa.add_argument("--modulo", type=Path, help="Ruta a un módulo PKCS#11 alternativo.")
+    programa.add_argument("--depurar", action="store_true", help="Abrir las herramientas de desarrollo.")
+    args = programa.parse_args()
+    aplicacion = Aplicacion(args.modulo, args.archivo and args.archivo.resolve())
+    ventana = webview.create_window(
+        "eSign", str(WEB / "index.html"), js_api=aplicacion, width=1280, height=860, min_size=(820, 620),
+        background_color="#DFE4DF",
+    )
+    aplicacion._conectar(ventana)
+    webview.start(http_server=True, debug=args.depurar)
+
+
+if __name__ == "__main__":
+    main()

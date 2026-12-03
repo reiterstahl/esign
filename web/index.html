@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="es" data-tema="claro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; form-action 'none'; base-uri 'none'">
+<title>eSign</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="app.css">
+<script src="app.js" defer></script>
+</head>
+<body data-pantalla="inicio">
+<svg hidden>
+  <symbol id="i-izquierda" viewBox="0 0 18 18"><path d="M11 4L6 9L11 14"/></symbol>
+  <symbol id="i-derecha" viewBox="0 0 18 18"><path d="M7 4L12 9L7 14"/></symbol>
+  <symbol id="i-menos" viewBox="0 0 18 18"><path d="M4 9H14"/></symbol>
+  <symbol id="i-mas" viewBox="0 0 18 18"><path d="M4 9H14M9 4V14"/></symbol>
+  <symbol id="i-tarjeta" viewBox="0 0 22 18"><path d="M2 2H20V16H2Z"/><path d="M5.5 6.5H10V11H5.5Z" fill="currentColor"/></symbol>
+</svg>
+
+<header class="barra">
+  <div class="marca">
+    <svg aria-hidden="true" viewBox="0 0 30 30" width="30" height="30"><path d="M6 3H19L25 9V27H6Z" stroke-width="2"/><path d="M9.5 21C12 21 15.5 12.5 13.2 12.2C10.8 12 12 21.4 15 21C17.4 20.7 17.2 17.5 18.6 17.5C19.8 17.5 19 20.5 21.5 20" stroke-width="1.8"/></svg>
+    <span>eSign</span>
+  </div>
+  <div class="nombre-documento con-documento" id="nombre-documento"></div>
+  <div class="grupo con-documento">
+    <button type="button" class="icono" id="pagina-anterior" aria-label="Página anterior"><svg aria-hidden="true"><use href="#i-izquierda"/></svg></button>
+    <span class="dato" id="pagina-actual" aria-live="polite"></span>
+    <button type="button" class="icono" id="pagina-siguiente" aria-label="Página siguiente"><svg aria-hidden="true"><use href="#i-derecha"/></svg></button>
+  </div>
+  <div class="grupo con-documento">
+    <button type="button" class="icono" id="alejar" aria-label="Alejar"><svg aria-hidden="true"><use href="#i-menos"/></svg></button>
+    <button type="button" class="dato" id="zoom" title="Ajustar a la ventana"></button>
+    <button type="button" class="icono" id="acercar" aria-label="Acercar"><svg aria-hidden="true"><use href="#i-mas"/></svg></button>
+  </div>
+  <div class="grupo final">
+    <button type="button" class="icono" id="cambiar-tema"><svg aria-hidden="true" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7"/><path d="M10 3A7 7 0 0 1 10 17Z" fill="currentColor"/></svg></button>
+    <button type="button" class="boton con-documento" id="abrir-otro">Abrir otro PDF</button>
+  </div>
+</header>
+
+<main class="inicio" id="inicio">
+  <div class="inicio-contenido">
+    <div class="hoja-inicio">
+      <div class="hoja-texto">
+        <h1>Abrí un PDF para firmarlo</h1>
+        <p>Soltalo sobre esta ventana o elegilo de tu equipo.</p>
+        <button type="button" class="boton principal" id="abrir">Abrir PDF</button>
+        <div class="error" id="error-inicio" role="alert" hidden></div>
+      </div>
+      <img id="aviso-inicio" alt="" hidden>
+    </div>
+    <div class="estado-tarjeta">
+      <svg aria-hidden="true"><use href="#i-tarjeta"/></svg>
+      <span id="estado-tarjeta" role="status">Buscando la tarjeta…</span>
+      <button type="button" class="enlace" id="buscar-tarjeta" hidden>Buscar de nuevo</button>
+    </div>
+  </div>
+</main>
+
+<div class="trabajo" id="trabajo">
+  <nav class="miniaturas" id="miniaturas" aria-label="Páginas"></nav>
+
+  <main class="mesa" id="mesa">
+    <div class="mesa-centro">
+      <div class="pagina" id="pagina">
+        <img id="imagen-pagina" alt="Página del documento" draggable="false">
+        <div class="aviso" id="aviso">
+          <img id="imagen-aviso" alt="" draggable="false">
+          <button type="button" class="aviso-mover" id="aviso-mover" aria-label="Aviso de firma. Arrastralo o usá las flechas para moverlo. Con Mayús y las flechas cambia de tamaño."></button>
+          <button type="button" class="aviso-esquina" id="aviso-esquina" aria-label="Cambiar el tamaño y el formato del aviso"><span></span></button>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <aside class="panel" aria-label="Firma">
+    <section class="paso" data-paso="editor">
+      <div class="panel-cuerpo">
+        <div class="bloque">
+          <h2 class="subtitulo">Elegí tu aviso</h2>
+          <div class="estilos" id="estilos">
+          </div>
+        </div>
+        <div class="bloque">
+          <div class="etiqueta" id="etiqueta-formato">Formato</div>
+          <div class="segmentos" id="formatos" role="group" aria-labelledby="etiqueta-formato">
+            <button type="button" data-valor="estandar">Estándar</button>
+            <button type="button" data-valor="franja">Franja</button>
+            <button type="button" data-valor="cuadro">Cuadro</button>
+          </div>
+          <div class="ayuda">Si estirás el aviso desde la esquina, el formato se adapta solo.</div>
+        </div>
+        <div class="bloque">
+          <div class="etiqueta" id="etiqueta-modo">Firmar con</div>
+          <div class="segmentos" id="modos" role="group" aria-labelledby="etiqueta-modo">
+            <button type="button" data-valor="tarjeta">Tarjeta</button>
+            <button type="button" data-valor="gaudi">GAUDI</button>
+          </div>
+        </div>
+        <div class="bloque solo-tarjeta">
+          <label class="etiqueta" for="razon">Razón de la firma</label>
+          <select id="razon">
+            <option value="">Sin indicar</option>
+            <option>Soy el autor de este documento</option>
+            <option>He revisado este documento</option>
+            <option>Estoy aprobando este documento</option>
+            <option>Certifico la precisión e integridad de este documento</option>
+            <option>Estoy de acuerdo con las condiciones definidas</option>
+          </select>
+          <label class="casilla"><input type="checkbox" id="mostrar-razon"><span>Mostrarla en el aviso estándar</span></label>
+        </div>
+        <div class="ayuda solo-gaudi">El aviso muestra la hora de la solicitud. La hora oficial queda en el sello del PDF.</div>
+      </div>
+      <div class="panel-pie">
+        <div class="error" id="error-editor" role="alert" hidden></div>
+        <div class="ayuda" id="nota-editor" role="status" hidden></div>
+        <button type="button" class="boton principal ancho" id="continuar"></button>
+        <button type="button" class="enlace" id="exportar">Exportar una muestra</button>
+      </div>
+    </section>
+
+    <form class="paso" data-paso="tarjeta" id="formulario-tarjeta">
+      <div class="panel-cuerpo amplio">
+        <button type="button" class="volver"><svg aria-hidden="true"><use href="#i-izquierda"/></svg><span>Volver al aviso</span></button>
+        <h2 class="titulo">Firmar con tarjeta</h2>
+        <div class="ficha">
+          <strong id="tarjeta-nombre"></strong>
+          <span id="tarjeta-identificacion"></span>
+          <span id="tarjeta-emisor"></span>
+        </div>
+        <div class="bloque">
+          <div class="etiqueta">Copia firmada</div>
+          <div class="destino">
+            <div><strong id="destino-archivo"></strong><span class="ayuda" id="destino-carpeta"></span></div>
+            <button type="button" class="boton" id="cambiar-destino">Cambiar</button>
+          </div>
+        </div>
+        <div class="bloque">
+          <label class="etiqueta" for="pin">PIN de la tarjeta</label>
+          <input type="password" id="pin" autocomplete="off" aria-describedby="error-tarjeta">
+          <div class="error" id="error-tarjeta" role="alert" hidden></div>
+        </div>
+      </div>
+      <div class="panel-pie"><button type="submit" class="boton principal ancho">Firmar PDF</button></div>
+    </form>
+
+    <form class="paso" data-paso="gaudi" id="formulario-gaudi">
+      <div class="panel-cuerpo amplio">
+        <button type="button" class="volver"><svg aria-hidden="true"><use href="#i-izquierda"/></svg><span>Volver al aviso</span></button>
+        <h2 class="titulo">Firmar con GAUDI</h2>
+        <div class="bloque">
+          <label class="etiqueta" for="gaudi-nombre">Nombre, igual que en el certificado</label>
+          <input type="text" id="gaudi-nombre" autocomplete="off" required>
+        </div>
+        <div class="dos-campos">
+          <div class="bloque">
+            <label class="etiqueta" for="gaudi-tipo">Documento</label>
+            <select id="gaudi-tipo"></select>
+          </div>
+          <div class="bloque">
+            <label class="etiqueta" for="gaudi-numero">Número</label>
+            <input type="text" id="gaudi-numero" autocomplete="off" required>
+          </div>
+        </div>
+        <div class="ficha">Retirá la tarjeta del lector antes de continuar, para que GAUDI pida la aprobación en tu teléfono.</div>
+        <div class="bloque" id="opcion-acrobat" hidden>
+          <label class="casilla"><input type="checkbox" id="gaudi-acrobat" aria-describedby="ayuda-acrobat"><span>Compatibilidad con Acrobat</span></label>
+          <p class="ayuda" id="ayuda-acrobat">Quita las etiquetas de accesibilidad de la copia antes de firmarla.</p>
+        </div>
+        <div class="error" id="error-gaudi" role="alert" hidden></div>
+      </div>
+      <div class="panel-pie"><button type="submit" class="boton principal ancho">Preparar para GAUDI</button></div>
+    </form>
+
+    <section class="paso" data-paso="pasos">
+      <div class="panel-cuerpo amplio">
+        <h2 class="titulo" id="pasos-titulo" tabindex="-1"></h2>
+        <ol class="pasos" id="pasos" role="status"></ol>
+        <div class="ficha" id="resultado" hidden><strong id="resultado-archivo"></strong><span class="ayuda" id="resultado-carpeta"></span></div>
+        <div class="ayuda" id="nota-pasos" role="status" hidden></div>
+        <div class="error" id="error-pasos" role="alert" hidden></div>
+      </div>
+      <div class="panel-pie" id="pie-espera">
+        <button type="button" class="boton principal ancho" id="comprobar-gaudi">Comprobar la firma</button>
+        <button type="button" class="boton ancho" id="elegir-gaudi">Elegir el archivo firmado</button>
+        <button type="button" class="enlace" id="cancelar-gaudi">Cancelar</button>
+      </div>
+      <div class="panel-pie" id="pie-listo">
+        <button type="button" class="boton principal ancho" id="abrir-copia">Abrir la copia</button>
+        <button type="button" class="boton ancho" id="mostrar-carpeta">Mostrar en la carpeta</button>
+        <button type="button" class="boton ancho" id="abrir-validador">Abrir el validador del BCCR</button>
+        <button type="button" class="enlace" id="firmar-otro">Firmar otro PDF</button>
+      </div>
+    </section>
+  </aside>
+</div>
+<div class="soltar" aria-hidden="true"><span>Soltá el PDF para abrirlo</span></div>
+</body>
+</html>

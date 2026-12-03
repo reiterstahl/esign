@@ -1,0 +1,705 @@
+"use strict";
+
+const $ = (id) => document.getElementById(id);
+const ESTILOS = { roseta: "Roseta", mosaico: "Mosaico", dial: "Dial", trazo: "Trazo" };
+// Las mismas medidas y límites que `aviso_dibujo.FORMATOS` y `aviso_pdf.Recuadro`.
+const FORMATOS = { estandar: [266, 96], franja: [266, 40], cuadro: [120, 120] };
+const ESCALA = [0.6, 2];
+const ZOOMS = [0.5, 0.75, 1, 1.25, 1.5, 2];
+const DETALLE = 1.5; // Más píxeles que la pantalla para que las líneas finas se vean como en papel.
+let revisionGaudi;
+
+const estado = {
+  pantalla: "inicio", documento: null, pagina: 0, zoom: 1, ajustado: true, ubicaciones: new Map(),
+  estilo: "roseta", formato: "estandar", fondo: "oscuro", modo: "tarjeta", tema: null,
+  razon: "", mostrarRazon: true, persona: null, gaudi: null, ocupado: false, firmada: false,
+};
+const api = () => window.pywebview.api;
+const entre = (valor, minimo, maximo) => Math.min(Math.max(valor, minimo), maximo);
+
+// Ubicación del aviso
+
+function ubicar(x, y, escala, formato = estado.formato) {
+  const { ancho, alto } = estado.documento.paginas[estado.pagina];
+  const [a, b] = FORMATOS[formato];
+  escala = Math.min(entre(escala, ...ESCALA), ancho / a, alto / b);
+  estado.formato = formato;
+  estado.ubicaciones.set(estado.pagina, { x: entre(x, 0, ancho - a * escala), y: entre(y, 0, alto - b * escala), escala, formato });
+}
+
+function ubicacion() {
+  const guardada = estado.ubicaciones.get(estado.pagina);
+  if (guardada) {
+    // El formato se comparte entre páginas, así que puede haber cambiado desde la última visita.
+    if (guardada.formato !== estado.formato) ubicar(guardada.x, guardada.y, guardada.escala);
+    return estado.ubicaciones.get(estado.pagina);
+  }
+  const { ancho, alto } = estado.documento.paginas[estado.pagina];
+  const margen = Math.min(28, ancho / 10, alto / 10);
+  const [a, b] = FORMATOS[estado.formato];
+  const escala = Math.min(1, (ancho - 2 * margen) / a);
+  ubicar(margen, alto - b * escala - margen, escala);
+  return estado.ubicaciones.get(estado.pagina);
+}
+
+function estirar(x, y, ancho, alto) {
+  ancho = Math.max(60, ancho);
+  alto = Math.max(24, alto);
+  const proporcion = ancho / alto;
+  const formato = proporcion > 4.3 ? "franja" : proporcion < 1.66 ? "cuadro" : "estandar";
+  const [a, b] = FORMATOS[formato];
+  ubicar(x, y, Math.sqrt((ancho * alto) / (a * b)), formato);
+}
+
+function cambiarFormato(formato) {
+  if (estado.documento) {
+    const { x, y, escala } = ubicacion();
+    const abajo = y + FORMATOS[estado.formato][1] * escala;
+    ubicar(x, abajo - FORMATOS[formato][1] * escala, escala, formato);
+  }
+}
+
+// Imágenes que dibuja Python
+
+function opciones(cambios = {}) {
+  return {
+    estilo: estado.estilo, formato: estado.formato, fondo: estado.fondo, modo: estado.modo, razon: estado.razon,
+    mostrarRazon: estado.mostrarRazon, persona: estado.gaudi ?? estado.persona,
+    pagina: estado.pagina, ...(estado.documento ? ubicacion() : {}), ...cambios,
+  };
+}
+
+/** Pide una imagen a la vez y descarta las que quedaron viejas. */
+function cola(pedir, mostrar) {
+  let ultima = null, pendiente = null, activa = false;
+  return async function actualizar(clave, ...args) {
+    if (clave === ultima && !pendiente) return;
+    pendiente = { clave, args };
+    if (activa) return;
+    activa = true;
+    while (pendiente) {
+      const actual = pendiente;
+      pendiente = null;
+      const respuesta = await pedir(...actual.args);
+      if (respuesta?.imagen) {
+        ultima = actual.clave;
+        if (!pendiente) mostrar(respuesta.imagen);
+      }
+    }
+    activa = false;
+  };
+}
+
+const pedirPagina = cola((indice, escala) => api().pagina(indice, escala), (imagen) => {
+  $("imagen-pagina").src = imagen;
+  $("aviso").hidden = estado.firmada;
+});
+const pedirAviso = cola((o, escala) => api().aviso(o, escala), (imagen) => { $("imagen-aviso").src = imagen; });
+const pedirInicio = cola((o, escala) => api().aviso(o, escala), (imagen) => { $("aviso-inicio").src = imagen; $("aviso-inicio").hidden = false; });
+const pedirEstilo = Object.fromEntries(Object.keys(ESTILOS).map((id) => [
+  id, cola((o, escala) => api().aviso(o, escala), (imagen) => { $(`estilo-${id}`).querySelector("img").src = imagen; }),
+]));
+
+const puntos = () => window.devicePixelRatio || 1;
+const clavePersona = () => JSON.stringify([estado.gaudi ?? estado.persona, estado.documento?.version, new Date().getMinutes()]);
+
+function dibujarAvisos() {
+  const comun = [estado.fondo, estado.modo, clavePersona()].join("|");
+  if (estado.pantalla === "inicio") {
+    const o = opciones({ formato: "estandar", mostrarRazon: false });
+    pedirInicio([o.estilo, comun].join("|"), o, 1.2 * puntos() * DETALLE);
+    return;
+  }
+  if (estado.firmada) return;
+  const escala = Math.round(ubicacion().escala * estado.zoom * puntos() * DETALLE * 20) / 20;
+  pedirAviso([estado.estilo, estado.formato, estado.razon, estado.mostrarRazon, escala, comun].join("|"), opciones(), escala);
+  if (estado.pantalla !== "editor") return;
+  for (const id of Object.keys(ESTILOS)) {
+    pedirEstilo[id](comun, opciones({ estilo: id, formato: "cuadro" }), 0.7 * puntos() * DETALLE);
+  }
+}
+
+// Pantalla
+
+function colocarAviso() {
+  const { x, y, escala } = ubicacion();
+  const [a, b] = FORMATOS[estado.formato];
+  const { ancho, alto } = estado.documento.paginas[estado.pagina];
+  Object.assign($("aviso").style, {
+    left: `${x * estado.zoom}px`, top: `${y * estado.zoom}px`,
+    width: `${a * escala * estado.zoom}px`, height: `${b * escala * estado.zoom}px`,
+  });
+  const marca = $("miniaturas").children[estado.pagina]?.querySelector("i");
+  if (marca) {
+    Object.assign(marca.style, {
+      left: `${(x / ancho) * 100}%`, top: `${(y / alto) * 100}%`,
+      width: `${((a * escala) / ancho) * 100}%`, height: `${((b * escala) / alto) * 100}%`,
+    });
+  }
+}
+
+function presionar(grupo, valor) {
+  for (const boton of grupo.querySelectorAll("[data-valor]")) boton.setAttribute("aria-pressed", boton.dataset.valor === valor);
+}
+
+function dibujar() {
+  const { pantalla, documento } = estado;
+  document.body.dataset.pantalla = pantalla;
+  document.body.dataset.modo = estado.modo;
+  document.documentElement.dataset.tema = estado.tema;
+  $("cambiar-tema").setAttribute("aria-label", estado.tema === "claro" ? "Cambiar a tema oscuro" : "Cambiar a tema claro");
+  if (documento) {
+    const pagina = documento.paginas[estado.pagina], total = documento.paginas.length;
+    $("nombre-documento").textContent = documento.nombre;
+    $("pagina-actual").textContent = `Página ${estado.pagina + 1} de ${total}`;
+    $("pagina-anterior").disabled = estado.pagina === 0;
+    $("pagina-siguiente").disabled = estado.pagina === total - 1;
+    $("zoom").textContent = `${Math.round(estado.zoom * 100)} %`;
+    $("zoom").setAttribute("aria-label", `Zoom ${Math.round(estado.zoom * 100)} %. Ajustar a la ventana`);
+    $("pagina").style.width = `${pagina.ancho * estado.zoom}px`;
+    $("pagina").style.height = `${pagina.alto * estado.zoom}px`;
+    [...$("miniaturas").children].forEach((m, i) => {
+      if (i === estado.pagina) m.setAttribute("aria-current", "page");
+      else m.removeAttribute("aria-current");
+    });
+    const escala = estado.zoom * puntos();
+    pedirPagina([documento.version, estado.pagina, escala.toFixed(3)].join("|"), estado.pagina, escala);
+    colocarAviso();
+  }
+  $("abrir-otro").disabled = estado.ocupado;
+  presionar($("estilos"), estado.estilo);
+  presionar($("formatos"), estado.formato);
+  presionar($("modos"), estado.modo);
+  $("continuar").textContent = estado.modo === "gaudi" ? "Continuar con GAUDI" : "Continuar con la tarjeta";
+  $("mostrar-razon").disabled = !estado.razon;
+  dibujarAvisos();
+}
+
+function ajustarZoom() {
+  const { ancho, alto } = estado.documento.paginas[estado.pagina];
+  const mesa = $("mesa");
+  estado.zoom = entre(Math.min((mesa.clientHeight - 46) / alto, (mesa.clientWidth - 46) / ancho), 0.3, 2);
+  estado.ajustado = true;
+}
+
+function cambiarZoom(direccion) {
+  const siguiente = direccion > 0 ? ZOOMS.find((z) => z > estado.zoom + 0.01) : ZOOMS.findLast((z) => z < estado.zoom - 0.01);
+  if (!siguiente) return;
+  estado.zoom = siguiente;
+  estado.ajustado = false;
+  dibujar();
+}
+
+function irPagina(indice) {
+  estado.pagina = entre(indice, 0, estado.documento.paginas.length - 1);
+  if (estado.ajustado) ajustarZoom();
+  $("imagen-pagina").removeAttribute("src");
+  $("mesa").scrollTo(0, 0);
+  dibujar();
+  $("miniaturas").children[estado.pagina].scrollIntoView({ block: "nearest" });
+}
+
+function mostrarError(id, mensaje) {
+  $(id).textContent = mensaje ?? "";
+  $(id).hidden = !mensaje;
+}
+
+function ir(pantalla) {
+  clearTimeout(revisionGaudi);
+  estado.pantalla = pantalla;
+  for (const id of ["error-inicio", "error-editor", "error-tarjeta", "error-gaudi", "error-pasos"]) mostrarError(id);
+  $("nota-editor").hidden = $("nota-pasos").hidden = $("resultado").hidden = true;
+  $("pie-espera").hidden = pantalla !== "espera";
+  $("pie-listo").hidden = pantalla !== "listo";
+  $("pin").value = "";
+  $("pin").classList.remove("mal");
+  if (pantalla !== "gaudi" && pantalla !== "espera" && pantalla !== "listo") estado.gaudi = null;
+  dibujar();
+}
+
+// Miniaturas
+
+const visibles = new IntersectionObserver((entradas) => {
+  for (const { isIntersecting, target } of entradas) {
+    if (!isIntersecting) continue;
+    visibles.unobserve(target);
+    const indice = Number(target.dataset.indice);
+    const { version, paginas } = estado.documento;
+    api().pagina(indice, (70 / paginas[indice].ancho) * puntos() * DETALLE).then((respuesta) => {
+      if (respuesta.imagen && estado.documento?.version === version) target.querySelector("img").src = respuesta.imagen;
+    });
+  }
+}, { rootMargin: "200px" });
+
+function crearMiniaturas() {
+  visibles.disconnect();
+  $("miniaturas").replaceChildren(...estado.documento.paginas.map(({ ancho, alto }, i) => {
+    const boton = document.createElement("button");
+    boton.type = "button";
+    boton.className = "miniatura";
+    boton.dataset.indice = i;
+    boton.setAttribute("aria-label", `Página ${i + 1}`);
+    const hoja = document.createElement("span"), numero = document.createElement("span"), imagen = new Image();
+    hoja.style.height = `${(70 * alto) / ancho}px`;
+    imagen.alt = "";
+    imagen.draggable = false;
+    hoja.append(imagen, document.createElement("i"));
+    numero.textContent = i + 1;
+    boton.append(hoja, numero);
+    boton.addEventListener("click", () => irPagina(i));
+    return boton;
+  }));
+  for (const miniatura of $("miniaturas").children) visibles.observe(miniatura);
+}
+
+// Documento
+
+let version = 0;
+
+function recibirDocumento(respuesta) {
+  if (respuesta.error) {
+    if (estado.pantalla === "inicio" || estado.pantalla === "editor") mostrarError(`error-${estado.pantalla}`, respuesta.error);
+    return;
+  }
+  if (!respuesta.documento) return;
+  const documento = { ...respuesta.documento, version: ++version, compatibilidadAcrobat: Boolean(respuesta.documento.etiquetado) };
+  Object.assign(estado, { documento, pagina: 0, firmada: false, ajustado: true });
+  estado.ubicaciones.clear();
+  $("imagen-pagina").removeAttribute("src");
+  $("aviso").hidden = false;
+  document.body.dataset.pantalla = "editor"; // La mesa necesita medidas antes de calcular el zoom.
+  crearMiniaturas();
+  ajustarZoom();
+  ir("editor");
+}
+
+async function abrir() {
+  if (estado.ocupado) return;
+  clearTimeout(revisionGaudi);
+  estado.ocupado = true;
+  try {
+    recibirDocumento(await api().elegir_pdf());
+  } finally {
+    estado.ocupado = false;
+    dibujar();
+    if (estado.pantalla === "espera") programarRevisionGaudi();
+  }
+}
+
+// Tarjeta
+
+async function buscarTarjeta() {
+  $("estado-tarjeta").textContent = "Buscando la tarjeta…";
+  $("buscar-tarjeta").hidden = true;
+  const respuesta = await api().buscar_tarjeta();
+  if (respuesta.error) {
+    $("estado-tarjeta").textContent = respuesta.error;
+    $("buscar-tarjeta").hidden = false;
+  } else {
+    estado.persona = respuesta.identidad;
+    $("estado-tarjeta").textContent = `Tarjeta conectada: ${respuesta.identidad.nombre}`;
+    dibujar();
+  }
+  return respuesta;
+}
+
+function mostrarDestino(destino) {
+  $("destino-archivo").textContent = $("destino-archivo").title = destino.archivo;
+  $("destino-carpeta").textContent = $("destino-carpeta").title = destino.carpeta;
+}
+
+async function conEspera(boton, texto, tarea) {
+  const original = boton.textContent;
+  boton.disabled = true;
+  boton.textContent = texto;
+  try {
+    return await tarea();
+  } finally {
+    boton.disabled = false;
+    boton.textContent = original;
+  }
+}
+
+async function continuar() {
+  mostrarError("error-editor");
+  $("nota-editor").hidden = true;
+  if (estado.modo === "gaudi") {
+    const persona = estado.persona ?? { nombre: "", identificacion: "", tipo: "Cédula" };
+    $("gaudi-nombre").value = persona.nombre;
+    $("gaudi-numero").value = persona.identificacion;
+    $("gaudi-tipo").value = persona.tipo;
+    $("opcion-acrobat").hidden = !estado.documento.etiquetado;
+    $("gaudi-acrobat").checked = estado.documento.compatibilidadAcrobat;
+    ajustarNumeroGaudi();
+    estado.gaudi = leerGaudi();
+    ir("gaudi");
+    $("gaudi-nombre").focus();
+    return;
+  }
+  const respuesta = await conEspera($("continuar"), "Leyendo la tarjeta…", buscarTarjeta);
+  dibujar();
+  if (respuesta.error) return mostrarError("error-editor", respuesta.error);
+  const destino = await api().proponer_destino();
+  if (destino.error) return mostrarError("error-editor", destino.error);
+  $("tarjeta-nombre").textContent = respuesta.identidad.nombre;
+  $("tarjeta-identificacion").textContent = `${respuesta.identidad.tipo} ${respuesta.identidad.identificacion}`;
+  $("tarjeta-emisor").textContent = `Certificado de ${respuesta.emisor}`;
+  mostrarDestino(destino);
+  ir("tarjeta");
+  $("pin").focus();
+}
+
+// Pasos
+
+const ICONOS = {
+  hecho: ["Listo", '<circle cx="14" cy="14" r="13"/><path d="M8.5 14.5L12.3 18.2L19.5 10.5"/>'],
+  ahora: ["En curso", '<circle cx="14" cy="14" r="11.5"/><path d="M14 2.5A11.5 11.5 0 0 1 25.5 14"/>'],
+  falta: ["Pendiente", '<circle cx="14" cy="14" r="12"/>'],
+  fallo: ["Requiere revisión", '<circle cx="14" cy="14" r="11.5"/><path d="M14 8V15M14 19V20"/>'],
+};
+
+function mostrarPasos(titulo, pasos, actual) {
+  $("pasos-titulo").textContent = titulo;
+  $("pasos").replaceChildren(...pasos.map(([nombre, detalle], i) => {
+    const situacion = i < actual ? "hecho" : i === actual ? "ahora" : "falta";
+    const fila = document.createElement("li");
+    fila.innerHTML = `<svg viewBox="0 0 28 28" class="${situacion}" role="img" aria-label="${ICONOS[situacion][0]}">${ICONOS[situacion][1]}</svg><div><strong></strong><span class="ayuda"></span></div>`;
+    fila.querySelector("strong").textContent = nombre;
+    fila.querySelector("span").textContent = detalle;
+    return fila;
+  }));
+}
+
+const PASOS_TARJETA = [
+  ["Firma con la tarjeta", "No la retirés del lector."],
+  ["Sello de tiempo", "Se pide al SINPE."],
+  ["Datos de validación", "Permiten comprobar la firma con los años."],
+];
+const PASOS_GAUDI = [
+  ["Copia preparada", "El aviso ya está en el documento."],
+  ["Aprobación en GAUDI", "Buscá la solicitud en tu teléfono."],
+  ["Comprobación", "Empieza cuando GAUDI guarda la copia firmada."],
+];
+
+function terminar(resultado, persona) {
+  estado.firmada = Boolean(resultado.visible);
+  if (estado.firmada) estado.documento.version = ++version;
+  ir("listo");
+  mostrarPasos("Tu copia está firmada", [
+    ["Firma digital", persona.nombre], [resultado.sello ?? "Sello de tiempo", resultado.hora_sello ?? "Guardado dentro del PDF."],
+    ["Datos de validación", "Guardados dentro del PDF."],
+  ], 3);
+  $("resultado-archivo").textContent = resultado.archivo;
+  $("resultado-carpeta").textContent = resultado.carpeta;
+  $("resultado").hidden = false;
+  if (resultado.nota) {
+    $("nota-pasos").textContent = resultado.nota;
+    $("nota-pasos").hidden = false;
+  }
+  $("pasos-titulo").focus();
+}
+
+async function firmar(evento) {
+  evento.preventDefault();
+  const pin = $("pin").value;
+  if (estado.ocupado) return;
+  if (!pin) {
+    $("pin").classList.add("mal");
+    mostrarError("error-tarjeta", "Ingresá el PIN de la tarjeta.");
+    return $("pin").focus();
+  }
+  estado.ocupado = true;
+  ir("firmando");
+  mostrarPasos("Firmando tu PDF", PASOS_TARJETA, 0);
+  const respuesta = await api().firmar(opciones(), pin);
+  estado.ocupado = false;
+  if (respuesta.error) {
+    ir("tarjeta");
+    $("pin").classList.toggle("mal", respuesta.error.includes("PIN"));
+    mostrarError("error-tarjeta", respuesta.error);
+    return $("pin").focus();
+  }
+  terminar(respuesta, estado.persona);
+}
+
+// GAUDI
+
+const leerGaudi = () => ({ nombre: $("gaudi-nombre").value, identificacion: $("gaudi-numero").value, tipo: $("gaudi-tipo").value });
+
+function ajustarNumeroGaudi() {
+  const campo = $("gaudi-numero");
+  const cedula = $("gaudi-tipo").value === "Cédula";
+  campo.inputMode = cedula ? "numeric" : "text";
+  campo.placeholder = cedula ? "0-0000-0000" : "";
+  if (!cedula) return;
+
+  const { value, selectionStart, selectionEnd, selectionDirection } = campo;
+  const digitos = value.replace(/\D/g, "");
+  // Los certificados pueden traer la provincia con un cero adicional.
+  const ceroInicial = /^0[1-9]\d{8}$/.test(digitos) ? 1 : 0;
+  const numero = digitos.slice(ceroInicial);
+  const conGuiones = [numero.slice(0, 1), numero.slice(1, 5), numero.slice(5)].filter(Boolean).join("-");
+  if (value === conGuiones) return;
+
+  const posicion = (indice) => {
+    const cantidad = Math.max(0, value.slice(0, indice).replace(/\D/g, "").length - ceroInicial);
+    return cantidad + Number(cantidad > 1) + Number(cantidad > 5);
+  };
+  campo.value = conGuiones;
+  campo.setSelectionRange(posicion(selectionStart), posicion(selectionEnd), selectionDirection);
+}
+
+function borrarJuntoAlGuion(evento) {
+  const campo = evento.currentTarget;
+  const cursor = campo.selectionStart;
+  if ($("gaudi-tipo").value !== "Cédula" || cursor !== campo.selectionEnd) return;
+  // Si el cursor está frente a un separador, borrá el dígito vecino.
+  if (evento.inputType === "deleteContentBackward" && campo.value[cursor - 1] === "-") {
+    campo.setSelectionRange(cursor - 1, cursor - 1);
+  } else if (evento.inputType === "deleteContentForward" && campo.value[cursor] === "-") {
+    campo.setSelectionRange(cursor + 1, cursor + 1);
+  }
+}
+
+async function prepararGaudi(evento) {
+  evento.preventDefault();
+  if (estado.ocupado) return;
+  estado.gaudi = leerGaudi();
+  estado.ocupado = true;
+  const boton = evento.submitter ?? $("formulario-gaudi").querySelector("[type=submit]");
+  const compatibilidadAcrobat = $("gaudi-acrobat").checked;
+  const respuesta = await conEspera(boton, "Preparando la copia…", () => api().preparar_gaudi(opciones({ compatibilidadAcrobat })));
+  estado.ocupado = false;
+  if (respuesta.error) return mostrarError("error-gaudi", respuesta.error);
+  ir("espera");
+  mostrarPasos("Aprobá la firma en tu teléfono", PASOS_GAUDI, 1);
+  if (!respuesta.abierta) {
+    $("nota-pasos").textContent = `Si GAUDI no se abrió, elegí para-gaudi.pdf en el Agente GAUDI. Está en ${respuesta.carpeta}`;
+    $("nota-pasos").hidden = false;
+  }
+  programarRevisionGaudi();
+}
+
+function programarRevisionGaudi() {
+  clearTimeout(revisionGaudi);
+  revisionGaudi = setTimeout(() => recibirGaudi(() => api().comprobar_gaudi()), 2000);
+}
+
+async function recibirGaudi(pedir, boton) {
+  if (estado.ocupado || estado.pantalla !== "espera") return;
+  clearTimeout(revisionGaudi);
+  if (boton) mostrarError("error-pasos");
+  estado.ocupado = true;
+  let respuesta;
+  try {
+    respuesta = await (boton ? conEspera(boton, "Comprobando…", pedir) : pedir());
+  } catch {
+    respuesta = { error: "No se pudo comprobar la copia. Volvé a intentar o elegí el archivo firmado." };
+  } finally {
+    estado.ocupado = false;
+  }
+  if (respuesta.error) {
+    $("pasos-titulo").textContent = "Revisá la copia de GAUDI";
+    const indicador = $("pasos").querySelector(".ahora");
+    if (indicador) {
+      indicador.classList.replace("ahora", "fallo");
+      indicador.setAttribute("aria-label", ICONOS.fallo[0]);
+      indicador.innerHTML = ICONOS.fallo[1];
+    }
+    mostrarError("error-pasos", respuesta.error);
+  } else if (respuesta.archivo) {
+    estado.persona = estado.gaudi;
+    terminar(respuesta, estado.gaudi);
+  } else {
+    if (boton && respuesta.pendiente) {
+      mostrarPasos("Esperando la copia firmada", PASOS_GAUDI, 1);
+      $("nota-pasos").textContent = respuesta.pendiente;
+      $("nota-pasos").hidden = false;
+    }
+    programarRevisionGaudi();
+  }
+  dibujar();
+}
+
+async function cancelarGaudi() {
+  if (estado.ocupado) return;
+  clearTimeout(revisionGaudi);
+  estado.ocupado = true;
+  try {
+    await api().cancelar_gaudi();
+    ir("editor");
+  } finally {
+    estado.ocupado = false;
+    dibujar();
+  }
+}
+
+// Conexiones
+
+/** Aplica el cambio, redibuja y recuerda la elección para la próxima vez. */
+function elegir(cambios) {
+  Object.assign(estado, cambios);
+  dibujar();
+  const { estilo, fondo, tema, modo } = estado;
+  api().guardar_preferencias({ estilo, fondo, tema, modo });
+}
+
+function conectar() {
+  $("estilos").prepend(...Object.entries(ESTILOS).map(([id, nombre]) => {
+    const boton = document.createElement("button");
+    boton.type = "button";
+    boton.className = "estilo";
+    boton.id = `estilo-${id}`;
+    boton.dataset.valor = id;
+    const marco = document.createElement("span"), etiqueta = document.createElement("span"), imagen = new Image();
+    imagen.alt = "";
+    imagen.draggable = false;
+    marco.append(imagen);
+    etiqueta.textContent = nombre;
+    boton.append(marco, etiqueta);
+    boton.addEventListener("click", () => elegir({ estilo: id }));
+    return boton;
+  }));
+  $("cambiar-tema").addEventListener("click", () => elegir({ tema: estado.tema === "claro" ? "oscuro" : "claro" }));
+  for (const boton of $("formatos").children) boton.addEventListener("click", () => { cambiarFormato(boton.dataset.valor); dibujar(); });
+  for (const boton of $("modos").children) boton.addEventListener("click", () => { mostrarError("error-editor"); elegir({ modo: boton.dataset.valor }); });
+  $("razon").addEventListener("change", () => { estado.razon = $("razon").value; dibujar(); });
+  $("mostrar-razon").checked = estado.mostrarRazon;
+  $("mostrar-razon").addEventListener("change", () => { estado.mostrarRazon = $("mostrar-razon").checked; dibujar(); });
+
+  $("abrir").addEventListener("click", abrir);
+  $("abrir-otro").addEventListener("click", abrir);
+  $("firmar-otro").addEventListener("click", abrir);
+  $("buscar-tarjeta").addEventListener("click", buscarTarjeta);
+  $("pagina-anterior").addEventListener("click", () => irPagina(estado.pagina - 1));
+  $("pagina-siguiente").addEventListener("click", () => irPagina(estado.pagina + 1));
+  $("alejar").addEventListener("click", () => cambiarZoom(-1));
+  $("acercar").addEventListener("click", () => cambiarZoom(1));
+  $("zoom").addEventListener("click", () => { ajustarZoom(); dibujar(); });
+
+  $("continuar").addEventListener("click", continuar);
+  $("exportar").addEventListener("click", async () => {
+    mostrarError("error-editor");
+    const respuesta = await api().exportar_muestra(opciones());
+    if (respuesta.error) return mostrarError("error-editor", respuesta.error);
+    if (respuesta.archivo) {
+      $("nota-editor").textContent = `Muestra guardada en ${respuesta.archivo}`;
+      $("nota-editor").hidden = false;
+    }
+  });
+  for (const boton of document.querySelectorAll(".volver")) boton.addEventListener("click", () => { if (!estado.ocupado) ir("editor"); });
+  $("cambiar-destino").addEventListener("click", async () => {
+    const respuesta = await api().cambiar_destino();
+    if (respuesta.error) mostrarError("error-tarjeta", respuesta.error);
+    else if (respuesta.archivo) { mostrarError("error-tarjeta"); mostrarDestino(respuesta); }
+  });
+  $("pin").addEventListener("input", () => { $("pin").classList.remove("mal"); mostrarError("error-tarjeta"); });
+  $("formulario-tarjeta").addEventListener("submit", firmar);
+  $("formulario-gaudi").addEventListener("submit", prepararGaudi);
+  $("gaudi-acrobat").addEventListener("change", (evento) => {
+    estado.documento.compatibilidadAcrobat = evento.currentTarget.checked;
+  });
+  $("gaudi-numero").addEventListener("beforeinput", borrarJuntoAlGuion);
+  $("formulario-gaudi").addEventListener("input", (evento) => {
+    if (evento.isComposing) return;
+    if (evento.target !== $("gaudi-nombre")) ajustarNumeroGaudi();
+    estado.gaudi = leerGaudi();
+    mostrarError("error-gaudi");
+    dibujarAvisos();
+  });
+  $("comprobar-gaudi").addEventListener("click", (e) => recibirGaudi(() => api().comprobar_gaudi(), e.currentTarget));
+  $("elegir-gaudi").addEventListener("click", (e) => recibirGaudi(() => api().elegir_gaudi(), e.currentTarget));
+  $("cancelar-gaudi").addEventListener("click", cancelarGaudi);
+  $("abrir-copia").addEventListener("click", () => api().abrir_copia());
+  $("mostrar-carpeta").addEventListener("click", () => api().mostrar_en_carpeta());
+  $("abrir-validador").addEventListener("click", () => api().abrir_validador());
+
+  conectarArrastre();
+  let espera;
+  new ResizeObserver(() => {
+    clearTimeout(espera);
+    espera = setTimeout(() => {
+      if (!estado.documento || estado.pantalla === "inicio") return;
+      if (estado.ajustado) ajustarZoom();
+      dibujar();
+    }, 60);
+  }).observe($("mesa"));
+
+  document.addEventListener("keydown", (evento) => {
+    if (evento.ctrlKey && evento.key.toLowerCase() === "o") { evento.preventDefault(); abrir(); }
+    if (evento.key === "Escape" && !estado.ocupado && ["tarjeta", "gaudi"].includes(estado.pantalla)) ir("editor");
+  });
+  // Python recibe la ruta del archivo que se suelta. Acá solo se muestra la zona.
+  let profundidad = 0;
+  const zona = (cambio) => { profundidad = Math.max(0, profundidad + cambio); document.body.classList.toggle("arrastrando", profundidad > 0); };
+  document.addEventListener("dragenter", (e) => { e.preventDefault(); zona(1); });
+  document.addEventListener("dragleave", () => zona(-1));
+  document.addEventListener("dragover", (e) => e.preventDefault());
+  document.addEventListener("drop", (e) => { e.preventDefault(); profundidad = 0; zona(0); });
+}
+
+function conectarArrastre() {
+  let agarre = null;
+  const tomar = (tipo) => (evento) => {
+    if (evento.button !== 0) return;
+    const lugar = ubicacion(), [a, b] = FORMATOS[estado.formato];
+    evento.currentTarget.setPointerCapture(evento.pointerId);
+    agarre = { tipo, px: evento.clientX, py: evento.clientY, ...lugar, ancho: a * lugar.escala, alto: b * lugar.escala };
+  };
+  const mover = (evento) => {
+    if (!agarre) return;
+    const dx = (evento.clientX - agarre.px) / estado.zoom, dy = (evento.clientY - agarre.py) / estado.zoom;
+    if (agarre.tipo === "mover") {
+      ubicar(agarre.x + dx, agarre.y + dy, agarre.escala);
+      colocarAviso();
+    } else {
+      estirar(agarre.x, agarre.y, agarre.ancho + dx, agarre.alto + dy);
+      dibujar();
+    }
+  };
+  const soltar = () => { agarre = null; };
+  const FLECHAS = { ArrowLeft: [-4, 0], ArrowRight: [4, 0], ArrowUp: [0, -4], ArrowDown: [0, 4] };
+  for (const [id, tipo] of [["aviso-mover", "mover"], ["aviso-esquina", "estirar"]]) {
+    const boton = $(id);
+    boton.addEventListener("pointerdown", tomar(tipo));
+    boton.addEventListener("pointermove", mover);
+    boton.addEventListener("pointerup", soltar);
+    boton.addEventListener("pointercancel", soltar);
+    boton.addEventListener("keydown", (evento) => {
+      const paso = FLECHAS[evento.key];
+      if (!paso) return;
+      evento.preventDefault();
+      const { x, y, escala } = ubicacion();
+      if (tipo === "estirar" || evento.shiftKey) ubicar(x, y, escala + (paso[0] + paso[1]) * 0.01);
+      else ubicar(x + paso[0], y + paso[1], escala);
+      dibujar();
+    });
+  }
+}
+
+window.firmaPDF = {
+  recibir(evento, detalle) {
+    if (evento === "avance" && estado.pantalla === "firmando") {
+      mostrarPasos("Firmando tu PDF", PASOS_TARJETA, { sello: 1, validacion: 2 }[detalle]);
+    } else if (evento === "comprobando-gaudi" && estado.pantalla === "espera" && estado.ocupado) {
+      mostrarPasos("Comprobando la firma", PASOS_GAUDI, 2);
+    } else if (evento === "abierto" && !estado.ocupado) {
+      recibirDocumento(detalle);
+    }
+  },
+};
+
+async function iniciar() {
+  const inicial = await api().iniciar();
+  Object.assign(estado, { tema: matchMedia("(prefers-color-scheme: dark)").matches ? "oscuro" : "claro" }, inicial.preferencias);
+  estado.persona = inicial.identidad ?? null;
+  $("gaudi-tipo").replaceChildren(...inicial.tipos.map((tipo) => new Option(tipo, tipo)));
+  conectar();
+  if (inicial.documento) recibirDocumento(inicial);
+  else ir("inicio");
+  if (inicial.aviso) mostrarError("error-inicio", inicial.aviso);
+  buscarTarjeta();
+}
+
+if (window.pywebview?.api?.iniciar) iniciar();
+else window.addEventListener("pywebviewready", iniciar, { once: true });

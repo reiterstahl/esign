@@ -1,0 +1,87 @@
+name: eSign para Windows
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  empaquetar:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+          architecture: x64
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '10.0.x'
+      - name: Comprobar el lanzador desde el código fuente
+        shell: cmd
+        run: call windows\Abrir-eSign.cmd --help
+      - name: Empaquetar eSign
+        shell: powershell
+        env:
+          ESIGN_UPDATE_SOURCE: https://github.com/reiterstahl/esign/releases/latest/download/
+        run: .\windows\empaquetar.ps1
+      - name: Comprobar el ZIP portátil
+        shell: powershell
+        run: |
+          $extraido = Join-Path $env:RUNNER_TEMP 'eSign'
+          Expand-Archive -LiteralPath dist/eSign-Windows.zip -DestinationPath $extraido
+          $portatil = Join-Path $extraido 'eSign'
+          $exe = Join-Path $portatil 'eSign.exe'
+          foreach ($archivo in @('_internal/web/index.html', '_internal/certificados/raiz-nacional-cr.pem')) {
+              if (!(Test-Path -LiteralPath (Join-Path $portatil $archivo))) {
+                  throw "El paquete no incluye $archivo."
+              }
+          }
+          $proceso = Start-Process -FilePath $exe -ArgumentList '--help' -WorkingDirectory $extraido -PassThru
+          if (!$proceso.WaitForExit(15000)) {
+              $proceso.Kill()
+              throw 'eSign.exe no terminó la comprobación de arranque.'
+          }
+          if ($proceso.ExitCode -ne 0) {
+              throw "eSign.exe terminó con código $($proceso.ExitCode)."
+          }
+      - name: Crear Setup.exe con Velopack
+        shell: powershell
+        run: .\windows\empaquetar-instalador.ps1
+      - name: Verificar el bloqueo sin software de firma digital
+        shell: powershell
+        run: |
+          $setup = Resolve-Path -LiteralPath dist/velopack/Instalar-eSign.exe
+          $proceso = Start-Process -FilePath $setup.Path -ArgumentList '--silent' -PassThru -Wait
+          if ($proceso.ExitCode -ne 10) {
+              throw "Se esperaba detectar que faltan los componentes oficiales, resultado $($proceso.ExitCode)."
+          }
+          if (Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'Reiterstahl.eSign/current/eSign.exe')) {
+              throw 'Se instaló eSign sin cumplir el requisito.'
+          }
+      - name: Probar el cambio automático de versión
+        shell: powershell
+        run: .\windows\probar-actualizacion.ps1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: dist/eSign-Windows.zip
+          if-no-files-found: error
+          archive: false
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: dist/velopack/Instalar-eSign.exe
+          if-no-files-found: error
+          archive: false
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Actualizaciones-eSign
+          path: |
+            dist/velopack/*.nupkg
+            dist/velopack/releases.*.json
+          if-no-files-found: error
