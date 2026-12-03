@@ -9,7 +9,7 @@
 
 **Firmá PDF en Windows con la firma digital de Costa Rica, con tu tarjeta o desde el teléfono con GAUDI.**
 
-[![Versión](https://img.shields.io/github/v/release/reiterstahl/esign?style=flat-square&label=versi%C3%B3n&color=1f5138)](https://github.com/reiterstahl/esign/releases/latest) [![Compilación](https://img.shields.io/github/actions/workflow/status/reiterstahl/esign/paquete-windows.yml?branch=main&style=flat-square&label=compilaci%C3%B3n)](https://github.com/reiterstahl/esign/actions/workflows/paquete-windows.yml) ![Windows 10 y 11 de 64 bits](https://img.shields.io/badge/Windows-10%20y%2011%20%C2%B7%2064%20bits-0078D4?style=flat-square) ![Firma PAdES B-LTA](https://img.shields.io/badge/firma-PAdES%20B--LTA-F2541B?style=flat-square)
+[![Versión](https://img.shields.io/github/v/release/reiterstahl/esign?style=flat-square&label=versi%C3%B3n&color=1f5138)](https://github.com/reiterstahl/esign/releases/latest) [![Compilación](https://img.shields.io/github/actions/workflow/status/reiterstahl/esign/paquete-windows.yml?branch=main&style=flat-square&label=compilaci%C3%B3n)](https://github.com/reiterstahl/esign/actions/workflows/paquete-windows.yml) ![Windows 10 y 11 de 64 bits](https://img.shields.io/badge/Windows-10%20y%2011%20%C2%B7%2064%20bits-0078D4?style=flat-square) ![Firma PAdES B-LTA](https://img.shields.io/badge/firma-PAdES%20B--LTA-F2541B?style=flat-square) [![Licencia GPL 3.0](https://img.shields.io/badge/licencia-GPL%203.0-A42E2B?style=flat-square)](LICENSE)
 
 ### [⬇️ Descargar eSign para Windows](https://github.com/reiterstahl/esign/releases/latest/download/Instalar-eSign.exe)
 
@@ -314,8 +314,16 @@ El ZIP portátil es opcional y no se actualiza solo.
 
 - [ ] Firma digital nativa e invisible para `.docx`, `.xlsx` y `.pptx`, verificable desde el panel **Firmas** de Word, Excel y PowerPoint.
 
+## Licencia
+
+Copyright © 2026 Rolando QR
+
+eSign es software libre. Podés usarlo, estudiarlo, modificarlo y compartirlo según la [Licencia Pública General de GNU, versión 3](LICENSE) (`GPL-3.0-only`). Si distribuís eSign o una versión modificada, tenés que hacerlo con esta misma licencia y ofrecer el código fuente. Se entrega sin ninguna garantía.
+
+Las fuentes de [`web/fuentes`](web/fuentes) conservan su propia licencia, la SIL Open Font License.
+
 ---
 
 <div align="center">
-Las capturas usan una persona y un documento ficticios. Las fuentes incluidas se distribuyen con la licencia SIL Open Font License, disponible en <a href="web/fuentes"><code>web/fuentes</code></a>.
+Las capturas usan una persona y un documento ficticios.
 </div>
