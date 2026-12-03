@@ -49,6 +49,14 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 .acerca .version { margin: 8px 0 12px; color: var(--tenue); }
 .estado-actualizacion { margin-top: 16px; color: var(--tenue); }
 .acciones-acerca { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.lote { flex: none; display: flex; align-items: center; gap: 14px; padding: 8px 20px; background: var(--panel); border-bottom: 1px solid var(--linea); }
+.lote select { width: min(420px, 48vw); }
+.lote .ayuda { margin-left: auto; }
+.resultados-lote { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.resultados-lote li { display: grid; gap: 2px; overflow-wrap: anywhere; }
+.resultados-lote .enlace { text-align: left; padding-left: 0; }
+[data-pantalla="lote-listo"] :is(.con-documento, .lote, .miniaturas, .mesa) { display: none; }
+[data-pantalla="lote-listo"] .panel { width: min(640px, 100%); margin-inline: auto; border-inline: 1px solid var(--linea); }
 
 /* Controles */
 .boton { height: 44px; padding: 0 18px; border: 1px solid var(--borde); border-radius: 10px; background: transparent; font-weight: 600; white-space: nowrap; transition: background-color .15s; }
@@ -112,7 +120,8 @@ body:not([data-pantalla="editor"]) .aviso button { display: none; }
 .panel { flex: none; width: 336px; display: flex; background: var(--panel); border-left: 1px solid var(--linea); }
 .paso { flex: 1; min-width: 0; margin: 0; display: none; flex-direction: column; }
 [data-pantalla="editor"] [data-paso="editor"], [data-pantalla="tarjeta"] [data-paso="tarjeta"], [data-pantalla="gaudi"] [data-paso="gaudi"],
-[data-pantalla="firmando"] [data-paso="pasos"], [data-pantalla="espera"] [data-paso="pasos"], [data-pantalla="listo"] [data-paso="pasos"] { display: flex; }
+[data-pantalla="firmando"] [data-paso="pasos"], [data-pantalla="espera"] [data-paso="pasos"], [data-pantalla="listo"] [data-paso="pasos"],
+[data-pantalla="lote-listo"] [data-paso="pasos"] { display: flex; }
 .panel-cuerpo { flex: 1; min-height: 0; overflow: hidden auto; scrollbar-width: thin; padding: 16px 20px; display: flex; flex-direction: column; gap: 14px; }
 .panel-cuerpo.amplio { gap: 22px; }
 .panel-pie { flex: none; padding: 14px 20px 10px; display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--linea); }

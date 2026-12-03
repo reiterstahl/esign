@@ -74,6 +74,12 @@ Si el instalador no encuentra un controlador compatible ni el Agente GAUDI, te o
 
 En **Acerca de eSign** (el botón ⓘ de la barra) podés ver tu versión y buscar actualizaciones. Si hay una nueva, eSign la descarga y la aplica cuando volvés a abrir la aplicación.
 
+## Firmar varios PDFs
+
+Seleccioná varios archivos al abrir o usá **Agregar PDFs**. Elegí cada documento en la lista, ubicá su aviso en la página que querás y pulsá **Guardar posición**. Cuando todos estén listos, elegí tarjeta o GAUDI y pulsá **Firmar todos**.
+
+Con tarjeta ingresás el PIN una vez. Con GAUDI aprobás cada solicitud en el teléfono y eSign prepara la siguiente al validar la anterior. Cada copia firmada se guarda junto a su PDF original. Si el lote se interrumpe, podés volver a los PDFs y retomar los pendientes.
+
 ## Cómo firma
 
 ### 💳 Con tarjeta

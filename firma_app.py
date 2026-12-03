@@ -12,6 +12,7 @@ import os
 from pathlib import Path
 import subprocess
 from threading import Lock
+from uuid import uuid4
 import webbrowser
 
 import pypdfium2 as pdfium
@@ -78,6 +79,8 @@ class Aplicacion:
         self._documento = None
         self._contenido = None
         self._origen = None
+        self._archivos = {}
+        self._copias_lote = {}
         self._destino = None
         self._copia = None
         self._identidad = cargar_identidad()
@@ -110,15 +113,41 @@ class Aplicacion:
         self._contenido = contenido
         return [{"ancho": ancho, "alto": alto} for ancho, alto in paginas]
 
-    def _abrir_original(self, ruta):
-        if self._ocupado.locked():
-            raise ValueError("Esperá a que termine la operación actual.")
+    def _abrir_original(self, clave):
+        if self._sesion is not None:
+            raise ValueError("Terminá o cancelá la solicitud de GAUDI antes de cambiar de PDF.")
+        ruta = self._archivos[clave]
         paginas = self._abrir(ruta)
         with PDFIUM:
             etiquetado = bool(pdfium.raw.FPDFCatalog_IsTagged(self._documento.raw))
         self._origen, self._copia, self._sesion, self._destino = ruta, None, None, None
         self._ventana.set_title(f"eSign · {ruta.name}")
-        return {"documento": {"nombre": ruta.name, "paginas": paginas, "etiquetado": etiquetado}}
+        return {"documento": {"id": clave, "nombre": ruta.name, "paginas": paginas, "etiquetado": etiquetado,
+                              "huella": huella_documento(self._contenido).hex()}}
+
+    def _agregar_pdfs(self, rutas):
+        if self._sesion is not None:
+            raise ValueError("Terminá o cancelá la solicitud de GAUDI antes de agregar PDFs.")
+        if isinstance(rutas, (str, Path)):
+            rutas = [rutas]
+        actuales = {ruta: clave for clave, ruta in self._archivos.items()}
+        documentos = {}
+        for ruta in rutas:
+            archivo = Path(ruta).resolve()
+            if archivo.suffix.lower() != ".pdf" or not archivo.is_file():
+                continue
+            clave = actuales.setdefault(archivo, uuid4().hex)
+            self._archivos[clave] = archivo
+            documentos[clave] = {"id": clave, "nombre": archivo.name, "carpeta": str(archivo.parent)}
+        if not documentos:
+            raise ValueError("Elegí al menos un archivo PDF.")
+        error = None
+        for clave, documento in documentos.items():
+            try:
+                return {"documentos": list(documentos.values()), **self._abrir_original(clave)}
+            except (OSError, ValueError, pdfium.PdfiumError) as motivo:
+                error = f"{documento['nombre']}: {_mensaje(motivo)}"
+        raise ValueError(error)
 
     @_responder
     def iniciar(self):
@@ -130,7 +159,8 @@ class Aplicacion:
         if self._archivo_inicial is not None:
             ruta, self._archivo_inicial = self._archivo_inicial, None
             try:
-                estado |= self._abrir_original(ruta)
+                with self._operacion():
+                    estado |= self._agregar_pdfs([ruta])
             except (OSError, ValueError, pdfium.PdfiumError) as error:
                 estado["aviso"] = _mensaje(error)
         return estado
@@ -139,17 +169,25 @@ class Aplicacion:
     def elegir_pdf(self):
         rutas = self._ventana.create_file_dialog(
             webview.FileDialog.OPEN, directory=str(self._origen.parent) if self._origen else "",
-            file_types=("Documentos PDF (*.pdf)",),
+            allow_multiple=True, file_types=("Documentos PDF (*.pdf)",),
         )
-        return self._abrir_original(Path(rutas[0])) if rutas else None
+        if rutas:
+            with self._operacion():
+                return self._agregar_pdfs(rutas)
+
+    @_responder
+    def activar_pdf(self, clave):
+        with self._operacion():
+            return self._abrir_original(clave)
 
     def _soltar(self, evento):
         archivos = evento.get("dataTransfer", {}).get("files", [])
-        ruta = next((a["pywebviewFullPath"] for a in archivos if a.get("pywebviewFullPath")), None)
-        if ruta is None:
+        rutas = [a["pywebviewFullPath"] for a in archivos if a.get("pywebviewFullPath")]
+        if not rutas:
             return
         try:
-            respuesta = self._abrir_original(Path(ruta))
+            with self._operacion():
+                respuesta = self._agregar_pdfs(rutas)
         except (OSError, ValueError, pdfium.PdfiumError) as error:
             respuesta = {"error": _mensaje(error)}
         self._avisar("abierto", respuesta)
@@ -190,7 +228,11 @@ class Aplicacion:
         indice = int(opciones["pagina"])
         with PDFIUM:
             tamano = self._documento.get_page_size(indice)
-        return indice, Recuadro.ubicar(
+        return indice, self._recuadro(opciones, tamano)
+
+    @staticmethod
+    def _recuadro(opciones, tamano):
+        return Recuadro.ubicar(
             opciones["formato"], float(opciones["x"]), float(opciones["y"]), float(opciones["escala"]), tamano,
         )
 
@@ -269,6 +311,39 @@ class Aplicacion:
             ))
             return self._mostrar_copia(self._destino)
 
+    @_responder
+    def firmar_lote(self, documentos, pin):
+        if not pin:
+            raise ValueError("Ingresá el PIN de la tarjeta.")
+        if self._tarjeta is None:
+            raise ValueError("Volvé a conectar la tarjeta.")
+        with self._operacion(), self._cerrojo_tarjeta:
+            raices = list(load_certs_from_pemder([RAIZ_NACIONAL]))
+            resultados = []
+            for documento in documentos:
+                clave = documento["id"]
+                try:
+                    origen = self._archivos[clave]
+                    opciones = documento["aviso"]
+                    contenido = origen.read_bytes()
+                    if huella_documento(contenido).hex() != opciones["huella"]:
+                        raise ValueError("El PDF cambió desde que guardaste el aviso. Abrilo y revisá la posición otra vez.")
+                    indice = int(opciones["pagina"])
+                    with PDFIUM, pdfium.PdfDocument(contenido) as pdf:
+                        recuadro = self._recuadro(opciones, pdf.get_page_size(indice))
+                    destino = _ruta_libre(origen.with_name(f"{origen.stem}-firmado.pdf"))
+                    self._avisar("avance-lote", {"id": clave, "paso": "firma"})
+                    asyncio.run(firmar_con_pkcs11(
+                        contenido, destino, opciones.get("razon") or None, self._tarjeta, pin, raices,
+                        aviso=AvisoVisible(indice, recuadro, self._diseno(opciones | {"modo": "tarjeta"})),
+                        avance=lambda paso: self._avisar("avance-lote", {"id": clave, "paso": paso}),
+                    ))
+                except Exception as error:
+                    return {"resultados": resultados, "fallo": clave, "error": _mensaje(error)}
+                self._copias_lote[clave] = destino
+                resultados.append({"id": clave, "archivo": destino.name, "carpeta": str(destino.parent)})
+            return {"resultados": resultados}
+
     def _mostrar_copia(self, ruta):
         self._copia = ruta
         resultado = {"archivo": ruta.name, "carpeta": str(ruta.parent)}
@@ -290,6 +365,8 @@ class Aplicacion:
         if not identidad.nombre or not identidad.identificacion or identidad.tipo not in TIPOS_IDENTIFICACION:
             raise ValueError("Ingresá el nombre y la identificación del certificado.")
         with self._operacion():
+            if opciones.get("huella") and huella_documento(self._contenido).hex() != opciones["huella"]:
+                raise ValueError("El PDF cambió desde que guardaste el aviso. Revisá la posición otra vez.")
             indice, recuadro = self._ubicacion(opciones)
             self._sesion = preparar_para_gaudi(
                 self._contenido, indice, recuadro, self._diseno(opciones), identidad, origen=self._origen,
@@ -307,6 +384,10 @@ class Aplicacion:
         sesion = self._sesion
         destino = _ruta_libre(sesion.origen.with_name(f"{sesion.origen.stem}-firmado-gaudi.pdf"))
         guardar_respuesta_gaudi(respuesta.contenido, destino)
+        for clave, ruta in self._archivos.items():
+            if ruta == sesion.origen:
+                self._copias_lote[clave] = destino
+                break
         self._identidad, self._sesion = sesion.identidad, None
         resultado = self._mostrar_copia(destino)
         resultado["sello"] = "Sello de tiempo del documento" if respuesta.sello_del_documento else "Hora oficial de la firma"
@@ -375,10 +456,18 @@ class Aplicacion:
 
     @_responder
     def abrir_copia(self):
+        self._abrir_archivo(self._copia)
+
+    @_responder
+    def abrir_copia_lote(self, clave):
+        self._abrir_archivo(self._copias_lote[clave])
+
+    @staticmethod
+    def _abrir_archivo(ruta):
         if os.name == "nt":
-            os.startfile(self._copia)
+            os.startfile(ruta)
         else:
-            webbrowser.open(self._copia.as_uri())
+            webbrowser.open(ruta.as_uri())
 
     @_responder
     def abrir_validador(self):

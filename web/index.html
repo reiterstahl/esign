@@ -37,7 +37,7 @@
   <div class="grupo final">
     <button type="button" class="icono" id="abrir-acerca" title="Acerca de eSign" aria-label="Acerca de eSign" aria-haspopup="dialog"><svg aria-hidden="true" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7"/><path d="M10 9.6V13.3M10 6.7h.02"/></svg></button>
     <button type="button" class="icono" id="cambiar-tema"><svg aria-hidden="true" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7"/><path d="M10 3A7 7 0 0 1 10 17Z" fill="currentColor"/></svg></button>
-    <button type="button" class="boton con-documento" id="abrir-otro">Abrir otro PDF</button>
+    <button type="button" class="boton con-documento" id="abrir-otro">Agregar PDFs</button>
   </div>
 </header>
 
@@ -52,11 +52,18 @@
   </div>
 </dialog>
 
+<div class="lote" id="barra-lote" hidden>
+  <label class="etiqueta" for="documentos-lote">Documentos</label>
+  <select id="documentos-lote"></select>
+  <button type="button" class="enlace" id="quitar-pdf">Quitar PDF</button>
+  <span class="ayuda" id="estado-lote" role="status"></span>
+</div>
+
 <main class="inicio" id="inicio">
   <div class="inicio-contenido">
     <div class="hoja-inicio">
       <div class="hoja-texto">
-        <h1>Abrí un PDF para firmarlo</h1>
+        <h1>Abrí tus PDFs para firmarlos</h1>
         <p>Soltalo sobre esta ventana o elegilo de tu equipo.</p>
         <button type="button" class="boton principal" id="abrir">Abrir PDF</button>
         <div class="error" id="error-inicio" role="alert" hidden></div>
@@ -129,6 +136,7 @@
       <div class="panel-pie">
         <div class="error" id="error-editor" role="alert" hidden></div>
         <div class="ayuda" id="nota-editor" role="status" hidden></div>
+        <button type="button" class="boton ancho" id="guardar-aviso" hidden>Guardar posición</button>
         <button type="button" class="boton principal ancho" id="continuar"></button>
         <button type="button" class="enlace" id="exportar">Exportar una muestra</button>
       </div>
@@ -156,7 +164,7 @@
           <div class="error" id="error-tarjeta" role="alert" hidden></div>
         </div>
       </div>
-      <div class="panel-pie"><button type="submit" class="boton principal ancho">Firmar PDF</button></div>
+      <div class="panel-pie"><button type="submit" class="boton principal ancho" id="confirmar-tarjeta">Firmar PDF</button></div>
     </form>
 
     <form class="paso" data-paso="gaudi" id="formulario-gaudi">
@@ -184,13 +192,15 @@
         </div>
         <div class="error" id="error-gaudi" role="alert" hidden></div>
       </div>
-      <div class="panel-pie"><button type="submit" class="boton principal ancho">Preparar para GAUDI</button></div>
+      <div class="panel-pie"><button type="submit" class="boton principal ancho" id="confirmar-gaudi">Preparar para GAUDI</button></div>
     </form>
 
     <section class="paso" data-paso="pasos">
       <div class="panel-cuerpo amplio">
         <h2 class="titulo" id="pasos-titulo" tabindex="-1"></h2>
+        <p class="ayuda" id="documento-en-firma" hidden></p>
         <ol class="pasos" id="pasos" role="status"></ol>
+        <ul class="resultados-lote" id="resultados-lote" hidden></ul>
         <div class="ficha" id="resultado" hidden><strong id="resultado-archivo"></strong><span class="ayuda" id="resultado-carpeta"></span></div>
         <div class="ayuda" id="nota-pasos" role="status" hidden></div>
         <div class="error" id="error-pasos" role="alert" hidden></div>
@@ -206,9 +216,12 @@
         <button type="button" class="boton ancho" id="abrir-validador">Abrir el validador del BCCR</button>
         <button type="button" class="enlace" id="firmar-otro">Firmar otro PDF</button>
       </div>
+      <div class="panel-pie" id="pie-lote" hidden>
+        <button type="button" class="boton principal ancho" id="volver-lote">Volver a los PDFs</button>
+      </div>
     </section>
   </aside>
 </div>
-<div class="soltar" aria-hidden="true"><span>Soltá el PDF para abrirlo</span></div>
+<div class="soltar" aria-hidden="true"><span>Soltá los PDFs para abrirlos</span></div>
 </body>
 </html>
