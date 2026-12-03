@@ -44,6 +44,12 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 .dato { min-width: 56px; padding: 8px 6px; border: 0; border-radius: 8px; background: transparent; text-align: center; white-space: nowrap; }
 [data-pantalla="inicio"] .con-documento, [data-pantalla="inicio"] .trabajo, body:not([data-pantalla="inicio"]) .inicio { display: none; }
 
+.acerca { width: min(400px, calc(100% - 32px)); padding: 24px; border: 1px solid var(--borde); border-radius: 12px; background: var(--panel); color: var(--texto); }
+.acerca::backdrop { background: rgb(12 18 14 / .55); }
+.acerca .version { margin: 8px 0 12px; color: var(--tenue); }
+.estado-actualizacion { margin-top: 16px; color: var(--tenue); }
+.acciones-acerca { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+
 /* Controles */
 .boton { height: 44px; padding: 0 18px; border: 1px solid var(--borde); border-radius: 10px; background: transparent; font-weight: 600; white-space: nowrap; transition: background-color .15s; }
 .boton:hover:not(:disabled) { background: var(--hundido); }

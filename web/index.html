@@ -35,10 +35,22 @@
     <button type="button" class="icono" id="acercar" aria-label="Acercar"><svg aria-hidden="true"><use href="#i-mas"/></svg></button>
   </div>
   <div class="grupo final">
+    <button type="button" class="icono" id="abrir-acerca" title="Acerca de eSign" aria-label="Acerca de eSign" aria-haspopup="dialog"><svg aria-hidden="true" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7"/><path d="M10 9.6V13.3M10 6.7h.02"/></svg></button>
     <button type="button" class="icono" id="cambiar-tema"><svg aria-hidden="true" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7"/><path d="M10 3A7 7 0 0 1 10 17Z" fill="currentColor"/></svg></button>
     <button type="button" class="boton con-documento" id="abrir-otro">Abrir otro PDF</button>
   </div>
 </header>
+
+<dialog class="acerca" id="acerca" aria-labelledby="titulo-acerca">
+  <h2 class="titulo" id="titulo-acerca">Acerca de eSign</h2>
+  <p class="version" id="version-esign"></p>
+  <button type="button" class="enlace" id="ver-licencia">Licencia GNU GPL 3.0</button>
+  <p class="estado-actualizacion" id="estado-actualizacion" role="status"></p>
+  <div class="acciones-acerca">
+    <button type="button" class="boton principal" id="buscar-actualizaciones">Buscar actualizaciones</button>
+    <button type="button" class="boton" id="cerrar-acerca" autofocus>Cerrar</button>
+  </div>
+</dialog>
 
 <main class="inicio" id="inicio">
   <div class="inicio-contenido">

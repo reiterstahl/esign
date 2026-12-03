@@ -544,6 +544,35 @@ function elegir(cambios) {
   api().guardar_preferencias({ estilo, fondo, tema, modo });
 }
 
+function conectarAcerca({ version, puedeActualizar }) {
+  const dialogo = $("acerca"), boton = $("buscar-actualizaciones"), mensaje = $("estado-actualizacion");
+  const textos = {
+    al_dia: "Tenés la versión más reciente.",
+    preparada: "Actualización descargada. Volvé a abrir eSign para aplicarla.",
+    sin_canal: "La búsqueda de actualizaciones está disponible en la edición instalada.",
+    en_curso: "Ya hay una búsqueda en curso. Probá de nuevo en unos segundos.",
+    error: "No se pudo completar la búsqueda. Probá de nuevo.",
+  };
+  $("version-esign").textContent = `Versión ${version}`;
+  boton.hidden = !puedeActualizar;
+  if (!puedeActualizar) mensaje.textContent = textos.sin_canal;
+  $("abrir-acerca").addEventListener("click", () => dialogo.showModal());
+  $("cerrar-acerca").addEventListener("click", () => dialogo.close());
+  $("ver-licencia").addEventListener("click", () => api().abrir_licencia());
+  boton.addEventListener("click", async () => {
+    boton.disabled = true;
+    mensaje.textContent = "Buscando actualizaciones…";
+    try {
+      const respuesta = await api().buscar_actualizaciones();
+      mensaje.textContent = textos[respuesta?.estado] ?? textos.error;
+    } catch {
+      mensaje.textContent = textos.error;
+    } finally {
+      boton.disabled = false;
+    }
+  });
+}
+
 function conectar() {
   $("estilos").prepend(...Object.entries(ESTILOS).map(([id, nombre]) => {
     const boton = document.createElement("button");
@@ -628,6 +657,7 @@ function conectar() {
   }).observe($("mesa"));
 
   document.addEventListener("keydown", (evento) => {
+    if ($("acerca").open) return;
     if (evento.ctrlKey && evento.key.toLowerCase() === "o") { evento.preventDefault(); abrir(); }
     if (evento.key === "Escape" && !estado.ocupado && ["tarjeta", "gaudi"].includes(estado.pantalla)) ir("editor");
   });
@@ -698,6 +728,7 @@ async function iniciar() {
   estado.persona = inicial.identidad ?? null;
   $("gaudi-tipo").replaceChildren(...inicial.tipos.map((tipo) => new Option(tipo, tipo)));
   conectar();
+  conectarAcerca(inicial);
   if (inicial.documento) recibirDocumento(inicial);
   else ir("inicio");
   if (inicial.aviso) mostrarError("error-inicio", inicial.aviso);

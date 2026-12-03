@@ -32,6 +32,7 @@ try {
     & $python -m PyInstaller @opciones
     if ($LASTEXITCODE -ne 0) { throw 'No se pudo generar eSign.exe.' }
 
+    Copy-Item -LiteralPath 'LICENSE' -Destination 'dist/eSign/LICENSE.txt'
     Compress-Archive -Path 'dist/eSign' -DestinationPath 'dist/eSign-Windows.zip' -Force
     Write-Output (Join-Path $raiz 'dist/eSign-Windows.zip')
 } finally {

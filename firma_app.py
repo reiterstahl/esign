@@ -32,6 +32,8 @@ from firmar_pdf import firmar_con_pkcs11, load_certs_from_pemder
 
 
 WEB = Path(__file__).with_name("web")
+VERSION = Path(__file__).with_name("VERSION")
+LICENCIA = "https://github.com/reiterstahl/esign/blob/main/LICENSE"
 VALIDADOR = "https://www.centraldirecto.fi.cr/Sitio/FVA_ValidarDocumentoPublico/ValidarDocumentoPublico"
 LADO_MAXIMO = 5000  # Píxeles de la imagen de una página.
 
@@ -69,7 +71,7 @@ def _responder(metodo):
 class Aplicacion:
     """pywebview publica los métodos sin guion bajo y llama a cada uno en su propio hilo."""
 
-    def __init__(self, modulo=None, archivo=None):
+    def __init__(self, modulo=None, archivo=None, *, version=None, comprobar_actualizaciones=None):
         self._modulo = modulo
         self._archivo_inicial = archivo
         self._ventana = None
@@ -80,6 +82,8 @@ class Aplicacion:
         self._copia = None
         self._identidad = cargar_identidad()
         self._aviso_personal = cargar_aviso_personal(carpeta_datos() / "aviso-personal.json")
+        self._version = version or VERSION.read_text(encoding="utf-8").strip()
+        self._comprobar_actualizaciones = comprobar_actualizaciones
         self._tarjeta = None
         self._cerrojo_tarjeta = Lock()
         self._sesion = None
@@ -119,7 +123,8 @@ class Aplicacion:
     @_responder
     def iniciar(self):
         estado = {"identidad": self._identidad and asdict(self._identidad), "tipos": TIPOS_IDENTIFICACION,
-                  "preferencias": self._preferencias()}
+                  "preferencias": self._preferencias(), "version": self._version,
+                  "puedeActualizar": self._comprobar_actualizaciones is not None}
         if self._aviso_personal:
             estado["avisoPersonal"] = self._aviso_personal.nombre
         if self._archivo_inicial is not None:
@@ -379,6 +384,15 @@ class Aplicacion:
     def abrir_validador(self):
         webbrowser.open(VALIDADOR)
 
+    @_responder
+    def abrir_licencia(self):
+        webbrowser.open(LICENCIA)
+
+    @_responder
+    def buscar_actualizaciones(self):
+        estado = self._comprobar_actualizaciones() if self._comprobar_actualizaciones else "sin_canal"
+        return {"estado": estado}
+
     def _preferencias(self):
         try:
             valores = json.loads((carpeta_datos() / "preferencias.json").read_text(encoding="utf-8"))
@@ -418,13 +432,14 @@ class Aplicacion:
         self._ventana.dom.document.events.drop += DOMEventHandler(self._soltar, prevent_default=True)
 
 
-def main():
+def main(*, version=None, comprobar_actualizaciones=None):
     programa = argparse.ArgumentParser(description="eSign con tarjeta o GAUDI y aviso visible.")
     programa.add_argument("archivo", type=Path, nargs="?", help="PDF para abrir al iniciar.")
     programa.add_argument("--modulo", type=Path, help="Ruta a un módulo PKCS#11 alternativo.")
     programa.add_argument("--depurar", action="store_true", help="Abrir las herramientas de desarrollo.")
     args = programa.parse_args()
-    aplicacion = Aplicacion(args.modulo, args.archivo and args.archivo.resolve())
+    aplicacion = Aplicacion(args.modulo, args.archivo and args.archivo.resolve(), version=version,
+                            comprobar_actualizaciones=comprobar_actualizaciones)
     ventana = webview.create_window(
         "eSign", str(WEB / "index.html"), js_api=aplicacion, width=1280, height=860, min_size=(820, 620),
         background_color="#DFE4DF",

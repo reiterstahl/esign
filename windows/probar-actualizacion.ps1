@@ -23,7 +23,9 @@ function Crear-Version($version, $salida) {
 }
 
 Crear-Version '1.0.0' $primera
-Crear-Version '1.0.1' $canal
+New-Item -ItemType Directory -Path $canal -Force | Out-Null
+Copy-Item -LiteralPath (Join-Path $primera 'releases.win.json'), (Join-Path $primera 'Reiterstahl.eSign-1.0.0-full.nupkg') `
+    -Destination $canal
 $setup = Join-Path $primera 'Reiterstahl.eSign-win-Setup.exe'
 $proceso = Start-Process -FilePath $setup -ArgumentList '--silent' -PassThru -Wait
 if ($proceso.ExitCode -ne 0 -or !(Test-Path -LiteralPath $exe)) {
@@ -34,8 +36,14 @@ New-Item -ItemType Directory -Path $perfil -Force | Out-Null
 Set-Content -LiteralPath $aviso -Value '{"version":1,"nombre":"Prueba local"}' -Encoding utf8
 $huellaAviso = (Get-FileHash -LiteralPath $aviso).Hash
 
-$proceso = Start-Process -FilePath $exe -ArgumentList '--buscar-actualizaciones' -PassThru -Wait
-if ($proceso.ExitCode -ne 0) { throw "Falló la descarga de la actualización ($($proceso.ExitCode))." }
+$proceso = Start-Process -FilePath $exe -ArgumentList '--comprobar-actualizaciones' -PassThru -Wait
+if ($proceso.ExitCode -ne 0) { throw "eSign no indicó que estaba al día ($($proceso.ExitCode))." }
+
+Crear-Version '1.0.1' $canal
+$proceso = Start-Process -FilePath $exe -ArgumentList '--comprobar-actualizaciones' -PassThru -Wait
+if ($proceso.ExitCode -ne 2) { throw "eSign no descargó la actualización ($($proceso.ExitCode))." }
+$proceso = Start-Process -FilePath $exe -ArgumentList '--comprobar-actualizaciones' -PassThru -Wait
+if ($proceso.ExitCode -ne 2) { throw "eSign no reconoció la actualización descargada ($($proceso.ExitCode))." }
 $version = (Get-Content -LiteralPath $configuracion -Raw | ConvertFrom-Json).version
 if ($version -ne '1.0.0') { throw 'La descarga reemplazó la versión antes de volver a abrir la app.' }
 

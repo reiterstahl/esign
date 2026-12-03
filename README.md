@@ -72,6 +72,8 @@ Desde eSign 1.0.2, un complemento de aviso personal aparece en **Elegí tu aviso
 
 Si el instalador no encuentra un controlador compatible ni el Agente GAUDI, te ofrece abrir el portal oficial. Después de instalar lo que falta, volvé a ejecutarlo.
 
+En **Acerca de eSign** (el botón ⓘ de la barra) podés ver tu versión y buscar actualizaciones. Si hay una nueva, eSign la descarga y la aplica cuando volvés a abrir la aplicación.
+
 ## Cómo firma
 
 ### 💳 Con tarjeta

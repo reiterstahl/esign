@@ -38,6 +38,9 @@ jobs:
           Expand-Archive -LiteralPath dist/eSign-Windows.zip -DestinationPath $extraido
           $portatil = Join-Path $extraido 'eSign'
           $exe = Join-Path $portatil 'eSign.exe'
+          if ((Get-FileHash (Join-Path $portatil 'LICENSE.txt')).Hash -ne (Get-FileHash LICENSE).Hash) {
+              throw 'El paquete debe incluir el texto de la licencia GPL.'
+          }
           foreach ($archivo in @(
               '_internal/web/index.html',
               '_internal/web/eSign-logo.svg',
