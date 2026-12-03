@@ -10,6 +10,7 @@ from contextlib import contextmanager
 from enum import IntEnum
 from pathlib import Path
 from threading import Lock
+from urllib.parse import urlsplit
 
 import velopack
 
@@ -63,12 +64,15 @@ def instancia(carpeta, nombre="instancia.lock"):
 
 def _gestor(fuente):
     if fuente:
-        gestor = velopack.UpdateManager(fuente)
+        # Este URL sirve los archivos del canal. Evita que Velopack lo trate como un repositorio de GitHub.
+        origen = velopack.HttpSource(fuente) if urlsplit(fuente).scheme in {"http", "https"} else fuente
+        gestor = velopack.UpdateManager(origen)
         if gestor.get_current_version() and not gestor.get_is_portable():
             return gestor
 
 
 def _descargar_actualizacion(fuente, datos):
+    paso = "iniciar el actualizador"
     try:
         gestor = _gestor(fuente)
         if gestor is None:
@@ -78,16 +82,18 @@ def _descargar_actualizacion(fuente, datos):
                 return EstadoActualizacion.EN_CURSO
             if gestor.get_update_pending_restart() is not None:
                 return EstadoActualizacion.PREPARADA
+            paso = "consultar el canal de actualizaciones"
             actualizacion = gestor.check_for_updates()
             if actualizacion is None:
                 return EstadoActualizacion.AL_DIA
+            paso = "descargar el paquete de actualización"
             gestor.download_updates(actualizacion)
             return EstadoActualizacion.PREPARADA
     except Exception as error:
         datos.mkdir(parents=True, exist_ok=True)
         logging.basicConfig(filename=datos / "actualizaciones.log", level=logging.WARNING,
                             format="%(asctime)s %(message)s", encoding="utf-8")
-        logging.warning("No se pudo buscar o descargar una actualización (%s).", type(error).__name__)
+        logging.warning("No se pudo %s (%s).", paso, type(error).__name__)
         return EstadoActualizacion.ERROR
 
 

@@ -37,6 +37,7 @@ from firmar_pdf import firmar_con_pkcs11, load_certs_from_pemder
 WEB = Path(__file__).with_name("web")
 VERSION = Path(__file__).with_name("VERSION")
 LICENCIA = "https://github.com/reiterstahl/esign/blob/main/LICENSE"
+INSTALADOR = "https://github.com/reiterstahl/esign/releases/latest/download/Instalar-eSign.exe"
 VALIDADOR = "https://www.centraldirecto.fi.cr/Sitio/FVA_ValidarDocumentoPublico/ValidarDocumentoPublico"
 LADO_MAXIMO = 5000  # Píxeles de la imagen de una página.
 
@@ -510,6 +511,10 @@ class Aplicacion:
     @_responder
     def abrir_licencia(self):
         webbrowser.open(LICENCIA)
+
+    @_responder
+    def abrir_instalador(self):
+        webbrowser.open(INSTALADOR)
 
     @_responder
     def buscar_actualizaciones(self):

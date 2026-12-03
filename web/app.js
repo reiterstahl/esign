@@ -802,6 +802,7 @@ function elegir(cambios) {
 
 function conectarAcerca({ version, puedeActualizar }) {
   const dialogo = $("acerca"), boton = $("buscar-actualizaciones"), mensaje = $("estado-actualizacion");
+  const descarga = $("descarga-manual");
   const textos = {
     al_dia: "Tenés la versión más reciente.",
     preparada: "Actualización descargada. Volvé a abrir eSign para aplicarla.",
@@ -809,20 +810,26 @@ function conectarAcerca({ version, puedeActualizar }) {
     en_curso: "Ya hay una búsqueda en curso. Probá de nuevo en unos segundos.",
     error: "No se pudo completar la búsqueda. Probá de nuevo.",
   };
+  const mostrarEstado = (estado) => {
+    mensaje.textContent = textos[estado] ?? textos.error;
+    descarga.hidden = estado !== "error" && estado !== "sin_canal";
+  };
   $("version-esign").textContent = `Versión ${version}`;
   boton.hidden = !puedeActualizar;
-  if (!puedeActualizar) mensaje.textContent = textos.sin_canal;
+  if (!puedeActualizar) mostrarEstado("sin_canal");
   $("abrir-acerca").addEventListener("click", () => dialogo.showModal());
   $("cerrar-acerca").addEventListener("click", () => dialogo.close());
   $("ver-licencia").addEventListener("click", () => api().abrir_licencia());
+  descarga.addEventListener("click", () => api().abrir_instalador());
   boton.addEventListener("click", async () => {
     boton.disabled = true;
+    descarga.hidden = true;
     mensaje.textContent = "Buscando actualizaciones…";
     try {
       const respuesta = await api().buscar_actualizaciones();
-      mensaje.textContent = textos[respuesta?.estado] ?? textos.error;
+      mostrarEstado(Object.hasOwn(textos, respuesta?.estado) ? respuesta.estado : "error");
     } catch {
-      mensaje.textContent = textos.error;
+      mostrarEstado("error");
     } finally {
       boton.disabled = false;
     }

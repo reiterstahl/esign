@@ -1,4 +1,4 @@
-# Prueba con dos versiones ficticias y un canal local. No usa credenciales ni publica paquetes.
+# Prueba la instalación desde un canal local y la descarga desde el canal público configurado.
 $ErrorActionPreference = 'Stop'
 $raiz = Split-Path -Parent $PSScriptRoot
 $pruebas = Join-Path $env:RUNNER_TEMP 'eSign-actualizacion'
@@ -14,6 +14,8 @@ $aviso = Join-Path $perfil 'aviso-personal.json'
 
 New-Item -ItemType Directory -Path $pruebas -Force | Out-Null
 Copy-Item -LiteralPath (Join-Path $raiz 'dist/eSign') -Destination $aplicacion -Recurse
+$distribucion = Join-Path $aplicacion '_internal/distribucion.json'
+$canalPublico = (Get-Content -LiteralPath $distribucion -Raw | ConvertFrom-Json).actualizaciones
 function Crear-Version($version, $salida) {
     @{ version = $version; actualizaciones = $canal } | ConvertTo-Json -Compress |
         Set-Content -LiteralPath (Join-Path $aplicacion '_internal/distribucion.json') -Encoding utf8
@@ -49,6 +51,7 @@ if ($version -ne '1.0.0') { throw 'La descarga reemplazó la versión antes de v
 
 Start-Process -FilePath $exe
 $limite = (Get-Date).AddSeconds(45)
+$actualizado = $false
 while ((Get-Date) -lt $limite) {
     if (Test-Path -LiteralPath $configuracion) {
         $version = (Get-Content -LiteralPath $configuracion -Raw | ConvertFrom-Json).version
@@ -57,9 +60,38 @@ while ((Get-Date) -lt $limite) {
                 throw 'La actualización cambió el archivo del aviso personal.'
             }
             Write-Output 'eSign descargó la actualización y la aplicó al volver a abrirse.'
-            exit 0
+            $actualizado = $true
+            break
         }
     }
     Start-Sleep -Seconds 1
 }
-throw 'No se aplicó la actualización en el siguiente arranque.'
+if (!$actualizado) { throw 'No se aplicó la actualización en el siguiente arranque.' }
+
+if ($canalPublico -match '^https?://') {
+    $manifiesto = Join-Path $pruebas 'releases-publico.json'
+    Invoke-WebRequest -UseBasicParsing -Uri ($canalPublico.TrimEnd('/') + '/releases.win.json') -OutFile $manifiesto
+    $publicado = (Get-Content -LiteralPath $manifiesto -Raw | ConvertFrom-Json).Assets | Where-Object {
+        $_.PackageId -eq 'Reiterstahl.eSign' -and $_.Type -eq 'Full'
+    } | Select-Object -First 1
+    if (!$publicado) { throw 'El canal público debe ofrecer un paquete completo de eSign.' }
+
+    $config = Get-Content -LiteralPath $configuracion -Raw | ConvertFrom-Json
+    $config.actualizaciones = $canalPublico
+    $config | ConvertTo-Json -Compress | Set-Content -LiteralPath $configuracion -Encoding utf8
+
+    $limite = (Get-Date).AddSeconds(20)
+    do {
+        $proceso = Start-Process -FilePath $exe -ArgumentList '--comprobar-actualizaciones' -PassThru -Wait
+        if ($proceso.ExitCode -ne 4) { break }
+        Start-Sleep -Seconds 1
+    } while ((Get-Date) -lt $limite)
+    if ($proceso.ExitCode -ne 2) {
+        throw "eSign no descargó el paquete publicado en GitHub ($($proceso.ExitCode))."
+    }
+    $paquete = Join-Path (Join-Path $instalado 'packages') $publicado.FileName
+    if ((Get-FileHash -LiteralPath $paquete).Hash -ne $publicado.SHA256) {
+        throw 'La descarga no coincide con el paquete anunciado por GitHub.'
+    }
+    Write-Output "eSign descargó y verificó la versión pública $($publicado.Version) por HTTPS."
+}
