@@ -38,7 +38,13 @@ jobs:
           Expand-Archive -LiteralPath dist/eSign-Windows.zip -DestinationPath $extraido
           $portatil = Join-Path $extraido 'eSign'
           $exe = Join-Path $portatil 'eSign.exe'
-          foreach ($archivo in @('_internal/web/index.html', '_internal/certificados/raiz-nacional-cr.pem')) {
+          foreach ($archivo in @(
+              '_internal/web/index.html',
+              '_internal/web/eSign-logo.svg',
+              '_internal/web/eSign-logo-oscuro.svg',
+              '_internal/web/eSign-icono.svg',
+              '_internal/certificados/raiz-nacional-cr.pem'
+          )) {
               if (!(Test-Path -LiteralPath (Join-Path $portatil $archivo))) {
                   throw "El paquete no incluye $archivo."
               }

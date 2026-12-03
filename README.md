@@ -1,4 +1,9 @@
-# eSign
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="web/eSign-logo-oscuro.svg">
+    <img src="web/eSign-logo.svg" width="210" alt="eSign">
+  </picture>
+</h1>
 
 Aplicación de Windows para firmar una copia de un PDF con firma digital de Costa Rica, mediante tarjeta o GAUDI. Si vas a continuar el desarrollo, empezá por [RETOMAR.md](RETOMAR.md).
 

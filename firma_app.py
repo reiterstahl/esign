@@ -424,7 +424,8 @@ def main():
         background_color="#DFE4DF",
     )
     aplicacion._conectar(ventana)
-    webview.start(http_server=True, debug=args.depurar)
+    icono = Path(__file__).with_name("windows") / "firma.ico"
+    webview.start(http_server=True, debug=args.depurar, icon=str(icono) if os.name == "nt" and icono.is_file() else None)
 
 
 if __name__ == "__main__":

@@ -32,8 +32,10 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 
 /* Barra */
 .barra { flex: none; display: flex; align-items: center; gap: 22px; min-height: 60px; padding: 8px 20px; background: var(--panel); border-bottom: 1px solid var(--linea); }
-.marca { flex: none; display: flex; align-items: center; gap: 10px; font-size: 17px; font-weight: 700; letter-spacing: -.01em; }
-.marca svg { width: 30px; height: 30px; }
+.marca { flex: none; }
+.marca img { display: block; }
+.marca .marca-oscura, [data-tema="oscuro"] .marca .marca-clara { display: none; }
+[data-tema="oscuro"] .marca .marca-oscura { display: block; }
 .nombre-documento { min-width: 60px; max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--tenue); }
 .grupo { flex: none; display: flex; align-items: center; gap: 4px; }
 .grupo.final { margin-left: auto; gap: 8px; }
