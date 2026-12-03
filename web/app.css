@@ -171,5 +171,9 @@ body:not([data-pantalla="editor"]) .aviso button { display: none; }
 .arrastrando .soltar { display: grid; }
 
 @media (max-width: 1080px) { .miniaturas { display: none; } .nombre-documento { max-width: 160px; } .barra { gap: 12px; } }
-@media (max-width: 900px) { .nombre-documento { display: none; } }
+@media (max-width: 900px) {
+  .nombre-documento { display: none; }
+  .barra { gap: 8px; padding-inline: 12px; }
+  .grupo.final { gap: 6px; }
+}
 @media (prefers-reduced-motion: reduce) { .aviso, .pasos .ahora { animation: none !important; } }
