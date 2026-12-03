@@ -12,9 +12,11 @@ import os
 from pathlib import Path
 import subprocess
 from threading import Lock
+from time import sleep
 from uuid import uuid4
 import webbrowser
 
+import pkcs11
 import pypdfium2 as pdfium
 import webview
 from webview.dom import DOMEventHandler
@@ -28,7 +30,7 @@ from firma_movil import (
     TIPOS_IDENTIFICACION, FirmaMovilPendiente, IdentidadMovil, carpeta_datos, cargar_identidad, guardar_identidad,
     guardar_json, guardar_respuesta_gaudi, iniciar_gaudi, preparar_para_gaudi, verificar_respuesta_gaudi,
 )
-from firma_visible import RAIZ_NACIONAL, AvisoVisible, datos_certificado, detectar_tarjeta
+from firma_visible import RAIZ_NACIONAL, AvisoVisible, TarjetaNoDisponible, datos_certificado, detectar_tarjeta
 from firmar_pdf import firmar_con_pkcs11, load_certs_from_pemder
 
 
@@ -40,9 +42,27 @@ LADO_MAXIMO = 5000  # Píxeles de la imagen de una página.
 
 
 def _mensaje(error):
-    if error.__cause__ is not None and type(error.__cause__).__name__ == "PinIncorrect":
-        return "El PIN es incorrecto. Revisalo antes de volver a intentar."
     return str(error) or type(error).__name__
+
+
+def _respuesta_error(error):
+    motivo = error
+    while motivo is not None:
+        if isinstance(motivo, TarjetaNoDisponible):
+            return {"error": str(motivo), "revisarTarjeta": True}
+        if isinstance(motivo, pkcs11.PinIncorrect):
+            return {"error": "El PIN es incorrecto. Revisalo antes de volver a intentar.", "pinIncorrecto": True}
+        if isinstance(motivo, (pkcs11.PinInvalid, pkcs11.PinLenRange)):
+            return {"error": "La tarjeta no acepta el formato del PIN.", "pinIncorrecto": True}
+        if isinstance(motivo, pkcs11.PinLocked):
+            return {"error": "El PIN de la tarjeta está bloqueado."}
+        if isinstance(motivo, pkcs11.PinExpired):
+            return {"error": "El PIN de la tarjeta venció."}
+        if isinstance(motivo, pkcs11.PKCS11Error):
+            return {"error": "Se perdió la comunicación con la tarjeta. Revisá el lector y volvé a detectarla.",
+                    "revisarTarjeta": True}
+        motivo = motivo.__cause__
+    return {"error": _mensaje(error)}
 
 
 def _png(contenido):
@@ -64,7 +84,7 @@ def _responder(metodo):
         try:
             return metodo(self, *args) or {}
         except Exception as error:
-            return {"error": _mensaje(error)}
+            return _respuesta_error(error)
     envoltura.__name__ = metodo.__name__
     return envoltura
 
@@ -265,19 +285,37 @@ class Aplicacion:
 
     # Tarjeta
 
+    def _leer_tarjeta(self):
+        try:
+            return detectar_tarjeta(self._modulo)
+        except TarjetaNoDisponible:
+            # Dale tiempo al lector para terminar de reconocer la tarjeta, antes de usar el PIN.
+            sleep(0.35)
+            return detectar_tarjeta(self._modulo)
+
     @_responder
     def buscar_tarjeta(self):
         if self._ocupado.locked():
             raise ValueError("Esperá a que termine la operación actual.")
         with self._cerrojo_tarjeta:
             self._tarjeta = None
-            tarjeta = detectar_tarjeta(self._modulo)
-            datos = datos_certificado(tarjeta.signing_certificate)
+            tarjeta = self._leer_tarjeta()
+            datos = datos_certificado(tarjeta.configuracion.signing_certificate)
             self._tarjeta = tarjeta
         identidad = IdentidadMovil(datos.nombre, datos.identificacion, datos.tipo_identificacion)
         if self._identidad is None:
             self._identidad = identidad
         return {"identidad": asdict(identidad), "emisor": datos.cadena[-1]}
+
+    def _firmar_con_tarjeta(self, contenido, destino, razon, pin, raices, *, aviso, avance):
+        if self._tarjeta is None:
+            raise TarjetaNoDisponible("Volvé a detectar la tarjeta antes de firmar.")
+        tarjeta = self._leer_tarjeta()
+        anterior = self._tarjeta.configuracion.signing_certificate
+        if tarjeta.configuracion.signing_certificate.dump() != anterior.dump():
+            raise TarjetaNoDisponible("La tarjeta cambió. Volvé a detectarla y revisá los datos del certificado.")
+        asyncio.run(firmar_con_pkcs11(contenido, destino, razon, tarjeta.configuracion, pin, raices,
+                                     aviso=aviso, avance=avance, token=tarjeta.token))
 
     @_responder
     def proponer_destino(self):
@@ -299,24 +337,20 @@ class Aplicacion:
     def firmar(self, opciones, pin):
         if not pin:
             raise ValueError("Ingresá el PIN de la tarjeta.")
-        if self._tarjeta is None:
-            raise ValueError("Volvé a conectar la tarjeta.")
         with self._operacion(), self._cerrojo_tarjeta:
             indice, recuadro = self._ubicacion(opciones)
             raices = list(load_certs_from_pemder([RAIZ_NACIONAL]))
-            asyncio.run(firmar_con_pkcs11(
-                self._contenido, self._destino, opciones.get("razon") or None, self._tarjeta, pin, raices,
+            self._firmar_con_tarjeta(
+                self._contenido, self._destino, opciones.get("razon") or None, pin, raices,
                 aviso=AvisoVisible(indice, recuadro, self._diseno(opciones)),
                 avance=lambda paso: self._avisar("avance", paso),
-            ))
+            )
             return self._mostrar_copia(self._destino)
 
     @_responder
     def firmar_lote(self, documentos, pin):
         if not pin:
             raise ValueError("Ingresá el PIN de la tarjeta.")
-        if self._tarjeta is None:
-            raise ValueError("Volvé a conectar la tarjeta.")
         with self._operacion(), self._cerrojo_tarjeta:
             raices = list(load_certs_from_pemder([RAIZ_NACIONAL]))
             resultados = []
@@ -333,13 +367,13 @@ class Aplicacion:
                         recuadro = self._recuadro(opciones, pdf.get_page_size(indice))
                     destino = _ruta_libre(origen.with_name(f"{origen.stem}-firmado.pdf"))
                     self._avisar("avance-lote", {"id": clave, "paso": "firma"})
-                    asyncio.run(firmar_con_pkcs11(
-                        contenido, destino, opciones.get("razon") or None, self._tarjeta, pin, raices,
+                    self._firmar_con_tarjeta(
+                        contenido, destino, opciones.get("razon") or None, pin, raices,
                         aviso=AvisoVisible(indice, recuadro, self._diseno(opciones | {"modo": "tarjeta"})),
                         avance=lambda paso: self._avisar("avance-lote", {"id": clave, "paso": paso}),
-                    ))
+                    )
                 except Exception as error:
-                    return {"resultados": resultados, "fallo": clave, "error": _mensaje(error)}
+                    return {"resultados": resultados, "fallo": clave, **_respuesta_error(error)}
                 self._copias_lote[clave] = destino
                 resultados.append({"id": clave, "archivo": destino.name, "carpeta": str(destino.parent)})
             return {"resultados": resultados}

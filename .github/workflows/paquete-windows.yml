@@ -26,6 +26,9 @@ jobs:
       - name: Comprobar el lanzador desde el código fuente
         shell: cmd
         run: call windows\Abrir-eSign.cmd --help
+      - name: Probar la recuperación de la tarjeta
+        shell: powershell
+        run: .\.venv\Scripts\python.exe -m unittest discover -s tests
       - name: Empaquetar eSign
         shell: powershell
         env:

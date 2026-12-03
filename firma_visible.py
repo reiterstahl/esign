@@ -12,7 +12,7 @@ from asn1crypto import x509
 
 from aviso_dibujo import dibujar_aviso
 from aviso_pdf import CADENA_PERSONA_FISICA, PDFIUM, ZONA, DatosAviso, Diseno, Recuadro, huella_documento
-from firmar_pdf import PKCS11SignatureConfig, TokenCriteria
+from firmar_pdf import PKCS11SignatureConfig
 from pyhanko.pdf_utils.content import PdfContent
 from pyhanko.pdf_utils.layout import AxisAlignment, BoxConstraints, InnerScaling, SimpleBoxLayoutRule
 from pyhanko.pdf_utils.reader import PdfFileReader
@@ -21,6 +21,16 @@ from pyhanko.stamp import StaticStampStyle
 
 
 RAIZ_NACIONAL = Path(__file__).with_name("certificados") / "raiz-nacional-cr.pem"
+
+
+class TarjetaNoDisponible(ValueError):
+    """La firma necesita que la persona vuelva a detectar la tarjeta."""
+
+
+@dataclass(frozen=True)
+class TarjetaDetectada:
+    token: pkcs11.Token
+    configuracion: PKCS11SignatureConfig
 
 
 def cadena_certificado(certificado):
@@ -76,19 +86,17 @@ def detectar_tarjeta(modulo=None):
                         certificado = x509.Certificate.load(objeto[pkcs11.Attribute.VALUE])
                         usos = certificado.key_usage_value
                         if usos is not None and "non_repudiation" in usos.native:
-                            opciones.append((token.label, token.serial, objeto[pkcs11.Attribute.LABEL], certificado))
+                            opciones.append((token, objeto[pkcs11.Attribute.LABEL], certificado))
         except pkcs11.PKCS11Error as error:
             ultimo_error = error
             continue
         if len(opciones) > 1:
             raise ValueError("Se encontró más de un certificado de firma. Dejá conectada solo la tarjeta que querés usar.")
         if opciones:
-            etiqueta, serie, nombre, certificado = opciones[0]
-            return PKCS11SignatureConfig(
-                module_path=str(ruta), token_criteria=TokenCriteria(label=etiqueta, serial=serie),
-                cert_label=nombre, signing_certificate=certificado,
-            )
-    raise ValueError("No se detectó un certificado de firma. Revisá que la tarjeta esté insertada.") from ultimo_error
+            token, nombre, certificado = opciones[0]
+            configuracion = PKCS11SignatureConfig(module_path=str(ruta), cert_label=nombre, signing_certificate=certificado)
+            return TarjetaDetectada(token, configuracion)
+    raise TarjetaNoDisponible("No se detectó la tarjeta de firma. Revisá que esté insertada en el lector.") from ultimo_error
 
 
 class ContenidoAviso(PdfContent):

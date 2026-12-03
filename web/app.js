@@ -421,6 +421,37 @@ function mostrarDestino(destino) {
   $("destino-carpeta").textContent = $("destino-carpeta").title = destino.carpeta;
 }
 
+function mostrarDatosTarjeta(respuesta) {
+  $("tarjeta-nombre").textContent = respuesta.identidad.nombre;
+  $("tarjeta-identificacion").textContent = `${respuesta.identidad.tipo} ${respuesta.identidad.identificacion}`;
+  $("tarjeta-emisor").textContent = `Certificado de ${respuesta.emisor}`;
+}
+
+function mostrarFalloTarjeta(respuesta) {
+  const revisar = Boolean(respuesta.revisarTarjeta);
+  $("revisar-tarjeta").hidden = !revisar;
+  $("pin").disabled = $("confirmar-tarjeta").disabled = revisar;
+  $("pin").classList.toggle("mal", Boolean(respuesta.pinIncorrecto));
+  mostrarError("error-tarjeta", respuesta.error);
+  $(revisar ? "revisar-tarjeta" : "pin").focus();
+}
+
+async function revisarTarjeta() {
+  if (estado.ocupado) return;
+  estado.ocupado = true;
+  try {
+    const respuesta = await conEspera($("revisar-tarjeta"), "Buscando la tarjeta…", buscarTarjeta);
+    if (respuesta.error) return mostrarFalloTarjeta({ ...respuesta, revisarTarjeta: true });
+    mostrarDatosTarjeta(respuesta);
+    mostrarFalloTarjeta({});
+  } catch {
+    mostrarFalloTarjeta({ error: "No se pudo comprobar la tarjeta.", revisarTarjeta: true });
+  } finally {
+    estado.ocupado = false;
+    dibujar();
+  }
+}
+
 async function conEspera(boton, texto, tarea) {
   const original = boton.textContent;
   boton.disabled = true;
@@ -463,14 +494,12 @@ async function continuar() {
   }
   if (respuesta.error) return mostrarError("error-editor", respuesta.error);
   if (destino?.error) return mostrarError("error-editor", destino.error);
-  $("tarjeta-nombre").textContent = respuesta.identidad.nombre;
-  $("tarjeta-identificacion").textContent = `${respuesta.identidad.tipo} ${respuesta.identidad.identificacion}`;
-  $("tarjeta-emisor").textContent = `Certificado de ${respuesta.emisor}`;
+  mostrarDatosTarjeta(respuesta);
   $("cambiar-destino").hidden = esLote();
   $("confirmar-tarjeta").textContent = esLote() ? `Firmar ${cantidadPdf(pendientes().length)}` : "Firmar PDF";
   mostrarDestino(destino ?? { archivo: `${pendientes().length} copias firmadas`, carpeta: "Junto a cada PDF original" });
   ir("tarjeta");
-  $("pin").focus();
+  mostrarFalloTarjeta({});
 }
 
 // Pasos
@@ -569,13 +598,17 @@ async function firmarLoteConTarjeta(pin) {
     estado.ocupado = false;
   }
   for (const resultado of respuesta.resultados ?? []) documentos.get(resultado.id).resultado = resultado;
+  if (!respuesta.resultados?.length && (respuesta.revisarTarjeta || respuesta.pinIncorrecto)) {
+    ir("tarjeta");
+    return mostrarFalloTarjeta(respuesta);
+  }
   mostrarResultadoLote(respuesta.error, respuesta.fallo);
 }
 
 async function firmar(evento) {
   evento.preventDefault();
   const pin = $("pin").value;
-  if (estado.ocupado) return;
+  if (estado.ocupado || $("confirmar-tarjeta").disabled) return;
   if (!pin) {
     $("pin").classList.add("mal");
     mostrarError("error-tarjeta", "Ingresá el PIN de la tarjeta.");
@@ -585,13 +618,17 @@ async function firmar(evento) {
   ir("firmando");
   mostrarPasos(esLote() ? "Firmando el lote" : "Firmando tu PDF", PASOS_TARJETA, 0);
   if (esLote()) return firmarLoteConTarjeta(pin);
-  const respuesta = await api().firmar(opciones(), pin);
-  estado.ocupado = false;
+  let respuesta;
+  try {
+    respuesta = await api().firmar(opciones(), pin);
+  } catch {
+    respuesta = { error: "No se pudo confirmar el resultado de la firma." };
+  } finally {
+    estado.ocupado = false;
+  }
   if (respuesta.error) {
     ir("tarjeta");
-    $("pin").classList.toggle("mal", respuesta.error.includes("PIN"));
-    mostrarError("error-tarjeta", respuesta.error);
-    return $("pin").focus();
+    return mostrarFalloTarjeta(respuesta);
   }
   terminar(respuesta, estado.persona);
 }
@@ -833,6 +870,7 @@ function conectar() {
     }
   });
   $("buscar-tarjeta").addEventListener("click", buscarTarjeta);
+  $("revisar-tarjeta").addEventListener("click", revisarTarjeta);
   $("pagina-anterior").addEventListener("click", () => irPagina(estado.pagina - 1));
   $("pagina-siguiente").addEventListener("click", () => irPagina(estado.pagina + 1));
   $("alejar").addEventListener("click", () => cambiarZoom(-1));

@@ -1,5 +1,6 @@
 import argparse
 import asyncio
+from contextlib import asynccontextmanager
 import getpass
 from io import BytesIO
 import os
@@ -31,7 +32,7 @@ from pyhanko.pdf_utils.metadata import model as pdf_metadata
 from pyhanko.pdf_utils.misc import PdfError
 from pyhanko.sign.fields import SigFieldSpec, SigSeedSubFilter
 from pyhanko.sign.general import SigningError
-from pyhanko.sign.pkcs11 import PKCS11SigningContext
+from pyhanko.sign.pkcs11 import PKCS11Signer, PKCS11SigningContext
 from pyhanko.sign.timestamps import HTTPTimeStamper
 from pyhanko.sign.timestamps.common_utils import dummy_digest
 from pyhanko_certvalidator import ValidationContext
@@ -159,21 +160,38 @@ async def firmar_con_tarjeta(args):
     print(f"Copia firmada guardada en {args.destino}")
 
 
+@asynccontextmanager
+async def _sesion_de_firma(configuracion, pin, token):
+    if token is None:
+        async with PKCS11SigningContext(configuracion, user_pin=pin) as firmante:
+            yield firmante
+        return
+
+    # La interfaz acaba de comprobar el certificado en este token. Abrilo sin enumerar ranuras otra vez.
+    with token.open(user_pin=pin) as sesion:
+        firmante = PKCS11Signer(
+            sesion, cert_label=configuracion.cert_label, key_label=configuracion.key_label,
+            signing_cert=configuracion.signing_certificate, ca_chain=configuracion.other_certs,
+        )
+        await firmante.ensure_objects_loaded()
+        yield firmante
+
+
 async def firmar_con_pkcs11(origen, destino, razon, configuracion, pin, raices, cadena=(), *, aviso=None,
-                            avance=lambda paso: None):
+                            avance=lambda paso: None, token=None):
     if not pin:
         raise ValueError("El PIN está vacío.")
     if destino.exists():
         raise FileExistsError("El archivo de salida ya existe. Elegí otro nombre.")
     if not destino.parent.is_dir():
         raise ValueError("La carpeta de salida no existe.")
-    contexto = ValidationContext(
-        trust_roots=raices,
-        other_certs=cadena,
-        allow_fetching=True,
-        revocation_mode="require",
-    )
-    async with PKCS11SigningContext(configuracion, user_pin=pin) as firmante:
+    async with _sesion_de_firma(configuracion, pin, token) as firmante:
+        contexto = ValidationContext(
+            trust_roots=raices,
+            other_certs=cadena,
+            allow_fetching=True,
+            revocation_mode="require",
+        )
         sellador = SelladorConAvance(TSA_SINPE, timeout=15, avance=avance)
         await firmar_pdf(origen, destino, razon, firmante, sellador, contexto, aviso=aviso)
 
