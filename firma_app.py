@@ -22,6 +22,7 @@ from aviso_pdf import (
     CEDULA_MUESTRA, ESTILOS, FONDOS, NOMBRE_MUESTRA, PDFIUM, ZONA, DatosAviso, Diseno, Recuadro, exportar_aviso,
     huella_documento, imagen_aviso,
 )
+from aviso_personal import cargar_aviso_personal
 from firma_movil import (
     TIPOS_IDENTIFICACION, FirmaMovilPendiente, IdentidadMovil, carpeta_datos, cargar_identidad, guardar_identidad,
     guardar_json, guardar_respuesta_gaudi, iniciar_gaudi, preparar_para_gaudi, verificar_respuesta_gaudi,
@@ -78,6 +79,7 @@ class Aplicacion:
         self._destino = None
         self._copia = None
         self._identidad = cargar_identidad()
+        self._aviso_personal = cargar_aviso_personal(carpeta_datos() / "aviso-personal.json")
         self._tarjeta = None
         self._cerrojo_tarjeta = Lock()
         self._sesion = None
@@ -118,6 +120,8 @@ class Aplicacion:
     def iniciar(self):
         estado = {"identidad": self._identidad and asdict(self._identidad), "tipos": TIPOS_IDENTIFICACION,
                   "preferencias": self._preferencias()}
+        if self._aviso_personal:
+            estado["avisoPersonal"] = self._aviso_personal.nombre
         if self._archivo_inicial is not None:
             ruta, self._archivo_inicial = self._archivo_inicial, None
             try:
@@ -171,10 +175,11 @@ class Aplicacion:
             solicitud=momento if movil else None,
         )
 
-    @staticmethod
-    def _diseno(opciones):
+    def _diseno(self, opciones):
         mostrar_razon = bool(opciones.get("mostrarRazon")) and opciones.get("modo") != "gaudi"
-        return Diseno(opciones["estilo"], opciones["formato"], opciones["fondo"], mostrar_razon)
+        estilo = opciones["estilo"]
+        aviso = self._aviso_personal if estilo == "personalizado" else None
+        return Diseno(estilo, opciones["formato"], opciones["fondo"], mostrar_razon, aviso)
 
     def _ubicacion(self, opciones):
         indice = int(opciones["pagina"])
@@ -379,7 +384,8 @@ class Aplicacion:
             valores = json.loads((carpeta_datos() / "preferencias.json").read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return {}
-        permitidos = {"estilo": ESTILOS, "fondo": FONDOS, "tema": ("claro", "oscuro"), "modo": ("tarjeta", "gaudi")}
+        estilos = (*ESTILOS, "personalizado") if self._aviso_personal else ESTILOS
+        permitidos = {"estilo": estilos, "fondo": FONDOS, "tema": ("claro", "oscuro"), "modo": ("tarjeta", "gaudi")}
         if not isinstance(valores, dict):
             return {}
         return {clave: valores[clave] for clave, opciones in permitidos.items() if valores.get(clave) in opciones}

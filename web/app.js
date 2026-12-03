@@ -96,9 +96,7 @@ const pedirPagina = cola((indice, escala) => api().pagina(indice, escala), (imag
 });
 const pedirAviso = cola((o, escala) => api().aviso(o, escala), (imagen) => { $("imagen-aviso").src = imagen; });
 const pedirInicio = cola((o, escala) => api().aviso(o, escala), (imagen) => { $("aviso-inicio").src = imagen; $("aviso-inicio").hidden = false; });
-const pedirEstilo = Object.fromEntries(Object.keys(ESTILOS).map((id) => [
-  id, cola((o, escala) => api().aviso(o, escala), (imagen) => { $(`estilo-${id}`).querySelector("img").src = imagen; }),
-]));
+const pedirEstilo = {};
 
 const puntos = () => window.devicePixelRatio || 1;
 const clavePersona = () => JSON.stringify([estado.gaudi ?? estado.persona, estado.documento?.version, new Date().getMinutes()]);
@@ -170,6 +168,8 @@ function dibujar() {
   presionar($("estilos"), estado.estilo);
   presionar($("formatos"), estado.formato);
   presionar($("modos"), estado.modo);
+  $("cambiar-fondo").hidden = estado.estilo !== "personalizado";
+  $("cambiar-fondo").textContent = estado.fondo === "oscuro" ? "Usar fondo claro" : "Usar fondo oscuro";
   $("continuar").textContent = estado.modo === "gaudi" ? "Continuar con GAUDI" : "Continuar con la tarjeta";
   $("mostrar-razon").disabled = !estado.razon;
   dibujarAvisos();
@@ -557,9 +557,11 @@ function conectar() {
     marco.append(imagen);
     etiqueta.textContent = nombre;
     boton.append(marco, etiqueta);
+    pedirEstilo[id] = cola((o, escala) => api().aviso(o, escala), (src) => { imagen.src = src; });
     boton.addEventListener("click", () => elegir({ estilo: id }));
     return boton;
   }));
+  $("cambiar-fondo").addEventListener("click", () => elegir({ fondo: estado.fondo === "oscuro" ? "claro" : "oscuro" }));
   $("cambiar-tema").addEventListener("click", () => elegir({ tema: estado.tema === "claro" ? "oscuro" : "claro" }));
   for (const boton of $("formatos").children) boton.addEventListener("click", () => { cambiarFormato(boton.dataset.valor); dibujar(); });
   for (const boton of $("modos").children) boton.addEventListener("click", () => { mostrarError("error-editor"); elegir({ modo: boton.dataset.valor }); });
@@ -691,6 +693,7 @@ window.firmaPDF = {
 
 async function iniciar() {
   const inicial = await api().iniciar();
+  if (inicial.avisoPersonal) ESTILOS.personalizado = inicial.avisoPersonal;
   Object.assign(estado, { tema: matchMedia("(prefers-color-scheme: dark)").matches ? "oscuro" : "claro" }, inicial.preferencias);
   estado.persona = inicial.identidad ?? null;
   $("gaudi-tipo").replaceChildren(...inicial.tipos.map((tipo) => new Option(tipo, tipo)));

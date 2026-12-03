@@ -9,6 +9,8 @@ $instalado = Join-Path $env:LOCALAPPDATA 'Reiterstahl.eSign'
 $vpk = Join-Path $raiz 'build/herramientas/vpk.exe'
 $exe = Join-Path $instalado 'current/eSign.exe'
 $configuracion = Join-Path $instalado 'current/_internal/distribucion.json'
+$perfil = Join-Path $env:LOCALAPPDATA 'eSign'
+$aviso = Join-Path $perfil 'aviso-personal.json'
 
 New-Item -ItemType Directory -Path $pruebas -Force | Out-Null
 Copy-Item -LiteralPath (Join-Path $raiz 'dist/eSign') -Destination $aplicacion -Recurse
@@ -28,6 +30,10 @@ if ($proceso.ExitCode -ne 0 -or !(Test-Path -LiteralPath $exe)) {
     throw "Falló la instalación de la primera versión ($($proceso.ExitCode))."
 }
 
+New-Item -ItemType Directory -Path $perfil -Force | Out-Null
+Set-Content -LiteralPath $aviso -Value '{"version":1,"nombre":"Prueba local"}' -Encoding utf8
+$huellaAviso = (Get-FileHash -LiteralPath $aviso).Hash
+
 $proceso = Start-Process -FilePath $exe -ArgumentList '--buscar-actualizaciones' -PassThru -Wait
 if ($proceso.ExitCode -ne 0) { throw "Falló la descarga de la actualización ($($proceso.ExitCode))." }
 $version = (Get-Content -LiteralPath $configuracion -Raw | ConvertFrom-Json).version
@@ -39,6 +45,9 @@ while ((Get-Date) -lt $limite) {
     if (Test-Path -LiteralPath $configuracion) {
         $version = (Get-Content -LiteralPath $configuracion -Raw | ConvertFrom-Json).version
         if ($version -eq '1.0.1') {
+            if ((Get-FileHash -LiteralPath $aviso).Hash -ne $huellaAviso) {
+                throw 'La actualización cambió el archivo del aviso personal.'
+            }
             Write-Output 'eSign descargó la actualización y la aplicó al volver a abrirse.'
             exit 0
         }

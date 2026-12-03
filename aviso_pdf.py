@@ -10,6 +10,7 @@ from zoneinfo import ZoneInfo
 import pypdfium2 as pdfium
 
 from aviso_dibujo import DIBUJOS, FORMATOS, dibujar_aviso
+from aviso_personal import AvisoPersonal
 
 
 # PDFium no admite llamadas simultáneas. Todo uso de pypdfium2 toma este cerrojo.
@@ -30,9 +31,11 @@ class Diseno:
     formato: str = "estandar"
     fondo: str = "oscuro"
     mostrar_razon: bool = False
+    aviso_personal: AvisoPersonal | None = None
 
     def __post_init__(self):
-        if self.estilo not in DIBUJOS or self.formato not in FORMATOS or self.fondo not in FONDOS:
+        disponible = self.estilo in DIBUJOS or (self.estilo == "personalizado" and self.aviso_personal is not None)
+        if not disponible or self.formato not in FORMATOS or self.fondo not in FONDOS:
             raise ValueError("El diseño del aviso no existe.")
 
 

@@ -57,6 +57,8 @@ Los formatos son **estándar**, **franja** y **cuadro**. Al estirar el aviso des
 
 **Exportar una muestra** guarda una copia sin firmar, con el aviso marcado como «Vista previa», para revisar cómo queda.
 
+Desde eSign 1.0.2, un complemento de aviso personal aparece en **Elegí tu aviso** si su archivo `aviso-personal.json` está en `%LOCALAPPDATA%\eSign`. Las actualizaciones de eSign conservan ese archivo.
+
 ## Instalación
 
 1. **Instalá el software oficial** para la forma de firmar que vayas a usar:

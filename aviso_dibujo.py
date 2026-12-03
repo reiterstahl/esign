@@ -17,6 +17,7 @@ FUENTES = Path(__file__).with_name("web") / "fuentes"
 FORMATOS = {"estandar": (266, 96), "franja": (266, 40), "cuadro": (120, 120)}
 
 SANS, SANS_MEDIA, SANS_NEGRITA = "HankenGrotesk-Regular", "HankenGrotesk-SemiBold", "HankenGrotesk-Bold"
+MONO, MONO_NEGRITA, TITULAR = "JetBrainsMono-Regular", "JetBrainsMono-Bold", "SpaceGrotesk-Bold"
 ARCHIVO, ARCHIVO_MEDIA = "Archivo-Regular", "Archivo-SemiBold"
 ARCHIVO_ANCHA, ARCHIVO_ANGOSTA = "Archivo-ExpandedExtraBold", "Archivo-SemiCondensedBold"
 ARCHIVO_CONDENSADA = "Archivo-CondensedBold"
@@ -166,6 +167,61 @@ def _nombre_en_dos(l, t, x, y, maximo, limite, fuente, color, *, interlineado=1.
     l.texto(t.apellidos, x, y + alto, alto, fuente, tamano, color, espaciado=espaciado, centrado=centrado)
 
 
+def _cadena(l, t, datos, formato, fondo, razon, perfil):
+    paleta = perfil.claro if fondo == "claro" else perfil.oscuro
+    papel, cuadricula, texto, tenue, via = paleta.papel, paleta.cuadricula, paleta.texto, paleta.tenue, paleta.via
+    senal, halo = perfil.acento, paleta.halo
+    l.rectangulo(0, 0, l.ancho, l.alto, papel)
+    paso = 10 if formato == "franja" else 12
+    rejilla = []
+    for x in range(0, l.ancho, paso):
+        rejilla += formas.polilinea([(x + 0.25, 0), (x + 0.25, l.alto)])
+    for y in range(0, l.alto, paso):
+        rejilla += formas.polilinea([(0, y + 0.25), (l.ancho, y + 0.25)])
+    l.trazo(rejilla, linea=cuadricula, grosor=0.5)
+
+    def monograma(x, y, lado):
+        l.rectangulo(x, y, lado, lado, senal)
+        l.trazo(formas.transformar(perfil.marca, x, y, lado / 450), relleno=perfil.tinta_marca)
+
+    def nodos(posiciones, titular, radio, radio_titular, borde):
+        l.trazo(formas.circulo(*titular, radio_titular * 1.8), relleno=halo)
+        puntos = [p for posicion in posiciones for p in formas.circulo(*posicion, radio)]
+        l.trazo(puntos + formas.circulo(*titular, radio_titular), relleno=senal, linea=perfil.contorno, grosor=borde)
+
+    if formato == "franja":
+        monograma(8, 8, 24)
+        l.trazo(formas.polilinea([(40, 8), (266, 8)]), linea=via, grosor=0.8)
+        l.trazo(formas.polilinea([(40, 8), (250, 8)]), linea=senal, grosor=1.2)
+        cantidad = len(datos.cadena)
+        nodos([(40 + 210 * (i + 0.5) / (cantidad + 0.5), 8) for i in range(cantidad)], (250, 8), 2, 3.4, 0.6)
+        l.texto(t.nombre, 40, 14, 13, TITULAR, 11.5, texto, limite=206, espaciado=-0.01)
+        momento = f"{t.identificacion}. {t.momento_corto}" if t.movil else f"{t.identificacion}, {t.momento}"
+        l.texto(momento, 40, 28, 7, MONO, 6, tenue, limite=218)
+        return
+
+    x, y_titular, y_cadena = (16, 53, 9) if formato == "estandar" else (14, 58, 12)
+    l.trazo(formas.polilinea([(x, 0), (x, l.alto)]), linea=via, grosor=0.8)
+    l.trazo(formas.polilinea([(x, 0), (x, y_titular)]), linea=senal, grosor=1.4)
+    nodos([(x, y_cadena + 4 + 11 * i) for i in range(len(datos.cadena))], (x, y_titular), 2.4, 4.4, 0.7)
+    if formato == "estandar":
+        l.lineas(datos.cadena, 30, y_cadena, 11, MONO, 6.4, tenue, limite=196)
+        l.texto(t.nombre, 30, 42, 22, TITULAR, 19, texto, limite=226, espaciado=-0.02)
+        l.texto(t.identificacion, 30, 66, 7.6, MONO, 6.6, texto)
+        l.lineas((t.momento, razon), 30, 75.1, 9.1, MONO, 6.6, tenue, limite=178)
+        monograma(232, 10, 24)
+        ancho = l.medir(t.marca, MONO_NEGRITA, 6.6) + 10
+        l.trazo(formas.rectangulo_redondeado(256 - ancho, 74, ancho, 12, 2), relleno=senal)
+        l.texto(t.marca, 256 - ancho + 5, 74, 12, MONO_NEGRITA, 6.6, perfil.contorno)
+    else:
+        cortas = [c.removesuffix(" de Costa Rica").removeprefix("Política ") for c in datos.cadena]
+        l.lineas([c[:1].upper() + c[1:] for c in cortas], 27, y_cadena, 11, MONO, 6.2, tenue, limite=58)
+        monograma(89, 9, 22)
+        _nombre_en_dos(l, t, 27, 50, 15, 86, TITULAR, texto, interlineado=1, espaciado=-0.02)
+        l.texto(t.identificacion, 27, 87, 8.4, MONO, 6.2, texto, limite=88)
+        l.lineas((t.momento_corto, t.leyenda_corta), 27, 95.4, 8.4, MONO, 6.2, tenue, limite=88)
+
+
 def _roseta(l, t, datos, formato, fondo, razon):
     papel, texto, tenue, verde, rosa = "#F2F7F5", "#0E2B2A", "#2F4D4B", "#0F6B66", "#C0305F"
     semilla = sha256(f"{datos.tipo_identificacion}|{datos.identificacion}|{t.nombre.casefold()}".encode()).digest()
@@ -287,7 +343,11 @@ def dibujar_aviso(diseno, datos, rotacion=0):
     """PDF de una página con el aviso. `rotacion` es la de la página donde se va a insertar."""
     lienzo = Lienzo(*FORMATOS[diseno.formato], rotacion)
     razon = datos.razon if diseno.mostrar_razon else None
-    DIBUJOS[diseno.estilo](lienzo, Textos(datos), datos, diseno.formato, diseno.fondo, razon)
+    textos = Textos(datos)
+    if diseno.estilo == "personalizado":
+        _cadena(lienzo, textos, datos, diseno.formato, diseno.fondo, razon, diseno.aviso_personal)
+    else:
+        DIBUJOS[diseno.estilo](lienzo, textos, datos, diseno.formato, diseno.fondo, razon)
     if datos.muestra:
         lienzo.trazo(formas.rectangulo_redondeado(lienzo.ancho - 55, 1, 54, 10, 2), relleno="#FFFFFF", linea="#9C2718", grosor=0.6)
         lienzo.texto("VISTA PREVIA", lienzo.ancho - 28, 1, 10, SANS_NEGRITA, 6.4, "#9C2718", centrado=True)
