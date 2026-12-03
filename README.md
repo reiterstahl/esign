@@ -23,7 +23,7 @@
 
 - 💳 **Firma con tarjeta.** Detecta el lector y el certificado de firma. Solo tenés que ingresar el PIN.
 - 📱 **Firma con GAUDI.** Prepara la copia, abre el Agente GAUDI y comprueba el archivo cuando aprobás en el teléfono.
-- 🎨 **Aviso visible a tu gusto.** Hay cuatro diseños vectoriales en tres formatos. Los arrastrás y estirás sobre la página.
+- 🎨 **Aviso visible a tu gusto.** Hay diez diseños vectoriales en tres formatos. Los arrastrás y estirás sobre la página.
 - 🕒 **Validez en el tiempo.** Al firmar con tarjeta, el PDF guarda los sellos de tiempo del SINPE y los datos para verificar la firma años después.
 - 📄 **El original no se toca.** eSign siempre guarda una copia nueva y nunca reemplaza un archivo existente.
 - 🔄 **Se actualiza sola.** Descarga la versión nueva en segundo plano y la aplica la próxima vez que la abrís.
@@ -44,6 +44,18 @@ Cada diseño toma su forma de un dato de la firma. El texto del aviso se puede s
   <tr>
     <td width="50%"><img src="docs/img/aviso-dial.webp" alt="Aviso Dial en formato estándar, franja y cuadro"><br><b>Dial</b><br>Marca la hora en un reloj de 24 horas.</td>
     <td width="50%"><img src="docs/img/aviso-trazo.webp" alt="Aviso Trazo en formato estándar, franja y cuadro"><br><b>Trazo</b><br>Nace de las letras del nombre. No lleva fondo.</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/img/aviso-mandelbrot.webp" alt="Aviso Mandelbrot en formato estándar, franja y cuadro"><br><b>Mandelbrot</b><br>Nace de la huella del PDF, que elige un rincón del conjunto, el acercamiento y los colores.</td>
+    <td width="50%"><img src="docs/img/aviso-julia.webp" alt="Aviso Julia en formato estándar, franja y cuadro"><br><b>Julia</b><br>Nace del nombre y la identificación. Es igual en todas las firmas de una persona. No lleva fondo.</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/img/aviso-helecho.webp" alt="Aviso Helecho en formato estándar, franja y cuadro"><br><b>Helecho</b><br>Una fronda fractal que nace del nombre y la identificación. No lleva fondo.</td>
+    <td width="50%"><img src="docs/img/aviso-carreta.webp" alt="Aviso Carreta en formato estándar, franja y cuadro"><br><b>Carreta</b><br>Una rueda de carreta típica, pintada según el nombre y la identificación.</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/img/aviso-cielo.webp" alt="Aviso Cielo en formato estándar, franja y cuadro"><br><b>Cielo</b><br>El cielo de San José en el momento de la firma, aunque sea de día. Con GAUDI usa la hora de la solicitud.</td>
+    <td width="50%"><img src="docs/img/aviso-pulso.webp" alt="Aviso Pulso en formato estándar, franja y cuadro"><br><b>Pulso</b><br>Una barra por cada dígito de la huella SHA-256 del PDF. Las rojas son los ocho dígitos que el aviso escribe.</td>
   </tr>
 </table>
 
@@ -218,7 +230,7 @@ flowchart TB
         visible["firma_visible.py<br>tarjeta y aviso visible"]
         nucleo["firmar_pdf.py<br>firma PAdES"]
         movil["firma_movil.py<br>preparación y comprobación"]
-        aviso["aviso_pdf.py · aviso_dibujo.py · aviso_formas.py<br>dibujo vectorial"]
+        aviso["aviso_*.py<br>dibujo vectorial"]
     end
 
     subgraph EXT["Firma digital de Costa Rica"]
@@ -245,6 +257,8 @@ flowchart TB
 | [`firma_movil.py`](firma_movil.py) | Preparación de la copia para GAUDI y comprobación de la respuesta |
 | [`gaudi_etiquetas.py`](gaudi_etiquetas.py) | Reconoce la etiqueta que GAUDI añade a algunos PDF etiquetados |
 | [`aviso_dibujo.py`](aviso_dibujo.py), [`aviso_formas.py`](aviso_formas.py), [`aviso_pdf.py`](aviso_pdf.py) | Diseños, geometría y ubicación del aviso |
+| [`aviso_fractales.py`](aviso_fractales.py), [`aviso_cielo.py`](aviso_cielo.py) | Conjuntos de Mandelbrot y Julia, y posición de las estrellas |
+| [`datos/`](datos) | Estrellas y líneas de constelaciones del aviso Cielo |
 | [`inicio_firma.py`](inicio_firma.py) | Entrada del ejecutable y actualizaciones |
 | [`web/`](web) | Interfaz, logos y fuentes |
 | [`windows/`](windows) | Lanzador, instalador y empaquetado |
@@ -330,7 +344,7 @@ Copyright © 2026 Rolando QR
 
 eSign es software libre. Podés usarlo, estudiarlo, modificarlo y compartirlo según la [Licencia Pública General de GNU, versión 3](LICENSE) (`GPL-3.0-only`). Si distribuís eSign o una versión modificada, tenés que hacerlo con esta misma licencia y ofrecer el código fuente. Se entrega sin ninguna garantía.
 
-Las fuentes de [`web/fuentes`](web/fuentes) conservan su propia licencia, la SIL Open Font License.
+Las fuentes de [`web/fuentes`](web/fuentes) conservan su propia licencia, la SIL Open Font License. Las líneas de constelaciones de [`datos/cielo.json`](datos/cielo.json) vienen de [d3-celestial](https://github.com/ofrohn/d3-celestial) y conservan su [licencia BSD](datos/LICENCIA-d3-celestial.txt). Las estrellas vienen del Yale Bright Star Catalogue.
 
 ---
 

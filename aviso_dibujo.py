@@ -1,8 +1,10 @@
 """Dibuja los avisos de firma como una página PDF vectorial con las fuentes incrustadas."""
 
+from cmath import phase, sqrt
 from functools import lru_cache
 from hashlib import sha256
 from io import BytesIO
+from math import pi
 from pathlib import Path
 
 from fontTools.ttLib import TTFont
@@ -10,7 +12,9 @@ from pyhanko.pdf_utils import generic
 from pyhanko.pdf_utils.font.opentype import GlyphAccumulator
 from pyhanko.pdf_utils.writer import PageObject, PdfFileWriter
 
+from aviso_cielo import EPOCA, cielo
 import aviso_formas as formas
+from aviso_fractales import julia, mandelbrot, punto_julia, vista_mandelbrot
 
 
 FUENTES = Path(__file__).with_name("web") / "fuentes"
@@ -82,6 +86,8 @@ class Lienzo:
         return self.fuentes[nombre]
 
     def medir(self, texto, fuente, tamano=1, espaciado=0):
+        if not texto:
+            return 0  # Una fuente sin glifos no se puede incrustar.
         return (self._fuente(fuente).shape(texto).x_advance + espaciado * len(texto)) * tamano
 
     def ajustar(self, textos, fuente, maximo, limite, espaciado=0):
@@ -222,9 +228,13 @@ def _cadena(l, t, datos, formato, fondo, razon, perfil):
         l.lineas((t.momento_corto, t.leyenda_corta), 27, 95.4, 8.4, MONO, 6.2, tenue, limite=88)
 
 
+def _semilla_persona(datos, t):
+    return sha256(f"{datos.tipo_identificacion}|{datos.identificacion}|{t.nombre.casefold()}".encode()).digest()
+
+
 def _roseta(l, t, datos, formato, fondo, razon):
     papel, texto, tenue, verde, rosa = "#F2F7F5", "#0E2B2A", "#2F4D4B", "#0F6B66", "#C0305F"
-    semilla = sha256(f"{datos.tipo_identificacion}|{datos.identificacion}|{t.nombre.casefold()}".encode()).digest()
+    semilla = _semilla_persona(datos, t)
     exterior, interior = formas.roseta(semilla), formas.roseta(semilla, interior=True)
     l.rectangulo(0, 0, l.ancho, l.alto, papel)
 
@@ -335,7 +345,195 @@ def _trazo(l, t, datos, formato, fondo, razon):
         l.lineas((t.leyenda, t.identificacion, t.momento_corto), 4, 95.5, 7.6, SANS, 6.4, tenue, limite=112)
 
 
-DIBUJOS = {"roseta": _roseta, "mosaico": _mosaico, "dial": _dial, "trazo": _trazo}
+# Bandas de lejos a cerca, orla, conjunto y texto secundario.
+PALETAS_MANDELBROT = (
+    (("#0A1128", "#10204A", "#17356F", "#215197", "#3576BE", "#62A2DC", "#A4D0F0", "#E3F2FB"), "#FFB53A", "#050916", "#B4C6DE"),
+    (("#180B24", "#2B1140", "#471A5E", "#6C2476", "#9A3082", "#CB4C82", "#F08383", "#FFD0B0"), "#FFF1C9", "#0C0413", "#D8BFDB"),
+    (("#06201E", "#0A3431", "#0F4E48", "#176E62", "#2B947C", "#5DBB95", "#A3DDB4", "#E6F7DA"), "#FF8A5C", "#031110", "#AFD0C6"),
+    (("#1F0D08", "#3A150B", "#5F1F0D", "#8C300F", "#BE4C13", "#E8761F", "#FBAE48", "#FFE3A1"), "#FFFBE6", "#100503", "#E3C3B0"),
+)
+
+
+def _mandelbrot(l, t, datos, formato, fondo, razon):
+    bandas, orla, interior, tenue = PALETAS_MANDELBROT[datos.huella[3] % len(PALETAS_MANDELBROT)]
+    ancho, alto, rumbo = {"estandar": (134, 96, 0), "franja": (92, 40, 0), "cuadro": (120, 70, pi / 2)}[formato]
+    centro, vista, giro = vista_mandelbrot(datos.huella, rumbo)
+    capas, orilla, conjunto = mandelbrot(
+        centro, vista / min(ancho, alto) * 1.15, giro, ancho, alto, paso=0.5 if formato == "estandar" else 0.42,
+    )
+    l.rectangulo(0, 0, l.ancho, l.alto, bandas[0])
+    for capa, color in zip(capas, bandas[1:]):
+        l.trazo(capa, relleno=color)
+    l.trazo(orilla, relleno=orla)
+    l.trazo(conjunto, relleno=interior)
+
+    if formato == "estandar":
+        l.rectangulo(134, 0, 132, 96, bandas[0])
+        l.texto(t.leyenda, 144, 12, 8, SANS_MEDIA, 7, orla)
+        _nombre_en_dos(l, t, 144, 24, 17, 112, TITULAR, "#FFFFFF", espaciado=-0.02)
+        l.lineas((t.identificacion, t.momento, razon), 144, 62, 9.2, SANS, 7, tenue, limite=114)
+    elif formato == "franja":
+        l.rectangulo(92, 0, 174, 40, bandas[0])
+        l.texto(t.nombre, 100, 4, 14, TITULAR, 12.5, "#FFFFFF", limite=158, espaciado=-0.01)
+        l.lineas((f"{t.leyenda}. {t.identificacion}", t.momento), 100, 19, 8, SANS, 6.2, tenue, limite=158)
+    else:
+        l.rectangulo(0, 69, 120, 51, interior)
+        l.texto(t.nombre, 60, 73, 13, TITULAR, 11.5, "#FFFFFF", limite=108, espaciado=-0.01, centrado=True)
+        l.lineas((t.leyenda, t.identificacion, t.momento_corto), 60, 89, 8, SANS, 6.6, tenue, limite=108, centrado=True)
+
+
+def _encajar(trazos, x, y, ancho, alto, acostado=False):
+    """Escala los trazos a la caja, centrados. `acostado` los gira un cuarto de vuelta."""
+    if acostado:
+        trazos = [[(o, *(n for a, b in zip(v[::2], v[1::2]) for n in (-b, a))) for o, *v in trazo] for trazo in trazos]
+    xs = [n for trazo in trazos for _, *v in trazo for n in v[::2]]
+    ys = [n for trazo in trazos for _, *v in trazo for n in v[1::2]]
+    escala = min(ancho / (max(xs) - min(xs)), alto / (max(ys) - min(ys)))
+    dx = x + ancho / 2 - (max(xs) + min(xs)) / 2 * escala
+    dy = y + alto / 2 - (max(ys) + min(ys)) / 2 * escala
+    return [formas.transformar(trazo, dx, dy, escala) for trazo in trazos]
+
+
+# Orla, conjunto y texto secundario.
+PALETAS_JULIA = (
+    ("#F26B4E", "#3A1048", "#5B4563"), ("#E9A11B", "#0D3557", "#3F5669"),
+    ("#2E8C9A", "#6B1420", "#6B4A48"), ("#D9582B", "#123F2C", "#41594D"),
+)
+
+
+def _julia(l, t, datos, formato, fondo, razon):
+    semilla = _semilla_persona(datos, t)
+    orla, tinta, tenue = PALETAS_JULIA[semilla[4] % len(PALETAS_JULIA)]
+    c = punto_julia(semilla)
+    punta = (1 + sqrt(1 - 4 * c)) / 2  # El punto fijo marca el extremo, que se acuesta sobre la horizontal.
+    ancho, alto = {"estandar": (136, 92), "franja": (90, 37), "cuadro": (112, 64)}[formato]
+    dibujo, radio = 150 if formato == "estandar" else 104, (1 + (1 + 4 * abs(c)) ** 0.5) / 2
+    _, orilla, conjunto = julia(c, 2.04 * radio / dibujo, phase(punta) + 0.12, dibujo, dibujo, bandas=2,
+                                paso=0.5, orla=0.5, filo=0.14)
+    x, y = (4, 3) if formato == "cuadro" else (2, (l.alto - alto) / 2)
+    orilla, conjunto = _encajar((orilla, conjunto), x, y, ancho, alto)
+    l.trazo(orilla, relleno=orla)
+    l.trazo(conjunto, relleno=tinta)
+
+    if formato == "estandar":
+        l.texto(t.leyenda, 146, 12, 8, SANS_MEDIA, 7, tenue)
+        _nombre_en_dos(l, t, 146, 23, 18, 114, SANS_NEGRITA, tinta, espaciado=-0.02, primera=SANS)
+        l.lineas((t.identificacion, t.momento, razon), 146, 62, 9.2, SANS, 7, tenue, limite=116)
+    elif formato == "franja":
+        l.texto(t.nombre, 98, 4, 14, SANS_NEGRITA, 13, tinta, limite=162, espaciado=-0.01)
+        l.lineas((f"{t.leyenda}. {t.identificacion}", t.momento), 98, 19, 8, SANS, 6.2, tenue, limite=162)
+    else:
+        l.texto(t.nombre, 60, 70, 13, SANS_NEGRITA, 12, tinta, limite=110, espaciado=-0.01, centrado=True)
+        l.lineas((t.leyenda, t.identificacion, t.momento_corto), 60, 86, 8, SANS, 6.6, tenue, limite=110, centrado=True)
+
+
+# Hoja, nervio, texto y texto secundario.
+PALETAS_HELECHO = (
+    ("#2F8552", "#174A2D", "#12301F", "#45604F"), ("#6E7F1F", "#3D4710", "#2B310F", "#575B3E"),
+    ("#1C7F83", "#0D4548", "#0B3234", "#43605F"), ("#B0561F", "#5E2A0C", "#3B1D0D", "#6B5143"),
+)
+
+
+def _helecho(l, t, datos, formato, fondo, razon):
+    semilla = _semilla_persona(datos, t)
+    hoja, nervio, texto, tenue = PALETAS_HELECHO[semilla[7] % len(PALETAS_HELECHO)]
+    caja = {"estandar": (4, 2, 92, 92, False), "franja": (3, 1, 92, 38, True), "cuadro": (4, 1, 112, 62, True)}[formato]
+    tallo, nervios, hojas = _encajar(formas.helecho(semilla, 110), *caja)
+    grosor = {"estandar": 1.3, "franja": 0.8, "cuadro": 1}[formato]
+    l.trazo(hojas, relleno=hoja)
+    l.trazo(nervios, linea=nervio, grosor=grosor * 0.28)
+    l.trazo(tallo, linea=nervio, grosor=grosor, redondo=True)
+
+    if formato == "estandar":
+        l.texto(t.leyenda, 108, 12, 8, SANS_MEDIA, 7, hoja)
+        _nombre_en_dos(l, t, 108, 23, 18, 150, SANS_NEGRITA, texto, espaciado=-0.02, primera=SANS)
+        l.lineas((t.identificacion, t.momento, razon), 108, 62, 9.2, SANS, 7, tenue, limite=150)
+    elif formato == "franja":
+        l.texto(t.nombre, 102, 4, 14, SANS_NEGRITA, 13, texto, limite=158, espaciado=-0.01)
+        l.lineas((f"{t.leyenda}. {t.identificacion}", t.momento), 102, 19, 8, SANS, 6.2, tenue, limite=158)
+    else:
+        _nombre_en_dos(l, t, 6, 64, 14.5, 108, SANS_NEGRITA, texto, interlineado=1, espaciado=-0.02, primera=SANS)
+        l.lineas((t.leyenda, t.identificacion, t.momento_corto), 6, 94.5, 7.8, SANS, 6.4, tenue, limite=108)
+
+
+PALETA_CARRETA = ("#1A1830", "#E85D1F", "#C21F3A", "#1F5FA8", "#F5B321", "#FFF8EC")
+
+
+def _carreta(l, t, datos, formato, fondo, razon):
+    tinta, rojo, tenue = PALETA_CARRETA[0], PALETA_CARRETA[2], "#4C4658"
+    l.rectangulo(0, 0, l.ancho, l.alto, "#FFFFFF")
+    x, y, escala = {"estandar": (214, 48, 1.32), "franja": (228, 20, 0.98), "cuadro": (60, 16, 1.1)}[formato]
+    for color, trazo in formas.carreta(_semilla_persona(datos, t)):
+        l.trazo(formas.transformar(trazo, x, y, escala), relleno=PALETA_CARRETA[color])
+
+    if formato == "estandar":
+        l.texto(t.leyenda, 10, 12, 8, ARCHIVO_MEDIA, 7, rojo)
+        _nombre_en_dos(l, t, 10, 24, 17, 132, ARCHIVO_ANCHA, tinta, espaciado=-0.02)
+        l.lineas((t.identificacion, t.momento, razon), 10, 61, 9.2, ARCHIVO, 7, tenue, limite=134)
+    elif formato == "franja":
+        l.texto(t.nombre, 8, 4, 14, ARCHIVO_ANCHA, 13, tinta, limite=164, espaciado=-0.01)
+        l.lineas((f"{t.leyenda}. {t.identificacion}", t.momento), 8, 19, 8, ARCHIVO, 6.2, tenue, limite=164)
+    else:
+        l.texto(t.nombre, 60, 71, 13, ARCHIVO_ANCHA, 11, tinta, limite=110, espaciado=-0.02, centrado=True)
+        l.lineas((t.leyenda, t.identificacion, t.momento_corto), 60, 87, 8, ARCHIVO, 6.4, tenue, limite=108, centrado=True)
+
+
+def _cielo(l, t, datos, formato, fondo, razon):
+    noche, boveda, linea, tenue, oro = "#080D24", "#101A42", "#5B72BE", "#B9C3E2", "#FFDB8A"
+    l.rectangulo(0, 0, l.ancho, l.alto, noche)
+    x, y, radio = {"estandar": (48, 48, 44), "franja": (46, 20, 62), "cuadro": (60, 34, 70)}[formato]
+    l.trazo(formas.circulo(x, y, radio), relleno=boveda, linea=linea, grosor=0.5)
+    estrellas, segmentos = cielo(datos.instante or datos.solicitud or EPOCA)
+    l.trazo([orden for puntos in segmentos for orden in formas.polilinea(
+        [(x + radio * a, y + radio * b) for a, b in puntos])], linea=linea, grosor=0.3)
+    tamano = (radio / 44) ** 0.35
+    for brillantes, color in ((False, "#FFFFFF"), (True, oro)):
+        l.trazo([orden for a, b, m in estrellas if (m < 1.6) == brillantes for orden in formas.circulo(
+            x + radio * a, y + radio * b, max(0.2, 1.3 - 0.25 * m) * tamano)], relleno=color)
+
+    if formato == "estandar":
+        l.texto(t.leyenda, 106, 12, 8, SANS_MEDIA, 7, oro)
+        _nombre_en_dos(l, t, 106, 23, 18, 150, SANS_NEGRITA, "#FFFFFF", espaciado=-0.02, primera=SANS)
+        l.lineas((t.identificacion, t.momento, razon), 106, 62, 9.2, SANS, 7, tenue, limite=150)
+    elif formato == "franja":
+        l.rectangulo(92, 0, 174, 40, noche)
+        l.texto(t.nombre, 100, 4, 14, SANS_NEGRITA, 13, "#FFFFFF", limite=158, espaciado=-0.01)
+        l.lineas((f"{t.leyenda}. {t.identificacion}", t.momento), 100, 19, 8, SANS, 6.2, tenue, limite=158)
+    else:
+        l.rectangulo(0, 68, 120, 52, noche)
+        l.texto(t.nombre, 60, 71, 13, SANS_NEGRITA, 12, "#FFFFFF", limite=108, espaciado=-0.01, centrado=True)
+        l.lineas((t.leyenda, t.identificacion, t.momento_corto), 60, 87, 8, SANS, 6.6, tenue, limite=108, centrado=True)
+
+
+def _pulso(l, t, datos, formato, fondo, razon):
+    tinta, tenue, senal = "#15171C", "#4A4F59", "#E0341C"
+    x, y, ancho, alto = {"estandar": (6, 6, 254, 40), "franja": (4, 5, 104, 30), "cuadro": (6, 6, 108, 46)}[formato]
+    barras = [formas.transformar(b, x, y) for b in formas.pulso(datos.huella, ancho, alto)]
+    # Las barras de color son los dígitos que el aviso escribe.
+    l.trazo([orden for barra in barras[4:-4] for orden in barra], relleno=tinta)
+    l.trazo([orden for barra in barras[:4] + barras[-4:] for orden in barra], relleno=senal)
+    corta = f"{datos.huella.hex()[:4]}…{datos.huella.hex()[-4:]}"
+
+    if formato == "estandar":
+        l.texto(t.nombre, 6, 50, 18, SANS_NEGRITA, 17, tinta, limite=196, espaciado=-0.02)
+        ancho_corta = l.medir(corta, MONO_NEGRITA, 8)
+        l.texto(corta, 260 - ancho_corta, 50, 18, MONO_NEGRITA, 8, senal)
+        l.lineas((f"{t.leyenda}. {t.identificacion}", t.momento if not razon else f"{t.momento}. {razon}"),
+                 6, 71, 9.2, SANS, 7, tenue, limite=254)
+    elif formato == "franja":
+        l.texto(t.nombre, 116, 3, 14, SANS_NEGRITA, 12.5, tinta, limite=144, espaciado=-0.01)
+        l.lineas((f"{t.leyenda}. {t.identificacion}", t.momento), 116, 17, 7.6, SANS, 6, tenue, limite=144)
+        l.texto(corta, 116, 32, 6, MONO_NEGRITA, 5.4, senal)
+    else:
+        _nombre_en_dos(l, t, 6, 56, 14, 108, SANS_NEGRITA, tinta, interlineado=1, espaciado=-0.02)
+        l.lineas((t.leyenda, t.identificacion, t.momento_corto), 6, 85.5, 7.6, SANS, 6.4, tenue, limite=108)
+        l.texto(corta, 6, 109, 8, MONO_NEGRITA, 6.4, senal)
+
+
+DIBUJOS = {
+    "roseta": _roseta, "mosaico": _mosaico, "dial": _dial, "trazo": _trazo, "mandelbrot": _mandelbrot,
+    "julia": _julia, "helecho": _helecho, "carreta": _carreta, "cielo": _cielo, "pulso": _pulso,
+}
 
 
 @lru_cache(maxsize=64)

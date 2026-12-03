@@ -15,6 +15,7 @@ try {
 
     $certificado = Join-Path $raiz 'certificados/raiz-nacional-cr.pem'
     $web = Join-Path $raiz 'web'
+    $datos = Join-Path $raiz 'datos'
     $icono = Join-Path $raiz 'windows/firma.ico'
     $distribucion = Join-Path $raiz 'build/windows/distribucion.json'
     New-Item -ItemType Directory -Path (Split-Path $distribucion) -Force | Out-Null
@@ -24,6 +25,7 @@ try {
         '--noconfirm', '--windowed', '--onedir', '--name', 'eSign'
         '--distpath', 'dist', '--workpath', 'build/windows', '--specpath', 'build/windows'
         '--add-data', "${certificado}:certificados"
+        '--add-data', "${datos}:datos"
         '--add-data', "${web}:web", '--add-data', "${distribucion}:.", '--icon', $icono
         '--collect-all', 'pypdfium2_raw', '--collect-data', 'pyhanko', '--collect-data', 'tzdata'
         '--copy-metadata', 'pypdfium2', '--copy-metadata', 'Pillow', '--copy-metadata', 'pyHanko'

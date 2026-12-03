@@ -1,7 +1,8 @@
 "use strict";
 
 const $ = (id) => document.getElementById(id);
-const ESTILOS = { roseta: "Roseta", mosaico: "Mosaico", dial: "Dial", trazo: "Trazo" };
+const ESTILOS = { roseta: "Roseta", mosaico: "Mosaico", dial: "Dial", trazo: "Trazo", mandelbrot: "Mandelbrot", julia: "Julia",
+  helecho: "Helecho", carreta: "Carreta", cielo: "Cielo", pulso: "Pulso" };
 // Las mismas medidas y límites que `aviso_dibujo.FORMATOS` y `aviso_pdf.Recuadro`.
 const FORMATOS = { estandar: [266, 96], franja: [266, 40], cuadro: [120, 120] };
 const ESCALA = [0.6, 2];
