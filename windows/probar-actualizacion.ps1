@@ -33,7 +33,7 @@ if ($proceso.ExitCode -ne 0) { throw "Falló la descarga de la actualización ($
 $version = (Get-Content -LiteralPath $configuracion -Raw | ConvertFrom-Json).version
 if ($version -ne '1.0.0') { throw 'La descarga reemplazó la versión antes de volver a abrir la app.' }
 
-Start-Process -FilePath (Join-Path $instalado 'eSign.exe')
+Start-Process -FilePath $exe
 $limite = (Get-Date).AddSeconds(45)
 while ((Get-Date) -lt $limite) {
     if (Test-Path -LiteralPath $configuracion) {
