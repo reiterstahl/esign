@@ -602,7 +602,10 @@ async function regresar() {
     documentos.get(estado.documento?.id) ?? documentos.values().next().value;
   if (!siguiente) return nuevo();
   const respuesta = await activarPdf(siguiente.id);
-  if (respuesta.error) return mostrarError("error-pasos", respuesta.error);
+  if (respuesta.error) {
+    ir("editor");
+    return mostrarError("error-editor", respuesta.error);
+  }
   if (!falta.length) {
     for (const doc of documentos.values()) delete doc.resultado;
   }
@@ -1103,7 +1106,9 @@ function conectar() {
   $("formulario-tarjeta").addEventListener("submit", firmar);
   $("formulario-gaudi").addEventListener("submit", prepararGaudi);
   $("gaudi-acrobat").addEventListener("change", (evento) => {
-    if (!esLote()) estado.documento.compatibilidadAcrobat = evento.currentTarget.checked;
+    if (esLote()) return;
+    estado.documento.compatibilidadAcrobat = evento.currentTarget.checked;
+    guardarBorradorActivo();
   });
   $("gaudi-numero").addEventListener("beforeinput", borrarJuntoAlGuion);
   $("formulario-gaudi").addEventListener("input", (evento) => {
