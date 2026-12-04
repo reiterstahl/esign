@@ -90,7 +90,9 @@ En **Acerca de eSign** (el botón ⓘ de la barra) podés ver tu versión y busc
 
 Seleccioná varios archivos al abrir o usá **Agregar PDFs**. Elegí cada documento en la lista, ubicá su aviso en la página que querás y pulsá **Guardar posición**. Cuando todos estén listos, elegí tarjeta o GAUDI y pulsá **Firmar todos**.
 
-Con tarjeta ingresás el PIN una vez. Con GAUDI aprobás cada solicitud en el teléfono y eSign prepara la siguiente al validar la anterior. Cada copia firmada se guarda junto a su PDF original. Si el lote se interrumpe, podés volver a los PDFs y retomar los pendientes.
+Con tarjeta ingresás el PIN una vez. Con GAUDI, conectate al seleccionar ese método. Aprobá cada PDF en el teléfono, cerrá el aviso de éxito del Agente y elegí **Enviar el siguiente PDF**. Cada copia firmada se guarda junto a su PDF original.
+
+Al terminar, **Regresar** conserva los PDFs y sus posiciones. Si se interrumpió el lote, podés reanudar los pendientes o cambiar de método para volver a firmar todos. **Nuevo** abre una sesión vacía y **Salir** cierra eSign.
 
 ## Firmar documentos de Office
 
@@ -161,9 +163,11 @@ sequenceDiagram
     E-->>P: contrato-firmado-gaudi.pdf
 ```
 
-- **Retirá la tarjeta del lector** antes de continuar, para que GAUDI pida la aprobación en el teléfono.
-- **Si GAUDI no se abre**, eSign te muestra la carpeta. Elegí `para-gaudi.pdf` desde el Agente GAUDI.
+- **Conectate en el Agente GAUDI** cuando elijas ese método. Retirá la tarjeta para que GAUDI pida la aprobación en el teléfono.
+- **Si GAUDI no se abre**, eSign te muestra la ruta exacta de la copia para elegirla desde el Agente.
 - **Si GAUDI guardó la copia en otro lugar**, usá **Elegir el archivo firmado**.
+- **Si venció la solicitud**, cerrala en el Agente y elegí **Reconectar y reenviar**. eSign comprueba si ya llegó una copia firmada antes de reenviar.
+- **Para consultar el certificado en Acrobat**, pulsá el aviso para abrir el panel de firmas. Elegí la firma y abrí los detalles del certificado.
 - **La hora del aviso es la de la solicitud.** La hora oficial queda en el sello del PDF y se muestra al terminar.
 - **Un PDF que ya tiene una firma** no se puede preparar para GAUDI, porque agregar el aviso cambiaría lo firmado.
 

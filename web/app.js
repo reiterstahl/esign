@@ -10,6 +10,7 @@ const ZOOMS = [0.5, 0.75, 1, 1.25, 1.5, 2];
 const DETALLE = 1.5; // Más píxeles que la pantalla para que las líneas finas se vean como en papel.
 let revisionGaudi;
 let loteGaudi = null, firmaEnCurso = null, falloLote = null, seleccionFallida = null, claveListaLote = "";
+let accesoGaudi = false, alConectarGaudi = null, identidadGaudi = null;
 const documentos = new Map();
 const pendientes = () => [...documentos.values()].filter((doc) => !doc.resultado);
 const esLote = () => documentos.size > 1;
@@ -172,6 +173,7 @@ function dibujar() {
   }
   $("abrir-otro").disabled = estado.ocupado || pantalla === "espera" || Boolean(loteGaudi);
   $("abrir-office").disabled = $("abrir-otro").disabled;
+  for (const boton of $("pie-listo").querySelectorAll("button")) boton.disabled = estado.ocupado;
   presionar($("estilos"), estado.estilo);
   presionar($("formatos"), estado.formato);
   presionar($("modos"), estado.modo);
@@ -218,8 +220,9 @@ function ir(pantalla) {
   $("nota-editor").hidden = $("nota-pasos").hidden = $("resultado").hidden = true;
   $("documento-en-firma").hidden = true;
   $("pie-espera").hidden = pantalla !== "espera";
-  $("pie-listo").hidden = pantalla !== "listo";
-  $("pie-lote").hidden = $("resultados-lote").hidden = pantalla !== "lote-listo";
+  $("pie-gaudi-siguiente").hidden = pantalla !== "gaudi-siguiente";
+  $("pie-listo").hidden = pantalla !== "listo" && pantalla !== "lote-listo";
+  $("resultados-lote").hidden = pantalla !== "lote-listo";
   $("pasos").hidden = pantalla === "lote-listo";
   $("pin").value = "";
   $("pin").classList.remove("mal");
@@ -317,12 +320,7 @@ function recibirDocumento(respuesta) {
   }
   if (!respuesta.documento) return;
   seleccionFallida = null;
-  const anterior = documentos.get(estado.documento?.id);
-  if (anterior && !anterior.resultado) {
-    const { pagina, ubicaciones, formato, estilo, fondo, razon, mostrarRazon } = estado;
-    anterior.borrador = { pagina, ubicaciones, formato, estilo, fondo, razon, mostrarRazon };
-    anterior.compatibilidadAcrobat = estado.documento.compatibilidadAcrobat;
-  }
+  guardarBorradorActivo();
   if (respuesta.documentos && (estado.pantalla === "listo" || !pendientes().length)) documentos.clear();
   for (const doc of respuesta.documentos ?? []) {
     if (!documentos.has(doc.id)) documentos.set(doc.id, doc);
@@ -340,6 +338,15 @@ function recibirDocumento(respuesta) {
   crearMiniaturas();
   ajustarZoom();
   ir("editor");
+  if (respuesta.documentos && estado.modo === "gaudi" && !accesoGaudi) pedirAccesoGaudi();
+}
+
+function guardarBorradorActivo() {
+  const activo = documentos.get(estado.documento?.id);
+  if (!activo || activo.resultado) return;
+  const { pagina, ubicaciones, formato, estilo, fondo, razon, mostrarRazon } = estado;
+  activo.borrador = { pagina, ubicaciones, formato, estilo, fondo, razon, mostrarRazon };
+  activo.compatibilidadAcrobat = estado.documento.compatibilidadAcrobat;
 }
 
 async function abrir() {
@@ -375,6 +382,7 @@ async function activarPdf(id) {
 async function guardarAviso() {
   const actual = documentos.get(estado.documento.id);
   actual.aviso = datosAviso();
+  guardarBorradorActivo();
   const siguiente = pendientes().find((doc) => !doc.aviso);
   if (siguiente) await activarPdf(siguiente.id);
   else dibujar();
@@ -469,8 +477,10 @@ async function continuar() {
   if (estado.ocupado || $("continuar").disabled) return;
   mostrarError("error-editor");
   $("nota-editor").hidden = true;
+  guardarBorradorActivo();
   if (estado.modo === "gaudi") {
-    const persona = estado.persona ?? { nombre: "", identificacion: "", tipo: "Cédula" };
+    if (!accesoGaudi) return pedirAccesoGaudi(continuar);
+    const persona = identidadGaudi ?? estado.persona ?? { nombre: "", identificacion: "", tipo: "Cédula" };
     $("gaudi-nombre").value = persona.nombre;
     $("gaudi-numero").value = persona.identificacion;
     $("gaudi-tipo").value = persona.tipo;
@@ -544,7 +554,7 @@ function terminar(resultado, persona) {
     ["Firma digital", persona.nombre], [resultado.sello ?? "Sello de tiempo", resultado.hora_sello ?? "Guardado dentro del PDF."],
     ["Datos de validación", "Guardados dentro del PDF."],
   ], 3);
-  $("resultado-archivo").textContent = resultado.archivo;
+  $("abrir-copia").textContent = resultado.archivo;
   $("resultado-carpeta").textContent = resultado.carpeta;
   $("resultado").hidden = false;
   if (resultado.nota) {
@@ -567,7 +577,6 @@ function mostrarResultadoLote(error, fallo) {
   ir("lote-listo");
   $("aviso").hidden = true;
   $("pasos-titulo").textContent = `${firmados.length} de ${documentos.size} PDFs firmados`;
-  $("volver-lote").textContent = pendientes().length ? "Volver a los PDFs" : "Agregar PDFs";
   $("resultados-lote").replaceChildren(...firmados.map(({ id, resultado }) => {
     const fila = document.createElement("li"), abrir = document.createElement("button"), carpeta = document.createElement("span");
     abrir.type = "button";
@@ -584,6 +593,48 @@ function mostrarResultadoLote(error, fallo) {
   }));
   if (error) mostrarError("error-pasos", fallo ? `${documentos.get(fallo).nombre}: ${error}` : error);
   $("pasos-titulo").focus();
+}
+
+async function regresar() {
+  if (estado.ocupado) return;
+  const falta = pendientes();
+  const siguiente = falta.find((doc) => doc.id === falloLote) ?? falta[0] ??
+    documentos.get(estado.documento?.id) ?? documentos.values().next().value;
+  if (!siguiente) return nuevo();
+  const respuesta = await activarPdf(siguiente.id);
+  if (respuesta.error) return mostrarError("error-pasos", respuesta.error);
+  if (!falta.length) {
+    for (const doc of documentos.values()) delete doc.resultado;
+  }
+  falloLote = null;
+  dibujar();
+}
+
+async function nuevo() {
+  if (estado.ocupado) return;
+  estado.ocupado = true;
+  dibujar();
+  let respuesta;
+  try {
+    respuesta = await api().nuevo();
+  } catch {
+    respuesta = { error: "No se pudo iniciar otra sesión de firma. Probá de nuevo." };
+  } finally {
+    estado.ocupado = false;
+    dibujar();
+  }
+  if (respuesta.error) return mostrarError("error-pasos", respuesta.error);
+  documentos.clear();
+  falloLote = seleccionFallida = null;
+  accesoGaudi = false;
+  Object.assign(estado, { documento: null, pagina: 0, ubicaciones: new Map(), formato: "estandar",
+    razon: "", mostrarRazon: true, firmada: false });
+  visibles.disconnect();
+  $("miniaturas").replaceChildren();
+  $("resultados-lote").replaceChildren();
+  $("imagen-pagina").removeAttribute("src");
+  ir("inicio");
+  $("abrir").focus();
 }
 
 async function firmarLoteConTarjeta(pin) {
@@ -636,6 +687,15 @@ async function firmar(evento) {
 
 // GAUDI
 
+function pedirAccesoGaudi(alConectar = null) {
+  const dialogo = $("acceso-gaudi");
+  if (dialogo.open) return;
+  alConectarGaudi = alConectar;
+  $("ayuda-reenvio-gaudi").hidden = estado.pantalla !== "espera";
+  mostrarError("error-acceso-gaudi");
+  dialogo.showModal();
+}
+
 const leerGaudi = () => ({ nombre: $("gaudi-nombre").value, identificacion: $("gaudi-numero").value, tipo: $("gaudi-tipo").value });
 
 function ajustarNumeroGaudi(campo = $("gaudi-numero"), tipo = $("gaudi-tipo").value) {
@@ -674,7 +734,7 @@ function borrarJuntoAlGuion(evento) {
 
 async function prepararGaudi(evento) {
   evento.preventDefault();
-  if (estado.ocupado) return;
+  if (estado.ocupado || !accesoGaudi) return;
   estado.gaudi = leerGaudi();
   const compatibilidadAcrobat = $("gaudi-acrobat").checked;
   if (esLote()) {
@@ -720,7 +780,7 @@ function mostrarEsperaGaudi(respuesta) {
   ir("espera");
   mostrarPasos("Aprobá la firma en tu teléfono", PASOS_GAUDI, 1);
   if (!respuesta.abierta) {
-    $("nota-pasos").textContent = `Si GAUDI no se abrió, elegí para-gaudi.pdf en el Agente GAUDI. Está en ${respuesta.carpeta}`;
+    $("nota-pasos").textContent = `Si GAUDI no se abrió, elegí esta copia desde el Agente GAUDI. ${respuesta.ruta}`;
     $("nota-pasos").hidden = false;
   }
   programarRevisionGaudi();
@@ -728,6 +788,7 @@ function mostrarEsperaGaudi(respuesta) {
 
 function programarRevisionGaudi() {
   clearTimeout(revisionGaudi);
+  if ($("acceso-gaudi").open) return;
   revisionGaudi = setTimeout(() => recibirGaudi(() => api().comprobar_gaudi()), 2000);
 }
 
@@ -753,12 +814,23 @@ async function recibirGaudi(pedir, boton) {
       indicador.innerHTML = ICONOS.fallo[1];
     }
     mostrarError("error-pasos", respuesta.error);
+  } else if (respuesta.ruta) {
+    mostrarEsperaGaudi(respuesta);
+    if (loteGaudi) mostrarDocumentoEnFirma(estado.documento.id, loteGaudi.indice + 1, loteGaudi.documentos.length);
   } else if (respuesta.archivo) {
-    estado.persona = estado.gaudi;
+    identidadGaudi = estado.persona = estado.gaudi;
     if (loteGaudi) {
       loteGaudi.documentos[loteGaudi.indice].resultado = respuesta;
       loteGaudi.indice += 1;
-      return siguienteGaudi();
+      if (loteGaudi.indice === loteGaudi.documentos.length) return mostrarResultadoLote();
+      estado.firmada = Boolean(respuesta.visible);
+      if (estado.firmada) estado.documento.version = ++version;
+      ir("gaudi-siguiente");
+      mostrarPasos("PDF firmado", PASOS_GAUDI, 3);
+      mostrarDocumentoEnFirma(estado.documento.id, loteGaudi.indice, loteGaudi.documentos.length);
+      $("nota-pasos").textContent = "Cerrá el aviso de éxito del Agente GAUDI. Cuando esté listo, enviá el siguiente PDF.";
+      $("nota-pasos").hidden = false;
+      return $("gaudi-siguiente").focus();
     }
     terminar(respuesta, estado.gaudi);
   } else {
@@ -782,8 +854,12 @@ async function cancelarGaudi() {
       mostrarError("error-pasos", respuesta.error);
       programarRevisionGaudi();
     } else if (loteGaudi) {
+      accesoGaudi = false;
       mostrarResultadoLote(null, estado.documento.id);
-    } else ir("editor");
+    } else {
+      accesoGaudi = false;
+      ir("editor");
+    }
   } finally {
     estado.ocupado = false;
     dibujar();
@@ -977,26 +1053,28 @@ function conectar() {
   $("cambiar-fondo").addEventListener("click", () => elegir({ fondo: estado.fondo === "oscuro" ? "claro" : "oscuro" }));
   $("cambiar-tema").addEventListener("click", () => elegir({ tema: estado.tema === "claro" ? "oscuro" : "claro" }));
   for (const boton of $("formatos").children) boton.addEventListener("click", () => { cambiarFormato(boton.dataset.valor); dibujar(); });
-  for (const boton of $("modos").children) boton.addEventListener("click", () => { mostrarError("error-editor"); elegir({ modo: boton.dataset.valor }); });
+  for (const boton of $("modos").children) boton.addEventListener("click", () => {
+    if (estado.ocupado) return;
+    const modo = boton.dataset.valor;
+    mostrarError("error-editor");
+    if (modo !== estado.modo) {
+      for (const doc of documentos.values()) delete doc.resultado;
+    }
+    elegir({ modo });
+    if (modo === "gaudi") pedirAccesoGaudi();
+  });
   $("razon").addEventListener("change", () => { estado.razon = $("razon").value; dibujar(); });
   $("mostrar-razon").checked = estado.mostrarRazon;
   $("mostrar-razon").addEventListener("change", () => { estado.mostrarRazon = $("mostrar-razon").checked; dibujar(); });
 
   $("abrir").addEventListener("click", abrir);
   $("abrir-otro").addEventListener("click", abrir);
-  $("firmar-otro").addEventListener("click", abrir);
+  $("regresar").addEventListener("click", regresar);
+  $("nuevo").addEventListener("click", nuevo);
+  $("salir").addEventListener("click", () => api().salir());
   $("documentos-lote").addEventListener("change", (evento) => activarPdf(evento.target.value));
   $("guardar-aviso").addEventListener("click", guardarAviso);
   $("quitar-pdf").addEventListener("click", quitarPdf);
-  $("volver-lote").addEventListener("click", async () => {
-    const siguiente = pendientes().find((doc) => doc.id === falloLote) ?? pendientes()[0];
-    if (!siguiente) return abrir();
-    const respuesta = await activarPdf(siguiente.id);
-    if (respuesta.error) {
-      ir("editor");
-      mostrarError("error-editor", respuesta.error);
-    }
-  });
   $("buscar-tarjeta").addEventListener("click", buscarTarjeta);
   $("revisar-tarjeta").addEventListener("click", revisarTarjeta);
   $("pagina-anterior").addEventListener("click", () => irPagina(estado.pagina - 1));
@@ -1037,10 +1115,38 @@ function conectar() {
   });
   $("comprobar-gaudi").addEventListener("click", (e) => recibirGaudi(() => api().comprobar_gaudi(), e.currentTarget));
   $("elegir-gaudi").addEventListener("click", (e) => recibirGaudi(() => api().elegir_gaudi(), e.currentTarget));
+  $("reenviar-gaudi").addEventListener("click", (e) => {
+    if (estado.ocupado) return;
+    clearTimeout(revisionGaudi);
+    pedirAccesoGaudi(() => recibirGaudi(() => api().reenviar_gaudi(), e.target));
+  });
+  $("gaudi-siguiente").addEventListener("click", () => { if (!estado.ocupado) siguienteGaudi(); });
+  $("pausar-lote-gaudi").addEventListener("click", () => { if (!estado.ocupado) mostrarResultadoLote(); });
   $("cancelar-gaudi").addEventListener("click", cancelarGaudi);
   $("abrir-copia").addEventListener("click", () => api().abrir_copia());
   $("mostrar-carpeta").addEventListener("click", () => api().mostrar_en_carpeta());
   $("abrir-validador").addEventListener("click", () => api().abrir_validador());
+  const acceso = $("acceso-gaudi");
+  $("abrir-agente-gaudi").addEventListener("click", async (e) => {
+    try {
+      const respuesta = await conEspera(e.currentTarget, "Abriendo GAUDI…", () => api().abrir_gaudi());
+      if (respuesta.abierta) return mostrarError("error-acceso-gaudi");
+    } catch {
+      // El atajo y el acceso desde el área de notificaciones siguen disponibles.
+    }
+    mostrarError("error-acceso-gaudi", "Abrí el Agente GAUDI desde el área de notificaciones de Windows.");
+  });
+  $("confirmar-acceso-gaudi").addEventListener("click", () => {
+    const continuar = alConectarGaudi;
+    accesoGaudi = true;
+    acceso.close();
+    continuar?.();
+  });
+  $("cerrar-acceso-gaudi").addEventListener("click", () => acceso.close());
+  acceso.addEventListener("close", () => {
+    alConectarGaudi = null;
+    if (!estado.ocupado && estado.pantalla === "espera") programarRevisionGaudi();
+  });
 
   conectarArrastre();
   let espera;
@@ -1054,7 +1160,7 @@ function conectar() {
   }).observe($("mesa"));
 
   document.addEventListener("keydown", (evento) => {
-    if ($("acerca").open || $("office").open) return;
+    if ($("acerca").open || $("office").open || $("acceso-gaudi").open) return;
     if (evento.ctrlKey && evento.key.toLowerCase() === "o") { evento.preventDefault(); abrir(); }
     if (evento.key === "Escape" && !estado.ocupado && ["tarjeta", "gaudi"].includes(estado.pantalla)) ir("editor");
   });
@@ -1116,7 +1222,7 @@ window.firmaPDF = {
       mostrarPasos("Firmando el lote", PASOS_TARJETA, { firma: 0, sello: 1, validacion: 2 }[detalle.paso]);
     } else if (evento === "comprobando-gaudi" && estado.pantalla === "espera" && estado.ocupado) {
       mostrarPasos("Comprobando la firma", PASOS_GAUDI, 2);
-    } else if (evento === "abierto" && !estado.ocupado) {
+    } else if (evento === "abierto" && !estado.ocupado && !loteGaudi) {
       recibirDocumento(detalle);
     }
   },
@@ -1127,6 +1233,7 @@ async function iniciar() {
   if (inicial.avisoPersonal) ESTILOS.personalizado = inicial.avisoPersonal;
   Object.assign(estado, { tema: matchMedia("(prefers-color-scheme: dark)").matches ? "oscuro" : "claro" }, inicial.preferencias);
   estado.persona = inicial.identidad ?? null;
+  identidadGaudi = inicial.identidad ?? null;
   $("gaudi-tipo").replaceChildren(...inicial.tipos.map((tipo) => new Option(tipo, tipo)));
   conectar();
   conectarAcerca(inicial);

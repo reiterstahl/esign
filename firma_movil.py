@@ -16,6 +16,7 @@ from aviso_pdf import PDFIUM, ZONA, DatosAviso, Diseno, exportar_aviso, huella_d
 from firma_visible import RAIZ_NACIONAL, datos_certificado
 from firmar_pdf import definir_productor, load_certs_from_pemder, publicar_copia
 from gaudi_etiquetas import politica_gaudi
+from pyhanko.pdf_utils import generic
 from pyhanko.pdf_utils.incremental_writer import IncrementalPdfFileWriter
 from pyhanko.pdf_utils.reader import PdfFileReader
 from pyhanko.pdf_utils.writer import copy_into_new_writer
@@ -33,6 +34,12 @@ $item = $shell.Namespace($archivo.DirectoryName).ParseName($archivo.Name)
 $accion = $item.Verbs() | Where-Object { $_.Name.Replace('&','').Trim() -eq 'Agente GAUDI Firmar' } | Select-Object -First 1
 if ($null -eq $accion) { exit 3 }
 $accion.DoIt()
+"""
+ABRIR_AGENTE_GAUDI = r"""
+$ErrorActionPreference = 'Stop'
+$agente = Get-StartApps | Where-Object { $_.Name -in @('Agente GAUDI', 'GAUDI') } | Select-Object -First 1
+if ($null -eq $agente) { exit 3 }
+Start-Process -FilePath "$env:WINDIR\explorer.exe" -ArgumentList "shell:AppsFolder\$($agente.AppID)"
 """
 
 
@@ -128,6 +135,28 @@ def _normalizar_para_acrobat(escritor):
     return copia
 
 
+def _enlazar_panel_de_firmas(escritor, contenido, indice, recuadro):
+    with PDFIUM, pdfium.PdfDocument(contenido) as pdf, closing(pdf[indice]) as pagina:
+        caja = recuadro.matriz_pdf(pagina).on_rect(0, 0, 1, 1)
+    nombre = generic.pdf_name
+    # El Agente crea su propio campo invisible. Acrobat permite abrir su panel
+    # de firmas desde un enlace con esta acción de menú.
+    enlace = generic.DictionaryObject({
+        nombre("/Type"): nombre("/Annot"),
+        nombre("/Subtype"): nombre("/Link"),
+        nombre("/Rect"): generic.ArrayObject(generic.FloatObject(n) for n in caja),
+        nombre("/Border"): generic.ArrayObject(generic.NumberObject(0) for _ in range(3)),
+        nombre("/H"): nombre("/N"),
+        nombre("/Contents"): generic.TextStringObject("Abrir el panel de firmas digitales"),
+        nombre("/A"): generic.DictionaryObject({
+            nombre("/S"): nombre("/Named"),
+            nombre("/N"): nombre("/ShowHideSignatures"),
+        }),
+    })
+    pagina, _ = escritor.find_page_for_modification(indice)
+    escritor.register_annotation(pagina, escritor.add_object(enlace))
+
+
 def preparar_para_gaudi(contenido, indice, recuadro, diseno: Diseno, identidad, *, carpeta=None, origen=None,
                         compatibilidad_acrobat=False):
     if PdfFileReader(BytesIO(contenido), strict=False).embedded_signatures:
@@ -136,7 +165,7 @@ def preparar_para_gaudi(contenido, indice, recuadro, diseno: Diseno, identidad, 
         carpeta = carpeta_datos() / "GAUDI"
     carpeta.mkdir(parents=True, exist_ok=True)
     espacio = Path(mkdtemp(prefix="firma-", dir=carpeta))
-    archivo = espacio / "para-gaudi.pdf"
+    archivo = espacio / f"para-gaudi-{espacio.name.removeprefix('firma-')}.pdf"
     datos = DatosAviso(identidad.nombre, identidad.identificacion, identidad.tipo, huella_documento(contenido),
                       solicitud=datetime.now(ZONA))
     with TemporaryDirectory(dir=espacio, prefix=".preparar-") as temporal:
@@ -148,27 +177,43 @@ def preparar_para_gaudi(contenido, indice, recuadro, diseno: Diseno, identidad, 
             if compatibilidad_acrobat:
                 escritor = _normalizar_para_acrobat(escritor)
             conserva_etiquetas = "/StructTreeRoot" in escritor.root
+            _enlazar_panel_de_firmas(escritor, contenido, indice, recuadro)
             escritor.write(salida)
     return SesionMovil(archivo, archivo.read_bytes(), indice, identidad, origen, conserva_etiquetas)
 
 
-def iniciar_gaudi(archivo):
+def _ejecutar_gaudi(comando, entorno=None):
     if os.name != "nt":
         return False
-    entorno = os.environ.copy()
-    entorno["FIRMA_PDF_GAUDI"] = str(archivo)
     windows = Path(os.environ["WINDIR"])
     powershell = windows / "System32" / "WindowsPowerShell" / "v1.0" / "powershell.exe"
     try:
         resultado = subprocess.run(
-            [str(powershell), "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", ACCION_GAUDI],
+            [str(powershell), "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", comando],
             env=entorno, capture_output=True, timeout=15, creationflags=subprocess.CREATE_NO_WINDOW,
         )
         if resultado.returncode == 0:
             return True
     except (OSError, subprocess.TimeoutExpired):
         pass
-    subprocess.Popen(f'"{windows / "explorer.exe"}" /select,"{archivo}"')
+    return False
+
+
+def abrir_agente_gaudi():
+    return _ejecutar_gaudi(ABRIR_AGENTE_GAUDI)
+
+
+def iniciar_gaudi(archivo):
+    entorno = os.environ.copy()
+    entorno["FIRMA_PDF_GAUDI"] = str(archivo)
+    if _ejecutar_gaudi(ACCION_GAUDI, entorno):
+        return True
+    if os.name == "nt":
+        explorador = Path(os.environ["WINDIR"]) / "explorer.exe"
+        try:
+            subprocess.Popen(f'"{explorador}" /select,"{archivo}"')
+        except OSError:
+            pass  # La interfaz también muestra la ruta de la copia.
     return False
 
 

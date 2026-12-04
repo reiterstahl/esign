@@ -30,8 +30,8 @@ from aviso_pdf import (
 )
 from aviso_personal import cargar_aviso_personal
 from firma_movil import (
-    TIPOS_IDENTIFICACION, FirmaMovilPendiente, IdentidadMovil, carpeta_datos, cargar_identidad, guardar_identidad,
-    guardar_json, guardar_respuesta_gaudi, iniciar_gaudi, preparar_para_gaudi, verificar_respuesta_gaudi,
+    TIPOS_IDENTIFICACION, FirmaMovilPendiente, IdentidadMovil, abrir_agente_gaudi, carpeta_datos, cargar_identidad,
+    guardar_identidad, guardar_json, guardar_respuesta_gaudi, iniciar_gaudi, preparar_para_gaudi, verificar_respuesta_gaudi,
 )
 from firma_office import FILTRO_OFFICE, TIPOS_OFFICE, preparar_office, verificar_office
 from firma_visible import RAIZ_NACIONAL, AvisoVisible, TarjetaNoDisponible, datos_certificado, detectar_tarjeta
@@ -207,6 +207,25 @@ class Aplicacion:
     def activar_pdf(self, clave):
         with self._operacion():
             return self._abrir_original(clave)
+
+    @_responder
+    def nuevo(self):
+        with self._operacion():
+            if self._sesion is not None:
+                raise ValueError("Terminá o cancelá la solicitud de GAUDI antes de empezar de nuevo.")
+            with PDFIUM:
+                if self._documento is not None:
+                    self._documento.close()
+                self._documento = None
+            self._origen = self._copia = self._destino = self._contenido = None
+            self._archivos.clear()
+            self._copias_lote.clear()
+            self._ventana.set_title("eSign")
+
+    @_responder
+    def salir(self):
+        # El evento closing también comprueba el cerrojo antes de cerrar.
+        self._ventana.destroy()
 
     def _soltar(self, evento):
         archivos = evento.get("dataTransfer", {}).get("files", [])
@@ -398,6 +417,10 @@ class Aplicacion:
 
     # GAUDI
 
+    @_responder
+    def abrir_gaudi(self):
+        return {"abierta": abrir_agente_gaudi()}
+
     @staticmethod
     def _identidad_para_firmar(persona):
         identidad = IdentidadMovil(
@@ -411,6 +434,8 @@ class Aplicacion:
     def preparar_gaudi(self, opciones):
         identidad = self._identidad_para_firmar(opciones["persona"])
         with self._operacion():
+            if self._sesion is not None:
+                raise ValueError("Terminá o cancelá la solicitud de GAUDI que ya está abierta.")
             if self._office_sesion is not None:
                 raise ValueError("Terminá o cancelá la solicitud de Office antes de enviar este PDF.")
             if opciones.get("huella") and huella_documento(self._contenido).hex() != opciones["huella"]:
@@ -420,7 +445,17 @@ class Aplicacion:
                 self._contenido, indice, recuadro, self._diseno(opciones), identidad, origen=self._origen,
                 compatibilidad_acrobat=bool(opciones.get("compatibilidadAcrobat")),
             )
-            return {"abierta": iniciar_gaudi(self._sesion.archivo), "carpeta": str(self._sesion.archivo.parent)}
+            return self._enviar_gaudi()
+
+    def _enviar_gaudi(self):
+        archivo = self._sesion.archivo
+        return {"abierta": iniciar_gaudi(archivo), "ruta": str(archivo)}
+
+    @_responder
+    def reenviar_gaudi(self):
+        with self._operacion():
+            resultado = self._comprobar_gaudi()
+            return self._enviar_gaudi() if resultado.get("pendiente") else resultado
 
     def _verificar_gaudi(self, archivo, *, esperar_escritura=False):
         return verificar_respuesta_gaudi(
@@ -454,29 +489,32 @@ class Aplicacion:
     @_responder
     def comprobar_gaudi(self):
         with self._operacion():
-            sesion = self._sesion
-            if sesion is None:
-                raise ValueError("Prepará una copia para GAUDI antes de comprobar la firma.")
-            # GAUDI puede devolver la firma con otro nombre en la carpeta de esta solicitud.
-            candidatos = [sesion.archivo, *sorted(
-                ruta for ruta in sesion.archivo.parent.iterdir()
-                if ruta != sesion.archivo and ruta.suffix.lower() == ".pdf"
-            )]
-            error = None
-            for archivo in candidatos:
-                try:
-                    if archivo.stat().st_size <= len(sesion.contenido):
-                        continue
-                    respuesta = self._verificar_gaudi(archivo, esperar_escritura=True)
-                except (FirmaMovilPendiente, FileNotFoundError, PermissionError, IsADirectoryError):
+            return self._comprobar_gaudi()
+
+    def _comprobar_gaudi(self):
+        sesion = self._sesion
+        if sesion is None:
+            raise ValueError("Prepará una copia para GAUDI antes de comprobar la firma.")
+        # GAUDI puede devolver la firma con otro nombre en la carpeta de esta solicitud.
+        candidatos = [sesion.archivo, *sorted(
+            ruta for ruta in sesion.archivo.parent.iterdir()
+            if ruta != sesion.archivo and ruta.suffix.lower() == ".pdf"
+        )]
+        error = None
+        for archivo in candidatos:
+            try:
+                if archivo.stat().st_size <= len(sesion.contenido):
                     continue
-                except ValueError as motivo:
-                    error = error or motivo
-                else:
-                    return self._guardar_gaudi(respuesta)
-            if error is not None:
-                raise error
-            return {"pendiente": "Todavía no aparece la copia firmada. Si GAUDI la guardó en otra carpeta, elegí el archivo firmado."}
+                respuesta = self._verificar_gaudi(archivo, esperar_escritura=True)
+            except (FirmaMovilPendiente, FileNotFoundError, PermissionError, IsADirectoryError):
+                continue
+            except ValueError as motivo:
+                error = error or motivo
+            else:
+                return self._guardar_gaudi(respuesta)
+        if error is not None:
+            raise error
+        return {"pendiente": "Todavía no aparece la copia firmada. Si GAUDI la guardó en otra carpeta, elegí el archivo firmado."}
 
     @_responder
     def elegir_gaudi(self):

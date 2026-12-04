@@ -54,6 +54,19 @@
   </div>
 </dialog>
 
+<dialog class="acerca acceso-gaudi" id="acceso-gaudi" aria-labelledby="titulo-acceso-gaudi">
+  <h2 class="titulo" id="titulo-acceso-gaudi">Conectate a GAUDI</h2>
+  <p id="ayuda-reenvio-gaudi" hidden>Cerrá la solicitud anterior en el Agente si falló o ya venció.</p>
+  <p>Abrí el Agente GAUDI en Windows y elegí <strong>Conectar</strong>. Continuá cuando diga <strong>Conectado (Móvil)</strong>.</p>
+  <p class="ayuda">También podés conectar el Agente con <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>C</kbd>.</p>
+  <div class="error" id="error-acceso-gaudi" role="alert" hidden></div>
+  <div class="acciones-acerca">
+    <button type="button" class="boton" id="abrir-agente-gaudi" autofocus>Abrir Agente GAUDI</button>
+    <button type="button" class="boton principal" id="confirmar-acceso-gaudi">Ya me conecté</button>
+    <button type="button" class="enlace" id="cerrar-acceso-gaudi">Ahora no</button>
+  </div>
+</dialog>
+
 <dialog class="acerca office" id="office" aria-labelledby="titulo-office">
   <h2 class="titulo" id="titulo-office">Firmar documento de Office</h2>
   <form id="formulario-office">
@@ -253,23 +266,29 @@
         <p class="ayuda" id="documento-en-firma" hidden></p>
         <ol class="pasos" id="pasos" role="status"></ol>
         <ul class="resultados-lote" id="resultados-lote" hidden></ul>
-        <div class="ficha" id="resultado" hidden><strong id="resultado-archivo"></strong><span class="ayuda" id="resultado-carpeta"></span></div>
+        <div class="ficha" id="resultado" hidden>
+          <button type="button" class="enlace" id="abrir-copia"></button>
+          <span class="ayuda" id="resultado-carpeta"></span>
+          <button type="button" class="enlace" id="mostrar-carpeta">Mostrar en la carpeta</button>
+          <button type="button" class="enlace" id="abrir-validador">Abrir el validador del BCCR</button>
+        </div>
         <div class="ayuda" id="nota-pasos" role="status" hidden></div>
         <div class="error" id="error-pasos" role="alert" hidden></div>
       </div>
       <div class="panel-pie" id="pie-espera">
         <button type="button" class="boton principal ancho" id="comprobar-gaudi">Comprobar la firma</button>
         <button type="button" class="boton ancho" id="elegir-gaudi">Elegir el archivo firmado</button>
+        <button type="button" class="enlace" id="reenviar-gaudi">Reconectar y reenviar</button>
         <button type="button" class="enlace" id="cancelar-gaudi">Cancelar</button>
       </div>
-      <div class="panel-pie" id="pie-listo">
-        <button type="button" class="boton principal ancho" id="abrir-copia">Abrir la copia</button>
-        <button type="button" class="boton ancho" id="mostrar-carpeta">Mostrar en la carpeta</button>
-        <button type="button" class="boton ancho" id="abrir-validador">Abrir el validador del BCCR</button>
-        <button type="button" class="enlace" id="firmar-otro">Firmar otro PDF</button>
+      <div class="panel-pie" id="pie-gaudi-siguiente" hidden>
+        <button type="button" class="boton principal ancho" id="gaudi-siguiente">Enviar el siguiente PDF</button>
+        <button type="button" class="enlace" id="pausar-lote-gaudi">Terminar por ahora</button>
       </div>
-      <div class="panel-pie" id="pie-lote" hidden>
-        <button type="button" class="boton principal ancho" id="volver-lote">Volver a los PDFs</button>
+      <div class="panel-pie acciones-resultado" id="pie-listo" hidden>
+        <button type="button" class="boton" id="regresar">Regresar</button>
+        <button type="button" class="boton principal" id="nuevo">Nuevo</button>
+        <button type="button" class="boton salir" id="salir">Salir</button>
       </div>
     </section>
   </aside>

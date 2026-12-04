@@ -50,6 +50,7 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 .estado-actualizacion { margin-top: 16px; color: var(--tenue); }
 .acciones-acerca { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
 .acciones-acerca .boton.principal { height: 44px; }
+.acceso-gaudi p, .acceso-gaudi .error { margin-top: 12px; }
 .office { width: min(504px, calc(100% - 32px)); max-height: calc(100% - 32px); }
 .office > :not(:first-child) { margin-top: 16px; }
 .office-campos { display: grid; gap: 12px; }
@@ -62,7 +63,7 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 .lote .ayuda { margin-left: auto; }
 .resultados-lote { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .resultados-lote li { display: grid; gap: 2px; overflow-wrap: anywhere; }
-.resultados-lote .enlace { text-align: left; padding-left: 0; }
+.resultados-lote .enlace, #resultado .enlace { text-align: left; padding-left: 0; align-self: start; }
 [data-pantalla="lote-listo"] :is(.con-documento, .lote, .miniaturas, .mesa) { display: none; }
 [data-pantalla="lote-listo"] .panel { width: min(640px, 100%); margin-inline: auto; border-inline: 1px solid var(--linea); }
 
@@ -129,10 +130,14 @@ body:not([data-pantalla="editor"]) .aviso button { display: none; }
 .paso { flex: 1; min-width: 0; margin: 0; display: none; flex-direction: column; }
 [data-pantalla="editor"] [data-paso="editor"], [data-pantalla="tarjeta"] [data-paso="tarjeta"], [data-pantalla="gaudi"] [data-paso="gaudi"],
 [data-pantalla="firmando"] [data-paso="pasos"], [data-pantalla="espera"] [data-paso="pasos"], [data-pantalla="listo"] [data-paso="pasos"],
-[data-pantalla="lote-listo"] [data-paso="pasos"] { display: flex; }
+[data-pantalla="lote-listo"] [data-paso="pasos"], [data-pantalla="gaudi-siguiente"] [data-paso="pasos"] { display: flex; }
 .panel-cuerpo { flex: 1; min-height: 0; overflow: hidden auto; scrollbar-width: thin; padding: 16px 20px; display: flex; flex-direction: column; gap: 14px; }
 .panel-cuerpo.amplio { gap: 22px; }
 .panel-pie { flex: none; padding: 14px 20px 10px; display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--linea); }
+.acciones-resultado { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.acciones-resultado .boton { height: 44px; padding-inline: 6px; }
+.boton.salir { color: var(--error); border-color: var(--error); background: var(--fondo-error); }
+.boton.salir:hover:not(:disabled) { background: color-mix(in srgb, var(--fondo-error) 88%, var(--error)); }
 .bloque { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
 .subtitulo { margin-bottom: 2px; font-size: 17px; line-height: 22px; font-weight: 700; }
 .titulo { font-size: 26px; line-height: 1.1; font-weight: 700; letter-spacing: -.02em; text-wrap: balance; outline: 0; }
