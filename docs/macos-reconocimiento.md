@@ -50,6 +50,8 @@ El Agente GAUDI busca la biblioteca en `/Library/SCMiddleware/libidop11.dylib`, 
 
 En Windows, eSign usa la acción «Agente GAUDI Firmar» del Explorador para mandarle la copia. En Mac no existe un equivalente.
 
+**Atajos de teclado en Mac.** Los anuncia la ayuda del agente: <kbd>Control</kbd> + <kbd>Option</kbd> + <kbd>C</kbd> para conectar, <kbd>D</kbd> para desconectar, <kbd>F</kbd> para abrir **Firmar**, <kbd>V</kbd> para validar y <kbd>A</kbd> para la consola. En Windows son <kbd>Ctrl</kbd> + <kbd>Alt</kbd> y la misma letra.
+
 **Office.** El selector de archivos del agente admite documentos de Word (`.docx`). Sirve para la versión posterior con Office en Mac.
 
 ## Decisiones

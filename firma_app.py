@@ -34,7 +34,9 @@ from firma_movil import (
 from firma_office import FILTRO_OFFICE, TIPOS_OFFICE, preparar_office, verificar_office
 from firma_visible import RAIZ_NACIONAL, AvisoVisible, TarjetaNoDisponible, datos_certificado, detectar_tarjeta
 from firmar_pdf import firmar_con_pkcs11, load_certs_from_pemder, publicar_copia
-from plataforma import OFFICE_DISPONIBLE, abrir_archivo, carpeta_datos, icono_ventana, mostrar_en_carpeta
+from plataforma import (
+    OFFICE_DISPONIBLE, SISTEMA, abrir_archivo, carpeta_datos, icono_ventana, mostrar_en_carpeta, preparar_proceso,
+)
 
 
 WEB = Path(__file__).with_name("web")
@@ -180,7 +182,8 @@ class Aplicacion:
     def iniciar(self):
         estado = {"identidad": self._identidad and asdict(self._identidad), "tipos": TIPOS_IDENTIFICACION,
                   "preferencias": self._preferencias(), "version": self._version,
-                  "puedeActualizar": self._comprobar_actualizaciones is not None, "office": OFFICE_DISPONIBLE}
+                  "puedeActualizar": self._comprobar_actualizaciones is not None, "office": OFFICE_DISPONIBLE,
+                  "sistema": SISTEMA}
         if self._aviso_personal:
             estado["avisoPersonal"] = self._aviso_personal.nombre
         if self._archivo_inicial is not None:
@@ -718,6 +721,7 @@ def main(*, version=None, comprobar_actualizaciones=None):
         background_color="#DFE4DF",
     )
     aplicacion._conectar(ventana)
+    preparar_proceso()
     webview.start(http_server=True, debug=args.depurar, icon=icono_ventana())
 
 
