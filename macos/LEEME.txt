@@ -1,0 +1,14 @@
+eSign para macOS
+
+1. Arrastrá eSign a la carpeta Aplicaciones.
+
+2. La primera vez, macOS no deja abrirlo, porque eSign no está notarizado por Apple:
+   - Abrí eSign desde Aplicaciones. Cuando macOS diga que no se puede abrir, cerrá el aviso.
+   - Abrí el menú Apple > Configuración del Sistema > Privacidad y seguridad.
+   - Bajá hasta Seguridad, hacé clic en «Abrir de todos modos» y confirmá con tu contraseña.
+   El botón aparece durante cerca de una hora después del primer intento. Si no lo ves, volvé a abrir eSign.
+
+3. Para firmar con tarjeta o con GAUDI, instalá antes el software oficial de Soporte Firma Digital
+   (instalador «Usuarios MAC»): https://edigital.soportefirmadigital.com/sfdj/index?lang=es
+
+eSign es software libre (GNU GPL 3.0): https://github.com/reiterstahl/esign
