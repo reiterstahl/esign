@@ -116,7 +116,6 @@ if ($canalPublico -match '^https?://') {
         if ($null -eq $_.Exception.Response -or [int]$_.Exception.Response.StatusCode -ne 404) { throw }
         $tieneFirma = $false
     }
-    $env:ESIGN_TRAZA = '1'
     $limite = (Get-Date).AddSeconds(20)
     do {
         $proceso = Start-Process -FilePath $exe -ArgumentList '--comprobar-actualizaciones' -PassThru -Wait
@@ -133,8 +132,6 @@ if ($canalPublico -match '^https?://') {
     if ($proceso.ExitCode -ne 2) {
         $registro = Join-Path $perfil 'actualizaciones.log'
         Get-ChildItem -LiteralPath $perfil -Force -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "perfil: $($_.Name)" }
-        $traza = Join-Path $perfil 'traza.log'
-        if (Test-Path -LiteralPath $traza) { Get-Content -LiteralPath $traza -Encoding utf8 | ForEach-Object { Write-Host "traza: $_" } }
         if (Test-Path -LiteralPath $registro) { Get-Content -LiteralPath $registro -Encoding utf8 | ForEach-Object { Write-Host "registro: $_" } }
         throw "eSign no descargó el paquete publicado en GitHub ($($proceso.ExitCode))."
     }
