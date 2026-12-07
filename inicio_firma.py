@@ -126,7 +126,10 @@ def _descargar_actualizacion(fuente, datos, version, *, descargar):
                     raise ValueError("El paquete descargado difiere del manifiesto firmado.")
                 publicacion.guardar(datos)
             return EstadoActualizacion.PREPARADA
-    except Exception as error:
+    except BaseException as error:
+        # Velopack está escrito en Rust: sus pánicos llegan como PanicException, que no hereda de Exception.
+        if isinstance(error, (KeyboardInterrupt, SystemExit)):
+            raise
         _registrar(datos, "No se pudo %s (%s: %s).", paso, type(error).__name__, error)
         return EstadoActualizacion.ERROR
 
