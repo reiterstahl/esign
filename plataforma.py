@@ -1,0 +1,129 @@
+"""Diferencias entre sistemas operativos. El resto de eSign no pregunta en qué sistema corre."""
+
+from contextlib import contextmanager
+import errno
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import webbrowser
+
+
+ES_WINDOWS = sys.platform == "win32"
+ES_MACOS = sys.platform == "darwin"
+
+# La comprobación de firmas de Office usa .NET, que solo existe en Windows.
+OFFICE_DISPONIBLE = ES_WINDOWS
+
+# Evita que los procesos auxiliares abran una consola en Windows.
+SIN_CONSOLA = subprocess.CREATE_NO_WINDOW if ES_WINDOWS else 0
+
+
+def carpeta_datos():
+    """Carpeta de eSign en la cuenta: identidad, preferencias y copias para GAUDI."""
+    if ES_WINDOWS:
+        base = os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local"
+    elif ES_MACOS:
+        base = Path.home() / "Library" / "Application Support"
+    else:
+        # Fuera de Windows y macOS solo sirve para desarrollar y probar.
+        base = os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share"
+    return Path(base) / "eSign"
+
+
+def controladores_pkcs11():
+    """Rutas donde los instaladores oficiales dejan el controlador de la tarjeta, en orden de preferencia."""
+    if ES_WINDOWS:
+        return (
+            Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Smart Card Middleware" / "bin" / "idoPKCS.dll",
+            Path(os.environ.get("WINDIR", r"C:\Windows")) / "System32" / "aetpkss1.dll",
+        )
+    if ES_MACOS:
+        # Idopte, del instalador «Usuarios MAC», y el controlador anterior de Athena (docs/macos-reconocimiento.md).
+        return (Path("/Library/SCMiddleware/libidop11.dylib"), Path("/usr/local/lib/libASEP11.dylib"))
+    return (Path("/usr/lib/SCMiddleware/libidop11.so"),)
+
+
+def abrir_archivo(ruta):
+    """Abre el archivo con la aplicación predeterminada del sistema."""
+    if ES_WINDOWS:
+        os.startfile(ruta)
+    elif ES_MACOS:
+        subprocess.Popen(["/usr/bin/open", "--", str(ruta)])
+    else:
+        webbrowser.open(Path(ruta).as_uri())
+
+
+def mostrar_en_carpeta(ruta):
+    """Abre la carpeta del archivo con el archivo seleccionado."""
+    if ES_WINDOWS:
+        explorador = Path(os.environ.get("WINDIR", r"C:\Windows")) / "explorer.exe"
+        subprocess.Popen(f'"{explorador}" /select,"{ruta}"')
+    elif ES_MACOS:
+        subprocess.Popen(["/usr/bin/open", "-R", "--", str(ruta)])
+    else:
+        webbrowser.open(Path(ruta).parent.as_uri())
+
+
+def publicar_sin_reemplazar(temporal, destino):
+    """Mueve el archivo terminado a su destino y falla si ya existe algo con ese nombre."""
+    if ES_WINDOWS:
+        # En Windows, rename nunca reemplaza un archivo existente.
+        temporal.rename(destino)
+        return
+    try:
+        # Un enlace duro publica el archivo completo de una vez y no reemplaza nada.
+        os.link(temporal, destino)
+    except OSError as error:
+        # Las unidades FAT y exFAT, comunes en memorias USB, no admiten enlaces duros.
+        if error.errno not in (errno.EPERM, errno.ENOTSUP, errno.EOPNOTSUPP, errno.EMLINK):
+            raise
+        with temporal.open("rb") as origen, destino.open("xb") as salida:
+            try:
+                shutil.copyfileobj(origen, salida)
+                salida.flush()
+                os.fsync(salida.fileno())
+            except BaseException:
+                salida.close()
+                destino.unlink(missing_ok=True)
+                raise
+
+
+@contextmanager
+def instancia(carpeta, nombre="instancia.lock"):
+    """Cerrojo compartido entre procesos. Entrega False si otro proceso ya lo tiene."""
+    carpeta.mkdir(parents=True, exist_ok=True)
+    with (carpeta / nombre).open("a+b") as archivo:
+        archivo.seek(0)
+        try:
+            if ES_WINDOWS:
+                import msvcrt
+                msvcrt.locking(archivo.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(archivo.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            yield False
+        else:
+            yield True
+
+
+def avisar(mensaje, titulo="eSign"):
+    """Muestra un aviso nativo cuando todavía no hay ventana de eSign."""
+    if ES_WINDOWS:
+        import ctypes
+        ctypes.windll.user32.MessageBoxW(None, mensaje, titulo, 0x40)
+    elif ES_MACOS:
+        # Los textos van como argumentos y no dentro del script, para no interpretarlos.
+        subprocess.run(["/usr/bin/osascript", "-e", "on run argv", "-e",
+                        "display alert (item 1 of argv) message (item 2 of argv)", "-e", "end run",
+                        titulo, mensaje], check=False)
+    else:
+        print(mensaje, file=sys.stderr)
+
+
+def icono_ventana():
+    """Icono de la ventana. En macOS lo pone el paquete de la aplicación."""
+    icono = Path(__file__).with_name("windows") / "firma.ico"
+    return str(icono) if ES_WINDOWS and icono.is_file() else None

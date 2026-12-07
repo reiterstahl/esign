@@ -3,7 +3,6 @@ import asyncio
 from contextlib import asynccontextmanager
 import getpass
 from io import BytesIO
-import os
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
@@ -38,6 +37,8 @@ from pyhanko.sign.timestamps.common_utils import dummy_digest
 from pyhanko_certvalidator import ValidationContext
 from pyhanko_certvalidator.errors import PathBuildingError, ValidationError
 
+from plataforma import publicar_sin_reemplazar
+
 
 TSA_SINPE = "http://tsa.sinpe.fi.cr/tsahttp/"
 PRODUCTOR_PDF = "eSign"
@@ -66,10 +67,7 @@ class SelladorConAvance(HTTPTimeStamper):
 
 
 def publicar_copia(temporal, destino):
-    if os.name == "nt":
-        temporal.rename(destino)
-    else:
-        os.link(temporal, destino)
+    publicar_sin_reemplazar(temporal, destino)
 
 
 def definir_productor(escritor):

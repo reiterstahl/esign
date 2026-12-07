@@ -8,10 +8,8 @@ from dataclasses import asdict
 from datetime import datetime
 from io import BytesIO
 import json
-import os
 from pathlib import Path
 from shutil import copyfile
-import subprocess
 from tempfile import TemporaryDirectory
 from threading import Lock
 from time import sleep
@@ -30,12 +28,13 @@ from aviso_pdf import (
 )
 from aviso_personal import cargar_aviso_personal
 from firma_movil import (
-    TIPOS_IDENTIFICACION, FirmaMovilPendiente, IdentidadMovil, abrir_agente_gaudi, carpeta_datos, cargar_identidad,
+    TIPOS_IDENTIFICACION, FirmaMovilPendiente, IdentidadMovil, abrir_agente_gaudi, cargar_identidad,
     guardar_identidad, guardar_json, guardar_respuesta_gaudi, iniciar_gaudi, preparar_para_gaudi, verificar_respuesta_gaudi,
 )
 from firma_office import FILTRO_OFFICE, TIPOS_OFFICE, preparar_office, verificar_office
 from firma_visible import RAIZ_NACIONAL, AvisoVisible, TarjetaNoDisponible, datos_certificado, detectar_tarjeta
 from firmar_pdf import firmar_con_pkcs11, load_certs_from_pemder, publicar_copia
+from plataforma import OFFICE_DISPONIBLE, abrir_archivo, carpeta_datos, icono_ventana, mostrar_en_carpeta
 
 
 WEB = Path(__file__).with_name("web")
@@ -181,7 +180,7 @@ class Aplicacion:
     def iniciar(self):
         estado = {"identidad": self._identidad and asdict(self._identidad), "tipos": TIPOS_IDENTIFICACION,
                   "preferencias": self._preferencias(), "version": self._version,
-                  "puedeActualizar": self._comprobar_actualizaciones is not None}
+                  "puedeActualizar": self._comprobar_actualizaciones is not None, "office": OFFICE_DISPONIBLE}
         if self._aviso_personal:
             estado["avisoPersonal"] = self._aviso_personal.nombre
         if self._archivo_inicial is not None:
@@ -535,6 +534,8 @@ class Aplicacion:
 
     @_responder
     def elegir_office(self):
+        if not OFFICE_DISPONIBLE:
+            raise ValueError("La firma de documentos de Office todavía no está disponible en este sistema.")
         with self._operacion():
             if self._office_sesion is not None:
                 raise ValueError("Terminá o cancelá la solicitud de Office antes de elegir otro documento.")
@@ -634,10 +635,7 @@ class Aplicacion:
 
     @_responder
     def mostrar_en_carpeta(self):
-        if os.name == "nt":
-            subprocess.Popen(f'explorer.exe /select,"{self._copia}"')
-        else:
-            webbrowser.open(self._copia.parent.as_uri())
+        mostrar_en_carpeta(self._copia)
 
     @_responder
     def abrir_copia(self):
@@ -649,10 +647,7 @@ class Aplicacion:
 
     @staticmethod
     def _abrir_archivo(ruta):
-        if os.name == "nt":
-            os.startfile(ruta)
-        else:
-            webbrowser.open(ruta.as_uri())
+        abrir_archivo(ruta)
 
     @_responder
     def abrir_validador(self):
@@ -723,8 +718,7 @@ def main(*, version=None, comprobar_actualizaciones=None):
         background_color="#DFE4DF",
     )
     aplicacion._conectar(ventana)
-    icono = Path(__file__).with_name("windows") / "firma.ico"
-    webview.start(http_server=True, debug=args.depurar, icon=str(icono) if os.name == "nt" and icono.is_file() else None)
+    webview.start(http_server=True, debug=args.depurar, icon=icono_ventana())
 
 
 if __name__ == "__main__":

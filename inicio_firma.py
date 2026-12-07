@@ -1,18 +1,17 @@
 """Entrada del ejecutable y ciclo de actualización de la instalación Windows."""
 
-import ctypes
 import json
 import logging
-import msvcrt
 import subprocess
 import sys
-from contextlib import contextmanager
 from enum import IntEnum
 from pathlib import Path
 from threading import Lock
 from urllib.parse import urlsplit
 
 import velopack
+
+from plataforma import SIN_CONSOLA, avisar, carpeta_datos, instancia
 
 
 CONFIGURACION = Path(__file__).with_name("distribucion.json")
@@ -38,7 +37,7 @@ class BusquedaActualizaciones:
     def iniciar(self):
         with self._cerrojo:
             if self._proceso is None or self._proceso.poll() is not None:
-                self._proceso = subprocess.Popen([sys.executable, COMPROBAR], creationflags=subprocess.CREATE_NO_WINDOW)
+                self._proceso = subprocess.Popen([sys.executable, COMPROBAR], creationflags=SIN_CONSOLA)
             return self._proceso
 
     def comprobar(self):
@@ -46,20 +45,6 @@ class BusquedaActualizaciones:
             return EstadoActualizacion(self.iniciar().wait()).name.lower()
         except (OSError, ValueError):
             return EstadoActualizacion.ERROR.name.lower()
-
-
-@contextmanager
-def instancia(carpeta, nombre="instancia.lock"):
-    """Adquiere un cerrojo de Windows compartido entre procesos."""
-    carpeta.mkdir(parents=True, exist_ok=True)
-    with (carpeta / nombre).open("a+b") as archivo:
-        archivo.seek(0)
-        try:
-            msvcrt.locking(archivo.fileno(), msvcrt.LK_NBLCK, 1)
-        except OSError:
-            yield False
-        else:
-            yield True
 
 
 def _gestor(fuente):
@@ -99,8 +84,6 @@ def _descargar_actualizacion(fuente, datos):
 
 def iniciar():
     velopack.App().set_auto_apply_on_startup(False).run()
-    from firma_movil import carpeta_datos
-
     configuracion = json.loads(CONFIGURACION.read_text(encoding="utf-8-sig"))
     argumentos = sys.argv[1:]
     if argumentos == ["--version"]:
@@ -119,7 +102,7 @@ def iniciar():
         return main(version=configuracion["version"])
     with instancia(datos) as disponible:
         if not disponible:
-            ctypes.windll.user32.MessageBoxW(None, "eSign ya está abierto.", "eSign", 0x40)
+            avisar("eSign ya está abierto.")
             return 0
         busqueda = None
         try:

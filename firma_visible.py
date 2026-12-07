@@ -2,7 +2,6 @@ from contextlib import closing
 from dataclasses import dataclass
 from datetime import datetime
 from io import BytesIO
-import os
 from pathlib import Path
 import re
 
@@ -13,6 +12,7 @@ from asn1crypto import x509
 from aviso_dibujo import dibujar_aviso
 from aviso_pdf import CADENA_PERSONA_FISICA, PDFIUM, ZONA, DatosAviso, Diseno, Recuadro, huella_documento
 from firmar_pdf import PKCS11SignatureConfig
+from plataforma import controladores_pkcs11
 from pyhanko.pdf_utils.content import PdfContent
 from pyhanko.pdf_utils.layout import AxisAlignment, BoxConstraints, InnerScaling, SimpleBoxLayoutRule
 from pyhanko.pdf_utils.reader import PdfFileReader
@@ -64,13 +64,7 @@ def datos_certificado(certificado, razon=None, *, huella=b"", instante=None):
 
 
 def detectar_tarjeta(modulo=None):
-    if modulo is not None:
-        rutas = (modulo,)
-    else:
-        rutas = (
-            Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Smart Card Middleware" / "bin" / "idoPKCS.dll",
-            Path(os.environ.get("WINDIR", r"C:\Windows")) / "System32" / "aetpkss1.dll",
-        )
+    rutas = (modulo,) if modulo is not None else controladores_pkcs11()
     instaladas = [ruta for ruta in rutas if ruta.is_file()]
     if not instaladas:
         raise ValueError("No se encontró el controlador de firma digital. Instalá el controlador del lector.")

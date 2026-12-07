@@ -1,0 +1,42 @@
+name: Pruebas en macOS
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pruebas:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+          architecture: arm64
+      - name: Instalar SoftHSM para simular la tarjeta
+        run: brew install softhsm
+      - name: Instalar las dependencias
+        run: |
+          python -m venv .venv
+          .venv/bin/python -m pip install --disable-pip-version-check -r requirements.txt
+      - name: Comprobar el sistema y la arquitectura
+        run: |
+          .venv/bin/python - <<'PY'
+          import platform
+          import firma_app
+          import plataforma
+          assert platform.machine() == "arm64", platform.machine()
+          assert plataforma.ES_MACOS and not plataforma.OFFICE_DISPONIBLE
+          print("Datos:", plataforma.carpeta_datos())
+          print("Controladores:", *plataforma.controladores_pkcs11())
+          PY
+      - name: Correr las pruebas
+        run: .venv/bin/python -m unittest discover -s tests -v
