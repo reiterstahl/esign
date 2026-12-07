@@ -1253,6 +1253,7 @@ function conectar() {
   });
 
   conectarArrastre();
+  conectarDesplazamiento();
   let espera;
   new ResizeObserver(() => {
     clearTimeout(espera);
@@ -1277,6 +1278,35 @@ function conectar() {
   document.addEventListener("dragleave", () => zona(-1));
   document.addEventListener("dragover", (e) => e.preventDefault());
   document.addEventListener("drop", (e) => { e.preventDefault(); profundidad = 0; zona(0); });
+}
+
+// Con la página más grande que la mesa, se la puede mover arrastrando con la mano.
+function conectarDesplazamiento() {
+  const mesa = $("mesa");
+  let toma = null;
+  const desplazable = () => mesa.scrollWidth > mesa.clientWidth + 1 || mesa.scrollHeight > mesa.clientHeight + 1;
+  const marcar = () => mesa.classList.toggle("desplazable", desplazable());
+  new ResizeObserver(marcar).observe(mesa);
+  new ResizeObserver(marcar).observe($("pagina"));
+  mesa.addEventListener("pointerdown", (evento) => {
+    // El tacto ya desplaza solo; los botones del aviso tienen su propio arrastre.
+    if (evento.button !== 0 || evento.pointerType === "touch" || evento.target.closest("button") || !desplazable()) return;
+    evento.preventDefault();
+    mesa.setPointerCapture(evento.pointerId);
+    toma = { id: evento.pointerId, x: evento.clientX, y: evento.clientY, izquierda: mesa.scrollLeft, arriba: mesa.scrollTop };
+    mesa.classList.add("moviendo");
+  });
+  mesa.addEventListener("pointermove", (evento) => {
+    if (evento.pointerId !== toma?.id) return;
+    mesa.scrollLeft = toma.izquierda - (evento.clientX - toma.x);
+    mesa.scrollTop = toma.arriba - (evento.clientY - toma.y);
+  });
+  const soltar = (evento) => {
+    if (evento.pointerId !== toma?.id) return;
+    toma = null;
+    mesa.classList.remove("moviendo");
+  };
+  for (const tipo of ["pointerup", "pointercancel", "lostpointercapture"]) mesa.addEventListener(tipo, soltar);
 }
 
 function conectarArrastre() {
