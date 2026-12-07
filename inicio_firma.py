@@ -1,7 +1,9 @@
 """Entrada del ejecutable y ciclo de actualización de la instalación Windows."""
 
+import faulthandler
 import json
 import logging
+import os
 import subprocess
 import sys
 from enum import IntEnum
@@ -21,6 +23,16 @@ COMPROBAR = "--comprobar-actualizaciones"
 CONSULTAR = "--consultar-actualizaciones"
 # Lo usa GitHub Actions para comprobar que la app empaquetada verifica la firma del canal.
 VERIFICAR_CANAL = "--verificar-canal"
+# Con ESIGN_TRAZA, cada paso de la actualización queda en traza.log (diagnóstico de CI).
+TRAZA = os.environ.get("ESIGN_TRAZA") == "1"
+
+
+def _traza(mensaje):
+    if TRAZA:
+        datos = carpeta_datos()
+        datos.mkdir(parents=True, exist_ok=True)
+        with open(datos / "traza.log", "a", encoding="utf-8") as archivo:
+            archivo.write(f"{mensaje}\n")
 
 
 class EstadoActualizacion(IntEnum):
@@ -86,6 +98,7 @@ def _ruta_paquete(publicacion):
 
 def _descargar_actualizacion(fuente, datos, version, *, descargar):
     paso = "iniciar el actualizador"
+    _traza(f"inicio descargar={descargar} fuente={fuente}")
     try:
         gestor = _gestor(fuente)
         remoto = _es_remoto(fuente)
@@ -103,6 +116,7 @@ def _descargar_actualizacion(fuente, datos, version, *, descargar):
             if descargar and _pendiente(gestor, fuente, datos) is not None:
                 return EstadoActualizacion.PREPARADA
             paso = "consultar el canal de actualizaciones"
+            _traza(f"consultar gestor={gestor is not None} automaticas={automaticas()}")
             publicacion = Publicacion.consultar(fuente, version) if remoto else None
             actualizacion = publicacion if remoto else gestor.check_for_updates()
             if actualizacion is None:
@@ -110,6 +124,7 @@ def _descargar_actualizacion(fuente, datos, version, *, descargar):
             if not descargar or not automaticas():
                 return EstadoActualizacion.DISPONIBLE
             paso = "descargar el paquete de actualización"
+            _traza(f"descargar {getattr(publicacion, 'nombre', None)}")
             if publicacion:
                 paquete = _ruta_paquete(publicacion)
                 if paquete.exists() and not publicacion.coincide(paquete):
@@ -117,10 +132,12 @@ def _descargar_actualizacion(fuente, datos, version, *, descargar):
                 actualizacion = velopack.UpdateInfo(publicacion.activo(), [], False)
             avance = AvanceDescarga(datos)
             avance(0)
+            _traza("download_updates")
             try:
                 gestor.download_updates(actualizacion, avance)
             finally:
                 avance.terminar()
+            _traza("descargado")
             if publicacion:
                 if not publicacion.coincide(paquete):
                     raise ValueError("El paquete descargado difiere del manifiesto firmado.")
@@ -196,4 +213,16 @@ def iniciar():
 
 
 if __name__ == "__main__":
+    if TRAZA:
+        carpeta_datos().mkdir(parents=True, exist_ok=True)
+        faulthandler.enable(open(carpeta_datos() / "traza.log", "a", encoding="utf-8"))
+        _traza(f"argumentos {sys.argv[1:]}")
+        try:
+            codigo = iniciar()
+        except BaseException:
+            import traceback
+            _traza(traceback.format_exc())
+            raise
+        _traza(f"salida {codigo}")
+        sys.exit(codigo)
     sys.exit(iniciar())
