@@ -5,6 +5,7 @@ from io import BytesIO
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 from shutil import rmtree
 from tempfile import TemporaryDirectory, mkdtemp
@@ -103,7 +104,8 @@ def limpiar_copias_gaudi():
     for carpeta in (base, base / "Office"):
         for solicitud in carpeta.glob("firma-*"):
             try:
-                if solicitud.is_dir() and solicitud.stat().st_mtime < vencimiento:
+                if (re.fullmatch(r"firma-[a-z0-9_]{8}", solicitud.name)
+                        and solicitud.is_dir() and solicitud.stat().st_mtime < vencimiento):
                     rmtree(solicitud)
             except OSError:
                 continue

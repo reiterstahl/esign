@@ -883,6 +883,7 @@ function conectarAcerca({ version, puedeActualizar, actualizacionesAutomaticas }
   const dialogo = $("acerca"), boton = $("buscar-actualizaciones"), mensaje = $("estado-actualizacion");
   const descarga = $("descarga-manual");
   const automaticas = $("actualizaciones-automaticas");
+  let ultimoEstado;
   const textos = {
     al_dia: "Tenés la versión más reciente.",
     disponible: "Hay una actualización disponible.",
@@ -892,6 +893,8 @@ function conectarAcerca({ version, puedeActualizar, actualizacionesAutomaticas }
     error: "No se pudo completar la búsqueda. Probá de nuevo.",
   };
   const mostrarEstado = (estado) => {
+    ultimoEstado = estado;
+    if (estado === "preparada" && !automaticas.checked) estado = "disponible";
     mensaje.textContent = textos[estado] ?? textos.error;
     descarga.hidden = !["disponible", "error", "sin_canal"].includes(estado);
   };
@@ -928,6 +931,7 @@ function conectarAcerca({ version, puedeActualizar, actualizacionesAutomaticas }
     try {
       const respuesta = await api().configurar_actualizaciones(habilitadas);
       if (respuesta.error) throw new Error(respuesta.error);
+      if (!boton.disabled && ultimoEstado === "preparada") mostrarEstado(ultimoEstado);
     } catch {
       automaticas.checked = !habilitadas;
       mensaje.textContent = "No se pudo guardar la preferencia.";

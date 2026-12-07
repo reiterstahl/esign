@@ -75,9 +75,9 @@ class PruebasGaudi(unittest.TestCase):
 
     def test_solo_limpia_las_solicitudes_vencidas(self):
         carpeta = Path(self.enterContext(TemporaryDirectory()))
-        vencidas = [carpeta / "GAUDI" / "firma-vencida", carpeta / "GAUDI" / "Office" / "firma-vencida"]
+        vencidas = [carpeta / "GAUDI" / "firma-vencida1", carpeta / "GAUDI" / "Office" / "firma-vencida2"]
         reciente = carpeta / "GAUDI" / "firma-reciente"
-        ajena = carpeta / "GAUDI" / "documentos"
+        ajena = carpeta / "GAUDI" / "firma-documentos"
         for ruta in (*vencidas, reciente, ajena):
             ruta.mkdir(parents=True)
             (ruta / "ejemplo.pdf").write_bytes(b"ejemplo")
