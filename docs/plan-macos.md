@@ -6,7 +6,7 @@ eSign para Mac se construye en fases cortas. Cada fase se cierra con pruebas ant
 
 - Firma de PDF con tarjeta y con GAUDI, con los diez avisos, varios PDF a la vez y las mismas comprobaciones que en Windows.
 - Mac con Apple Silicon y macOS 15 o superior, como el instalador oficial de Soporte Firma Digital.
-- Aplicación descargable sin la firma paga de Apple. Al abrirla por primera vez, cada persona tiene que autorizarla una vez en Ajustes del Sistema (ver «Sin el programa de desarrolladores de Apple»).
+- Aplicación descargable sin la firma paga de Apple. Al abrirla por primera vez, cada persona tiene que autorizarla una vez en Configuración del Sistema (ver «Sin el programa de desarrolladores de Apple»).
 - Sin actualizaciones automáticas: eSign avisa cuando hay una versión nueva y abre la página de descarga.
 - Los documentos de Office quedan para una versión posterior. Su comprobación usa .NET de Windows y hay que reescribirla.
 
@@ -23,7 +23,7 @@ eSign para Mac se construye en fases cortas. Cada fase se cierra con pruebas ant
 El autor decidió no pagar los USD 99 anuales del programa de desarrolladores de Apple. Eso define cómo se distribuye eSign en Mac:
 
 - **Sin notarización.** Solo se puede notarizar y firmar con Developer ID desde el programa pago. eSign para Mac lleva una firma local (*ad hoc*), que macOS exige para el código de Apple Silicon pero que no evita la advertencia de Gatekeeper.
-- **Primera apertura.** Desde macOS 15 ya no basta con abrir la aplicación con clic derecho. Al primer intento, macOS la bloquea. Después hay que ir a **Ajustes del Sistema › Privacidad y seguridad**, pulsar **Abrir igualmente** y confirmar con la contraseña de una cuenta administradora. La autorización queda guardada. Es probable que cada versión nueva la pida otra vez, y la fase 4 lo confirma.
+- **Primera apertura.** Desde macOS 15 ya no basta con abrir la aplicación con clic derecho. Al primer intento, macOS la bloquea. Después hay que ir a **Configuración del Sistema › Privacidad y seguridad**, pulsar **Abrir de todos modos** y confirmar con la contraseña de una cuenta administradora. La autorización queda guardada. Es probable que cada versión nueva la pida otra vez, y la fase 4 lo confirma.
 - **Sin actualizaciones automáticas.** Velopack exige la firma y la notarización de Apple en macOS. eSign para Mac solo avisa cuando hay una versión nueva.
 - **Sin Homebrew oficial.** Homebrew deja de aceptar aplicaciones que no pasan Gatekeeper.
 - **Desde el código.** Quien clone el repositorio y use `macos/Abrir-eSign.command` no ve la advertencia, porque git no marca los archivos como descargados.
@@ -115,9 +115,11 @@ El objetivo es mover lo que depende de Windows a un solo lugar, sin cambiar nada
 - `macos/empaquetar.sh` con PyInstaller, que genera `eSign.app` con firma local, icono `.icns`, identificador de paquete, macOS 15 como mínimo y PDF como tipo de documento («Abrir con eSign»).
 - Un `.dmg` o `.zip` generado en GitHub Actions y adjunto al release.
 - Prueba en el runner: la app abre con `--help` y `codesign --verify` acepta la firma local.
-- Instrucciones en el README para la primera apertura, con capturas de **Abrir igualmente**.
+- Instrucciones en el README para la primera apertura, con capturas de **Abrir de todos modos**.
 
 **Cierre:** el `.dmg` de GitHub Actions abre en el runner y firma con el token de software. La autorización de la primera apertura se comprueba en la fase 6.
+
+**Resultado** (fase 4, 7 de diciembre de 2026): `macos/empaquetar.sh` genera `eSign.app` para Apple Silicon con PyInstaller, el ícono de macOS (`macos/eSign.icns`), el identificador `com.reiterstahl.esign`, macOS 15 como mínimo y firma local. El `.dmg` trae la app, un acceso a Aplicaciones y `LEEME - primera apertura.txt`, con los pasos oficiales de Apple: **Configuración del Sistema › Privacidad y seguridad › Seguridad › Abrir de todos modos** y la contraseña. El flujo `paquete-macos.yml` lo genera y `macos/probar-app.sh` monta el `.dmg`, revisa el paquete y abre la app con un PDF. «Abrir con eSign» desde el Finder queda para después: macOS entrega esos archivos como eventos de Apple, no como argumentos, y hay que atenderlos con la app abierta.
 
 ## Fase 5. Requisitos y versiones nuevas
 
