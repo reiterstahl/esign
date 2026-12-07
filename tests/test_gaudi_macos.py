@@ -41,12 +41,11 @@ class PruebasGaudiMacos(unittest.TestCase):
 
     def test_entrega_asistida_abre_el_agente_y_muestra_la_copia(self):
         copia = Path("/Users/andrea/eSign/GAUDI/firma-abc/para-gaudi-abc.pdf")
-        with como_macos(), patch.object(plataforma.subprocess, "run", return_value=Mock(returncode=0)) as ejecutar, \
-                patch.object(plataforma.subprocess, "Popen") as abrir:
+        with como_macos(), patch.object(plataforma.subprocess, "run", return_value=Mock(returncode=0)) as ejecutar:
             self.assertFalse(firma_movil.iniciar_gaudi(copia))
             self.assertTrue(firma_movil.entrega_asistida())
-        self.assertEqual(ejecutar.call_args.args[0], AGENTE)
-        self.assertEqual(abrir.call_args.args[0], ["/usr/bin/open", "-R", "--", str(copia)])
+        comandos = [llamada.args[0] for llamada in ejecutar.call_args_list]
+        self.assertEqual(comandos, [AGENTE, ["/usr/bin/open", "-R", "--", str(copia)]])
 
 
 @unittest.skipUnless(os.environ.get("ESIGN_AGENTE_SIMULADO"), "requiere el agente simulado de GitHub Actions")

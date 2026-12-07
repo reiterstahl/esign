@@ -67,12 +67,22 @@ def controladores_pkcs11():
     return (Path("/usr/lib/SCMiddleware/libidop11.so"),)
 
 
+def _open(argumentos, mensaje):
+    """Ejecuta /usr/bin/open, que entrega la tarea al sistema y termina enseguida."""
+    try:
+        resultado = subprocess.run(["/usr/bin/open", *argumentos], capture_output=True, timeout=15)
+    except subprocess.TimeoutExpired as error:
+        raise OSError(mensaje) from error
+    if resultado.returncode:
+        raise OSError(mensaje)
+
+
 def abrir_archivo(ruta):
     """Abre el archivo con la aplicación predeterminada del sistema."""
     if ES_WINDOWS:
         os.startfile(ruta)
     elif ES_MACOS:
-        subprocess.Popen(["/usr/bin/open", "--", str(ruta)])
+        _open(["--", str(ruta)], "macOS no pudo abrir el archivo.")
     else:
         webbrowser.open(Path(ruta).as_uri())
 
@@ -83,7 +93,7 @@ def mostrar_en_carpeta(ruta):
         explorador = Path(os.environ.get("WINDIR", r"C:\Windows")) / "explorer.exe"
         subprocess.Popen(f'"{explorador}" /select,"{ruta}"')
     elif ES_MACOS:
-        subprocess.Popen(["/usr/bin/open", "-R", "--", str(ruta)])
+        _open(["-R", "--", str(ruta)], "El Finder no pudo mostrar el archivo.")
     else:
         webbrowser.open(Path(ruta).parent.as_uri())
 
