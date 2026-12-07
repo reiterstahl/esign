@@ -11,7 +11,7 @@ from urllib.parse import urlsplit
 
 import velopack
 
-from actualizaciones import Publicacion, automaticas
+from actualizaciones import NOMBRE_FIRMA, NOMBRE_MANIFIESTO, AvanceDescarga, Publicacion, automaticas
 from plataforma import SIN_CONSOLA, avisar, carpeta_datos, instancia
 
 
@@ -19,6 +19,8 @@ CONFIGURACION = Path(__file__).with_name("distribucion.json")
 BUSCAR = "--buscar-actualizaciones"
 COMPROBAR = "--comprobar-actualizaciones"
 CONSULTAR = "--consultar-actualizaciones"
+# Lo usa GitHub Actions para comprobar que la app empaquetada verifica la firma del canal.
+VERIFICAR_CANAL = "--verificar-canal"
 
 
 class EstadoActualizacion(IntEnum):
@@ -113,18 +115,39 @@ def _descargar_actualizacion(fuente, datos, version, *, descargar):
                 if paquete.exists() and not publicacion.coincide(paquete):
                     paquete.unlink()
                 actualizacion = velopack.UpdateInfo(publicacion.activo(), [], False)
-            gestor.download_updates(actualizacion)
+            avance = AvanceDescarga(datos)
+            avance(0)
+            try:
+                gestor.download_updates(actualizacion, avance)
+            finally:
+                avance.terminar()
             if publicacion:
                 if not publicacion.coincide(paquete):
                     raise ValueError("El paquete descargado difiere del manifiesto firmado.")
                 publicacion.guardar(datos)
             return EstadoActualizacion.PREPARADA
-    except Exception as error:
-        datos.mkdir(parents=True, exist_ok=True)
-        logging.basicConfig(filename=datos / "actualizaciones.log", level=logging.WARNING,
-                            format="%(asctime)s %(message)s", encoding="utf-8")
-        logging.warning("No se pudo %s (%s).", paso, type(error).__name__)
+    except BaseException as error:
+        # Velopack está escrito en Rust: sus pánicos llegan como PanicException, que no hereda de Exception.
+        if isinstance(error, (KeyboardInterrupt, SystemExit)):
+            raise
+        _registrar(datos, "No se pudo %s (%s: %s).", paso, type(error).__name__, error)
         return EstadoActualizacion.ERROR
+
+
+def _registrar(datos, mensaje, *argumentos):
+    # Un registro propio: basicConfig no hace nada si una dependencia ya configuró el registro raíz.
+    datos.mkdir(parents=True, exist_ok=True)
+    registro = logging.getLogger("eSign.actualizaciones")
+    registro.propagate = False
+    registro.setLevel(logging.WARNING)
+    manejador = logging.FileHandler(datos / "actualizaciones.log", encoding="utf-8")
+    manejador.setFormatter(logging.Formatter("%(asctime)s %(message)s"))
+    registro.addHandler(manejador)
+    try:
+        registro.warning(mensaje, *argumentos)
+    finally:
+        registro.removeHandler(manejador)
+        manejador.close()
 
 
 def iniciar():
@@ -133,6 +156,15 @@ def iniciar():
     argumentos = sys.argv[1:]
     if argumentos == ["--version"]:
         print(configuracion["version"])
+        return 0
+
+    if len(argumentos) == 2 and argumentos[0] == VERIFICAR_CANAL:
+        carpeta = Path(argumentos[1])
+        try:
+            Publicacion.verificar((carpeta / NOMBRE_MANIFIESTO).read_bytes(), (carpeta / NOMBRE_FIRMA).read_bytes())
+        except Exception as error:
+            _registrar(carpeta_datos(), "No se pudo verificar el canal (%s: %s).", type(error).__name__, error)
+            return 1
         return 0
 
     fuente = configuracion.get("actualizaciones")

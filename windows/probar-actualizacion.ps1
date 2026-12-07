@@ -53,6 +53,9 @@ if ($proceso.ExitCode -ne 5 -or (Test-Path (Join-Path $instalado 'packages/Reite
 Set-Content -LiteralPath $preferencia -Value '{"automaticas":true}' -Encoding ascii
 $proceso = Start-Process -FilePath $exe -ArgumentList '--comprobar-actualizaciones' -PassThru -Wait
 if ($proceso.ExitCode -ne 2) { throw "eSign no descargó la actualización ($($proceso.ExitCode))." }
+if (Test-Path -LiteralPath (Join-Path $perfil 'actualizacion-avance.json')) {
+    throw 'Quedó el archivo de avance después de terminar la descarga.'
+}
 $proceso = Start-Process -FilePath $exe -ArgumentList '--comprobar-actualizaciones' -PassThru -Wait
 if ($proceso.ExitCode -ne 2) { throw "eSign no reconoció la actualización descargada ($($proceso.ExitCode))." }
 $version = (Get-Content -LiteralPath $configuracion -Raw | ConvertFrom-Json).version
@@ -79,6 +82,19 @@ while ((Get-Date) -lt $limite) {
     Start-Sleep -Seconds 1
 }
 if (!$actualizado) { throw 'No se aplicó la actualización en el siguiente arranque.' }
+
+# Velopack termina de aplicar y relanza la ventana de 1.0.1 por su cuenta. Se espera al actualizador y se cierra
+# la ventana para que no interrumpan la prueba siguiente.
+function Procesos-Instalados {
+    Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($instalado, 'OrdinalIgnoreCase') }
+}
+$limite = (Get-Date).AddSeconds(60)
+while ((Procesos-Instalados | Where-Object Name -eq 'Update') -and (Get-Date) -lt $limite) { Start-Sleep -Seconds 1 }
+Procesos-Instalados | ForEach-Object {
+    Write-Host "Cerrando $($_.Name) ($($_.Id)) antes de probar el canal público."
+    Stop-Process -Id $_.Id -Force
+    $_.WaitForExit()
+}
 
 if ($canalPublico -match '^https?://') {
     $manifiesto = Join-Path $pruebas 'releases-publico.json'
@@ -114,6 +130,9 @@ if ($canalPublico -match '^https?://') {
         return
     }
     if ($proceso.ExitCode -ne 2) {
+        $registro = Join-Path $perfil 'actualizaciones.log'
+        Get-ChildItem -LiteralPath $perfil -Force -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "perfil: $($_.Name)" }
+        if (Test-Path -LiteralPath $registro) { Get-Content -LiteralPath $registro -Encoding utf8 | ForEach-Object { Write-Host "registro: $_" } }
         throw "eSign no descargó el paquete publicado en GitHub ($($proceso.ExitCode))."
     }
     $paquete = Join-Path (Join-Path $instalado 'packages') $publicado.FileName

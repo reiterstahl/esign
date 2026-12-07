@@ -84,6 +84,20 @@ jobs:
           if (Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'Reiterstahl.eSign/current/eSign.exe')) {
               throw 'Se instaló eSign sin cumplir el requisito.'
           }
+      - name: Verificar el canal público con la app empaquetada
+        shell: powershell
+        run: |
+          $canal = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP 'canal-publico') -Force
+          foreach ($archivo in 'releases.win.json', 'releases.win.json.sigstore.json') {
+              Invoke-WebRequest -UseBasicParsing -OutFile (Join-Path $canal $archivo) `
+                -Uri "https://github.com/reiterstahl/esign/releases/latest/download/$archivo"
+          }
+          $proceso = Start-Process -FilePath dist/eSign/eSign.exe -ArgumentList '--verificar-canal', $canal.FullName -PassThru -Wait
+          if ($proceso.ExitCode -ne 0) {
+              $registro = Join-Path $env:LOCALAPPDATA 'eSign\actualizaciones.log'
+              if (Test-Path -LiteralPath $registro) { Get-Content -LiteralPath $registro | Write-Output }
+              throw 'La app empaquetada no pudo verificar el canal público.'
+          }
       - name: Probar el cambio automático de versión
         shell: powershell
         run: .\windows\probar-actualizacion.ps1
@@ -98,6 +112,8 @@ jobs:
             --cert-identity "https://github.com/reiterstahl/esign/.github/workflows/paquete-windows.yml@refs/heads/main" `
             --cert-oidc-issuer "https://token.actions.githubusercontent.com" $manifiesto
           if ($LASTEXITCODE -ne 0) { throw 'No se pudo comprobar la firma del manifiesto.' }
+          $proceso = Start-Process -FilePath dist/eSign/eSign.exe -ArgumentList '--verificar-canal', (Resolve-Path dist/velopack) -PassThru -Wait
+          if ($proceso.ExitCode -ne 0) { throw 'La app empaquetada no pudo verificar el manifiesto firmado.' }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           path: dist/eSign-Windows.zip
