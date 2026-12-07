@@ -11,6 +11,7 @@ $exe = Join-Path $instalado 'current/eSign.exe'
 $configuracion = Join-Path $instalado 'current/_internal/distribucion.json'
 $perfil = Join-Path $env:LOCALAPPDATA 'eSign'
 $aviso = Join-Path $perfil 'aviso-personal.json'
+$preferencia = Join-Path $perfil 'actualizaciones.json'
 
 New-Item -ItemType Directory -Path $pruebas -Force | Out-Null
 Copy-Item -LiteralPath (Join-Path $raiz 'dist/eSign') -Destination $aplicacion -Recurse
@@ -42,6 +43,14 @@ $proceso = Start-Process -FilePath $exe -ArgumentList '--comprobar-actualizacion
 if ($proceso.ExitCode -ne 0) { throw "eSign no indicó que estaba al día ($($proceso.ExitCode))." }
 
 Crear-Version '1.0.1' $canal
+Set-Content -LiteralPath $preferencia -Value '{"automaticas":false}' -Encoding ascii
+$proceso = Start-Process -FilePath $exe -ArgumentList '--consultar-actualizaciones' -PassThru -Wait
+if ($proceso.ExitCode -ne 5) { throw 'Acerca de debe detectar la actualización con las automáticas desactivadas.' }
+$proceso = Start-Process -FilePath $exe -ArgumentList '--comprobar-actualizaciones' -PassThru -Wait
+if ($proceso.ExitCode -ne 5 -or (Test-Path (Join-Path $instalado 'packages/Reiterstahl.eSign-1.0.1-full.nupkg'))) {
+    throw 'Se descargó una actualización con las automáticas desactivadas.'
+}
+Set-Content -LiteralPath $preferencia -Value '{"automaticas":true}' -Encoding ascii
 $proceso = Start-Process -FilePath $exe -ArgumentList '--comprobar-actualizaciones' -PassThru -Wait
 if ($proceso.ExitCode -ne 2) { throw "eSign no descargó la actualización ($($proceso.ExitCode))." }
 $proceso = Start-Process -FilePath $exe -ArgumentList '--comprobar-actualizaciones' -PassThru -Wait
@@ -53,16 +62,19 @@ Start-Process -FilePath $exe
 $limite = (Get-Date).AddSeconds(45)
 $actualizado = $false
 while ((Get-Date) -lt $limite) {
-    if (Test-Path -LiteralPath $configuracion) {
+    try {
         $version = (Get-Content -LiteralPath $configuracion -Raw | ConvertFrom-Json).version
-        if ($version -eq '1.0.1') {
-            if ((Get-FileHash -LiteralPath $aviso).Hash -ne $huellaAviso) {
-                throw 'La actualización cambió el archivo del aviso personal.'
-            }
-            Write-Output 'eSign descargó la actualización y la aplicó al volver a abrirse.'
-            $actualizado = $true
-            break
+    } catch {
+        # Velopack mueve el directorio actual mientras instala la versión siguiente.
+        $version = $null
+    }
+    if ($version -eq '1.0.1') {
+        if ((Get-FileHash -LiteralPath $aviso).Hash -ne $huellaAviso) {
+            throw 'La actualización cambió el archivo del aviso personal.'
         }
+        Write-Output 'eSign descargó la actualización y la aplicó al volver a abrirse.'
+        $actualizado = $true
+        break
     }
     Start-Sleep -Seconds 1
 }
@@ -80,12 +92,27 @@ if ($canalPublico -match '^https?://') {
     $config.actualizaciones = $canalPublico
     $config | ConvertTo-Json -Compress | Set-Content -LiteralPath $configuracion -Encoding utf8
 
+    $manifiestoFirmado = $canalPublico.TrimEnd('/') + '/releases.win.json.sigstore.json'
+    $tieneFirma = $true
+    try {
+        Invoke-WebRequest -UseBasicParsing -Uri $manifiestoFirmado | Out-Null
+    } catch {
+        if ($null -eq $_.Exception.Response -or [int]$_.Exception.Response.StatusCode -ne 404) { throw }
+        $tieneFirma = $false
+    }
     $limite = (Get-Date).AddSeconds(20)
     do {
         $proceso = Start-Process -FilePath $exe -ArgumentList '--comprobar-actualizaciones' -PassThru -Wait
         if ($proceso.ExitCode -ne 4) { break }
         Start-Sleep -Seconds 1
     } while ((Get-Date) -lt $limite)
+    if (!$tieneFirma) {
+        if ($proceso.ExitCode -ne 1 -or (Test-Path (Join-Path (Join-Path $instalado 'packages') $publicado.FileName))) {
+            throw 'Se aceptó una actualización pública sin firma.'
+        }
+        Write-Output 'eSign rechazó la versión pública sin firma.'
+        return
+    }
     if ($proceso.ExitCode -ne 2) {
         throw "eSign no descargó el paquete publicado en GitHub ($($proceso.ExitCode))."
     }

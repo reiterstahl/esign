@@ -22,7 +22,8 @@ from pyhanko_certvalidator.errors import PathBuildingError, ValidationError
 from firma_movil import FirmaMovilPendiente, IdentidadMovil
 from firma_visible import RAIZ_NACIONAL
 from firmar_pdf import load_certs_from_pemder
-from plataforma import ES_WINDOWS, SIN_CONSOLA, carpeta_datos
+from plataforma import ES_WINDOWS, SIN_CONSOLA, carpeta_datos, conservar_zona_windows, leer_zona_windows
+from red_certificados import consultas_certificados, sesion_publica
 
 
 TIPOS_OFFICE = {
@@ -183,16 +184,10 @@ def preparar_office(origen, identidad):
     carpeta = Path(mkdtemp(prefix="firma-", dir=base))
     archivo = carpeta / origen.name
     try:
+        zona = leer_zona_windows(origen)
         copyfile(origen, archivo)
+        conservar_zona_windows(archivo, zona)
         original = leer_paquete(archivo)
-        zona = None
-        if ES_WINDOWS:
-            try:
-                zona = Path(f"{origen}:Zone.Identifier").read_bytes()
-            except OSError as error:
-                # Algunos sistemas de archivos no admiten flujos de datos alternativos.
-                if not isinstance(error, FileNotFoundError) and getattr(error, "winerror", None) not in {1, 50, 123}:
-                    raise
     except (ValueError, OSError):
         archivo.unlink(missing_ok=True)
         carpeta.rmdir()
@@ -228,13 +223,16 @@ def _verificar_cobertura(original, firma):
 
 
 async def _validar_certificado(certificado, cadena, raices):
-    contexto = ValidationContext(trust_roots=raices, allow_fetching=True, revocation_mode="require")
     try:
-        await CertificateValidator(certificado, cadena, validation_context=contexto).async_validate_usage({"non_repudiation"})
+        async with sesion_publica() as sesion:
+            contexto = ValidationContext(trust_roots=raices, allow_fetching=True, revocation_mode="require",
+                                         fetcher_backend=consultas_certificados(sesion))
+            try:
+                await CertificateValidator(certificado, cadena, validation_context=contexto).async_validate_usage({"non_repudiation"})
+            finally:
+                await contexto.aclose()
     except (PathBuildingError, ValidationError) as error:
         raise ValueError("No se pudo verificar el certificado de firma contra la raíz nacional y sus datos de revocación.") from error
-    finally:
-        await contexto.aclose()
 
 
 def verificar_office(sesion, archivo, raices=None):

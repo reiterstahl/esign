@@ -21,6 +21,34 @@ OFFICE_DISPONIBLE = ES_WINDOWS
 SIN_CONSOLA = subprocess.CREATE_NO_WINDOW if ES_WINDOWS else 0
 
 
+# Errores de Windows en unidades sin flujos alternativos de datos, como FAT, exFAT o algunas carpetas de red.
+SIN_FLUJOS_ALTERNATIVOS = {1, 50, 87, 123}
+
+
+def leer_zona_windows(ruta):
+    """Marca de procedencia (Zone.Identifier) del archivo, si Windows la tiene."""
+    if not ES_WINDOWS:
+        return None
+    try:
+        return Path(f"{ruta}:Zone.Identifier").read_bytes()
+    except OSError as error:
+        if isinstance(error, FileNotFoundError) or getattr(error, "winerror", None) in SIN_FLUJOS_ALTERNATIVOS:
+            return None
+        raise
+
+
+def conservar_zona_windows(ruta, zona):
+    """Copia la marca de procedencia. Se omite donde la unidad no la admite, como hace Windows al copiar ahí."""
+    if zona is None:
+        return
+    try:
+        Path(f"{ruta}:Zone.Identifier").write_bytes(zona)
+    except OSError as error:
+        # La copia firmada vale más que la marca: no se pierde una firma por guardarla en una memoria USB.
+        if getattr(error, "winerror", None) not in SIN_FLUJOS_ALTERNATIVOS:
+            raise
+
+
 def carpeta_datos():
     """Carpeta de eSign en la cuenta: identidad, preferencias y copias para GAUDI."""
     if ES_WINDOWS:

@@ -84,7 +84,7 @@ Desde eSign 1.0.2, un complemento de aviso personal aparece en **Elegí tu aviso
 
 Si el instalador no encuentra un controlador compatible ni el Agente GAUDI, te ofrece abrir el portal oficial. Después de instalar lo que falta, volvé a ejecutarlo.
 
-En **Acerca de eSign** (el botón ⓘ de la barra) podés ver tu versión y buscar actualizaciones. Si hay una nueva, eSign la descarga y la aplica cuando volvés a abrir la aplicación.
+En **Acerca de eSign** (el botón ⓘ de la barra), eSign consulta si hay una versión nueva. Podés desactivar **Instalar actualizaciones automáticamente**. eSign te seguirá avisando en ese diálogo y ofrecerá el instalador para actualizar cuando querás.
 
 ## Firmar varios PDFs
 
@@ -208,7 +208,8 @@ Los datos quedan en `%LOCALAPPDATA%\eSign`:
 | --- | --- |
 | `identidad.json` | Nombre e identificación de la última firma verificada con GAUDI |
 | `preferencias.json` | Diseño del aviso, tema y forma de firmar |
-| `GAUDI\` | Copias preparadas para GAUDI. Podés borrarlas cuando terminés de firmar. |
+| `actualizaciones.json` | Preferencia de actualizaciones automáticas |
+| `GAUDI\` | Copias de trabajo que eSign elimina al completar la firma. Al abrir eSign se barren las solicitudes de más de 24 horas. |
 | `actualizaciones.log` | Errores al descargar actualizaciones |
 
 </details>
@@ -343,7 +344,10 @@ En cada push a `main`, GitHub Actions crea el ZIP portátil y el instalador, y p
 
 - `Instalar-eSign.exe`
 - `releases.win.json`
+- `releases.win.json.sigstore.json`
 - el paquete `*.nupkg`
+
+El actualizador acepta el manifiesto firmado por el workflow de Windows de `main` y comprueba el SHA-256 del paquete antes de aplicarlo. Creá el release como borrador, adjuntá todos los archivos y publicalo al final. La opción **Enable release immutability** del repositorio protege las versiones nuevas una vez publicadas.
 
 El ZIP portátil es opcional y no se actualiza solo.
 

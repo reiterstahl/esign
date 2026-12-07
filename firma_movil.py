@@ -5,8 +5,11 @@ from io import BytesIO
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
+from shutil import rmtree
 from tempfile import TemporaryDirectory, mkdtemp
+from time import time
 from unicodedata import normalize
 
 from PIL import ImageChops
@@ -16,7 +19,10 @@ from aviso_pdf import PDFIUM, ZONA, DatosAviso, Diseno, exportar_aviso, huella_d
 from firma_visible import RAIZ_NACIONAL, datos_certificado
 from firmar_pdf import definir_productor, load_certs_from_pemder, publicar_copia
 from gaudi_etiquetas import politica_gaudi
-from plataforma import ES_MACOS, ES_WINDOWS, SIN_CONSOLA, abrir_aplicacion, carpeta_datos, carpeta_gaudi, mostrar_en_carpeta
+from plataforma import (
+    ES_MACOS, ES_WINDOWS, SIN_CONSOLA, abrir_aplicacion, carpeta_datos, carpeta_gaudi, conservar_zona_windows,
+    leer_zona_windows, mostrar_en_carpeta,
+)
 from pyhanko.pdf_utils import generic
 from pyhanko.pdf_utils.incremental_writer import IncrementalPdfFileWriter
 from pyhanko.pdf_utils.reader import PdfFileReader
@@ -97,6 +103,19 @@ def guardar_json(ruta, valores):
         temporal.replace(ruta)
 
 
+def limpiar_copias_gaudi():
+    base = carpeta_gaudi()
+    vencimiento = time() - 24 * 60 * 60
+    for carpeta in (base, base / "Office"):
+        for solicitud in carpeta.glob("firma-*"):
+            try:
+                if (re.fullmatch(r"firma-[a-z0-9_]{8}", solicitud.name)
+                        and solicitud.is_dir() and solicitud.stat().st_mtime < vencimiento):
+                    rmtree(solicitud)
+            except OSError:
+                continue
+
+
 @dataclass(frozen=True)
 class SesionMovil:
     archivo: Path
@@ -105,6 +124,7 @@ class SesionMovil:
     identidad: IdentidadMovil
     origen: Path | None = None
     conserva_etiquetas: bool = False
+    zona_windows: bytes | None = None
 
 
 @dataclass(frozen=True)
@@ -162,6 +182,7 @@ def preparar_para_gaudi(contenido, indice, recuadro, diseno: Diseno, identidad, 
     if carpeta is None:
         carpeta = carpeta_gaudi()
     carpeta.mkdir(parents=True, exist_ok=True)
+    zona = leer_zona_windows(origen) if origen is not None else None
     espacio = Path(mkdtemp(prefix="firma-", dir=carpeta))
     archivo = espacio / f"para-gaudi-{espacio.name.removeprefix('firma-')}.pdf"
     datos = DatosAviso(identidad.nombre, identidad.identificacion, identidad.tipo, huella_documento(contenido),
@@ -177,7 +198,8 @@ def preparar_para_gaudi(contenido, indice, recuadro, diseno: Diseno, identidad, 
             conserva_etiquetas = "/StructTreeRoot" in escritor.root
             _enlazar_panel_de_firmas(escritor, contenido, indice, recuadro)
             escritor.write(salida)
-    return SesionMovil(archivo, archivo.read_bytes(), indice, identidad, origen, conserva_etiquetas)
+    conservar_zona_windows(archivo, zona)
+    return SesionMovil(archivo, archivo.read_bytes(), indice, identidad, origen, conserva_etiquetas, zona)
 
 
 def _ejecutar_gaudi(comando, entorno=None):
@@ -265,8 +287,9 @@ def verificar_respuesta_gaudi(sesion, archivo, raices=None, *, al_comprobar=None
             raise ValueError("No se pudo verificar el sello de tiempo del documento.")
         if estado.coverage >= SignatureCoverageLevel.ENTIRE_REVISION:
             sellos_verificados.append(sello)
-            horas_documento.append(estado.timestamp)
+            horas_documento.append((sello.signed_revision, estado.timestamp))
     politica = politica_gaudi(sellos_verificados) if sellos_verificados else None
+    horas_sustitutas = []
     for firma in pdf.embedded_regular_signatures:
         estado = validate_pdf_signature(firma, dss.as_validation_context(contexto), diff_policy=politica)
         if not estado.bottom_line:
@@ -278,17 +301,21 @@ def verificar_respuesta_gaudi(sesion, archivo, raices=None, *, al_comprobar=None
         sello_asociado = estado.timestamp_validity
         if sello_asociado and sello_asociado.intact and sello_asociado.valid and sello_asociado.trusted:
             horas_firma.append(sello_asociado.timestamp)
-    if not (horas_firma or horas_documento):
-        raise ValueError("La firma no tiene un sello de tiempo verificable.")
+        else:
+            posteriores = [hora for revision, hora in horas_documento if revision > firma.signed_revision]
+            if not posteriores:
+                raise ValueError("La firma no tiene un sello de tiempo verificable que cubra su revisión.")
+            horas_sustitutas.append(min(posteriores))
     antes = _vista_pagina(sesion.contenido, sesion.indice)
     despues = _vista_pagina(contenido, sesion.indice)
     if antes.size != despues.size or ImageChops.difference(antes, despues).getbbox() is not None:
         raise ValueError("La página del aviso cambió al firmar con GAUDI.")
-    return RespuestaMovil(contenido, min(horas_firma or horas_documento).astimezone(ZONA), not horas_firma)
+    return RespuestaMovil(contenido, min(horas_firma or horas_sustitutas).astimezone(ZONA), not horas_firma)
 
 
-def guardar_respuesta_gaudi(contenido, destino):
+def guardar_respuesta_gaudi(contenido, destino, zona_windows=None):
     with TemporaryDirectory(dir=destino.parent, prefix=".firma-") as carpeta:
         temporal = Path(carpeta) / "resultado.pdf"
         temporal.write_bytes(contenido)
+        conservar_zona_windows(temporal, zona_windows)
         publicar_copia(temporal, destino)

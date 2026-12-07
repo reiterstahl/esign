@@ -36,8 +36,8 @@ from pyhanko.sign.timestamps import HTTPTimeStamper
 from pyhanko.sign.timestamps.common_utils import dummy_digest
 from pyhanko_certvalidator import ValidationContext
 from pyhanko_certvalidator.errors import PathBuildingError, ValidationError
-
-from plataforma import publicar_sin_reemplazar
+from red_certificados import consultas_certificados, sesion_publica
+from plataforma import conservar_zona_windows, leer_zona_windows, publicar_sin_reemplazar
 
 
 TSA_SINPE = "http://tsa.sinpe.fi.cr/tsahttp/"
@@ -82,7 +82,7 @@ def definir_productor(escritor):
         escritor.mark_update(info)
 
 
-async def firmar_pdf(origen, destino, razon, firmante, sellador, contexto, *, aviso=None):
+async def firmar_pdf(origen, destino, razon, firmante, sellador, contexto, *, aviso=None, zona_windows=None):
     campo = f"Firma_{uuid4().hex}"
     metadatos = PdfSignatureMetadata(
         field_name=campo,
@@ -119,6 +119,7 @@ async def firmar_pdf(origen, destino, razon, firmante, sellador, contexto, *, av
                 await firmador.async_sign_pdf(escritor, output=salida)
             finally:
                 await contexto.aclose()
+        conservar_zona_windows(temporal, zona_windows)
         publicar_copia(temporal, destino)
 
 
@@ -176,22 +177,25 @@ async def _sesion_de_firma(configuracion, pin, token):
 
 
 async def firmar_con_pkcs11(origen, destino, razon, configuracion, pin, raices, cadena=(), *, aviso=None,
-                            avance=lambda paso: None, token=None):
+                            avance=lambda paso: None, token=None, zona_windows=None):
     if not pin:
         raise ValueError("El PIN está vacío.")
     if destino.exists():
         raise FileExistsError("El archivo de salida ya existe. Elegí otro nombre.")
     if not destino.parent.is_dir():
         raise ValueError("La carpeta de salida no existe.")
-    async with _sesion_de_firma(configuracion, pin, token) as firmante:
+    if isinstance(origen, Path):
+        zona_windows = leer_zona_windows(origen)
+    async with _sesion_de_firma(configuracion, pin, token) as firmante, sesion_publica() as sesion:
         contexto = ValidationContext(
             trust_roots=raices,
             other_certs=cadena,
             allow_fetching=True,
+            fetcher_backend=consultas_certificados(sesion),
             revocation_mode="require",
         )
         sellador = SelladorConAvance(TSA_SINPE, timeout=15, avance=avance)
-        await firmar_pdf(origen, destino, razon, firmante, sellador, contexto, aviso=aviso)
+        await firmar_pdf(origen, destino, razon, firmante, sellador, contexto, aviso=aviso, zona_windows=zona_windows)
 
 
 def main():

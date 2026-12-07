@@ -27,7 +27,7 @@ try {
         '--add-data', "${certificado}:certificados"
         '--add-data', "${datos}:datos"
         '--add-data', "${web}:web", '--add-data', "${distribucion}:.", '--icon', $icono
-        '--collect-all', 'pypdfium2_raw', '--collect-data', 'pyhanko', '--collect-data', 'tzdata'
+        '--collect-all', 'pypdfium2_raw', '--collect-data', 'pyhanko', '--collect-data', 'sigstore', '--collect-data', 'tzdata'
         '--copy-metadata', 'pypdfium2', '--copy-metadata', 'Pillow', '--copy-metadata', 'pyHanko'
         'inicio_firma.py'
     )

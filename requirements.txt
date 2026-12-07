@@ -1,5 +1,8 @@
-pyHanko[pkcs11,opentype]==0.37.0
+pyHanko[async-http,pkcs11,opentype]==0.38.2
+pyhanko-certvalidator==0.33.0
+aiohttp>=3.12,<3.15
 pypdfium2==5.15.2
 Pillow==12.3.0
 pywebview==6.2.1
 velopack==1.2.161; sys_platform == "win32"
+sigstore==4.6.0; sys_platform == "win32"

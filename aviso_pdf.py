@@ -11,6 +11,7 @@ import pypdfium2 as pdfium
 
 from aviso_dibujo import DIBUJOS, FORMATOS, dibujar_aviso
 from aviso_personal import AvisoPersonal
+from plataforma import conservar_zona_windows
 
 
 # PDFium no admite llamadas simultáneas. Todo uso de pypdfium2 toma este cerrojo.
@@ -124,7 +125,7 @@ def imagen_aviso(diseno, datos, escala):
             return salida.getvalue()
 
 
-def exportar_aviso(origen: bytes, destino: Path, indice, recuadro, diseno, datos):
+def exportar_aviso(origen: bytes, destino: Path, indice, recuadro, diseno, datos, *, zona_windows=None):
     with (
         PDFIUM,
         pdfium.PdfDocument(origen) as documento,
@@ -140,6 +141,7 @@ def exportar_aviso(origen: bytes, destino: Path, indice, recuadro, diseno, datos
         with destino.open("xb") as salida:
             try:
                 documento.save(salida)
+                conservar_zona_windows(destino, zona_windows)
             except Exception:
                 salida.close()
                 destino.unlink(missing_ok=True)

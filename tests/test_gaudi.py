@@ -1,14 +1,20 @@
 from contextlib import closing
+from datetime import datetime, timezone
 from io import BytesIO
+from os import utime
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from time import time
+from types import SimpleNamespace
 import unittest
+from unittest.mock import Mock, patch
 
 import pypdfium2 as pdfium
 from pyhanko.pdf_utils.reader import PdfFileReader
 
 from aviso_pdf import CEDULA_MUESTRA, NOMBRE_MUESTRA, Diseno, Recuadro
-from firma_movil import IdentidadMovil, preparar_para_gaudi
+from firma_movil import IdentidadMovil, limpiar_copias_gaudi, preparar_para_gaudi, verificar_respuesta_gaudi
+from pyhanko.sign.validation.status import SignatureCoverageLevel
 
 
 class PruebasGaudi(unittest.TestCase):
@@ -39,3 +45,47 @@ class PruebasGaudi(unittest.TestCase):
             self.assertEqual(enlace["/A"]["/N"], "/ShowHideSignatures")
             self.assertFalse(pdf.embedded_signatures)
         self.assertEqual(len(nombres), 2)
+
+    def test_un_sello_anterior_no_cubre_la_firma_y_uno_posterior_si(self):
+        carpeta = Path(self.enterContext(TemporaryDirectory()))
+        archivo = carpeta / "respuesta.pdf"
+        archivo.write_bytes(b"preparado" + b"respuesta")
+        sesion = SimpleNamespace(contenido=b"preparado", identidad=Mock(), indice=0)
+        firma = SimpleNamespace(signed_revision=2, signer_cert=object())
+        estado_firma = SimpleNamespace(bottom_line=True, timestamp_validity=None)
+        instante = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        estado_sello = SimpleNamespace(intact=True, valid=True, trusted=True, timestamp=instante,
+                                       coverage=SignatureCoverageLevel.ENTIRE_REVISION)
+        sello = SimpleNamespace(signed_revision=1)
+        pdf = SimpleNamespace(embedded_regular_signatures=[firma], embedded_timestamp_signatures=[sello])
+        with (
+            patch("firma_movil.PdfFileReader", return_value=pdf),
+            patch("firma_movil.DocumentSecurityStore.read_dss"),
+            patch("firma_movil.validate_pdf_signature", return_value=estado_firma),
+            patch("firma_movil.validate_pdf_timestamp", return_value=estado_sello),
+            patch("firma_movil._vista_pagina"),
+            patch("firma_movil.ImageChops.difference", return_value=Mock(**{"getbbox.return_value": None})),
+        ):
+            with self.assertRaisesRegex(ValueError, "que cubra su revisión"):
+                verificar_respuesta_gaudi(sesion, archivo, raices=[])
+            sello.signed_revision = 3
+            respuesta = verificar_respuesta_gaudi(sesion, archivo, raices=[])
+        self.assertEqual(respuesta.hora, instante)
+        self.assertTrue(respuesta.sello_del_documento)
+
+    def test_solo_limpia_las_solicitudes_vencidas(self):
+        carpeta = Path(self.enterContext(TemporaryDirectory()))
+        vencidas = [carpeta / "GAUDI" / "firma-vencida1", carpeta / "GAUDI" / "Office" / "firma-vencida2"]
+        reciente = carpeta / "GAUDI" / "firma-reciente"
+        ajena = carpeta / "GAUDI" / "firma-documentos"
+        for ruta in (*vencidas, reciente, ajena):
+            ruta.mkdir(parents=True)
+            (ruta / "ejemplo.pdf").write_bytes(b"ejemplo")
+        anterior = time() - 25 * 60 * 60
+        for ruta in (*vencidas, ajena):
+            utime(ruta, (anterior, anterior))
+        with patch("firma_movil.carpeta_gaudi", return_value=carpeta / "GAUDI"):
+            limpiar_copias_gaudi()
+        self.assertFalse(any(ruta.exists() for ruta in vencidas))
+        self.assertTrue(reciente.is_dir())
+        self.assertTrue(ajena.is_dir())
