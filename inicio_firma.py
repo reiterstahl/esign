@@ -136,6 +136,7 @@ def _registrar(datos, mensaje, *argumentos):
     datos.mkdir(parents=True, exist_ok=True)
     registro = logging.getLogger("eSign.actualizaciones")
     registro.propagate = False
+    registro.setLevel(logging.WARNING)
     manejador = logging.FileHandler(datos / "actualizaciones.log", encoding="utf-8")
     manejador.setFormatter(logging.Formatter("%(asctime)s %(message)s"))
     registro.addHandler(manejador)
