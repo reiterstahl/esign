@@ -5,7 +5,11 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from actualizaciones import Publicacion, automaticas, guardar_automaticas
+import importlib.util
+import os
+from time import time
+
+from actualizaciones import AvanceDescarga, Publicacion, automaticas, avance_descarga, guardar_automaticas
 
 
 class PruebasActualizaciones(unittest.TestCase):
@@ -52,3 +56,44 @@ class PruebasActualizaciones(unittest.TestCase):
             with self.subTest(cambios=cambios), patch.dict(self.metadatos, cambios):
                 with self.assertRaises(ValueError):
                     Publicacion.verificar(self.manifiesto(), b"firma")
+
+    def test_informa_el_avance_de_la_descarga_y_lo_limpia(self):
+        self.assertIsNone(avance_descarga(self.carpeta))
+        avance = AvanceDescarga(self.carpeta)
+        for porcentaje in (0, 37, 37, 150):
+            avance(porcentaje)
+        self.assertEqual(avance_descarga(self.carpeta), 100)
+        avance.terminar()
+        self.assertIsNone(avance_descarga(self.carpeta))
+
+    def test_ignora_un_avance_viejo_o_invalido(self):
+        avance = AvanceDescarga(self.carpeta)
+        avance(40)
+        viejo = time() - 600
+        os.utime(avance.ruta, (viejo, viejo))
+        self.assertIsNone(avance_descarga(self.carpeta))
+        avance.ruta.write_text('{"porcentaje": "40"}', encoding="utf-8")
+        self.assertIsNone(avance_descarga(self.carpeta))
+
+    def test_un_error_al_informar_no_interrumpe_la_descarga(self):
+        avance = AvanceDescarga(self.carpeta / "no-existe" / "tampoco")
+        with patch("actualizaciones.guardar_json", side_effect=OSError("disco lleno")):
+            avance(10)
+        avance("no es un número")
+
+
+@unittest.skipUnless(importlib.util.find_spec("sigstore"), "sigstore solo se instala en Windows")
+class PruebasFirmaReal(unittest.TestCase):
+    """Manifiesto y firma publicados con eSign 1.1.2, verificados con la raíz de confianza que trae sigstore."""
+
+    def setUp(self):
+        carpeta = Path(__file__).with_name("datos")
+        self.manifiesto = (carpeta / "releases.win.json").read_bytes()
+        self.firma = (carpeta / "releases.win.json.sigstore.json").read_bytes()
+
+    def test_verifica_el_manifiesto_publicado(self):
+        self.assertEqual(Publicacion.verificar(self.manifiesto, self.firma).version, "1.1.2")
+
+    def test_rechaza_un_manifiesto_alterado(self):
+        with self.assertRaises(Exception):
+            Publicacion.verificar(self.manifiesto.replace(b"1.1.2", b"9.9.9"), self.firma)

@@ -199,6 +199,27 @@ function cambiarZoom(direccion) {
   dibujar();
 }
 
+// Ctrl + rueda (y el gesto de pellizcar en macOS) cambia el zoom y conserva el punto bajo el puntero.
+let ruedaAcumulada = 0, ruedaPausa;
+function zoomConRueda(evento) {
+  if (!evento.ctrlKey || !estado.documento) return;
+  evento.preventDefault();
+  clearTimeout(ruedaPausa);
+  ruedaPausa = setTimeout(() => { ruedaAcumulada = 0; }, 250);
+  ruedaAcumulada += evento.deltaY;
+  if (Math.abs(ruedaAcumulada) < 40) return;
+  const mesa = $("mesa"), caja = mesa.getBoundingClientRect();
+  const x = evento.clientX - caja.left, y = evento.clientY - caja.top;
+  const fraccionX = (mesa.scrollLeft + x) / mesa.scrollWidth, fraccionY = (mesa.scrollTop + y) / mesa.scrollHeight;
+  const anterior = estado.zoom;
+  cambiarZoom(ruedaAcumulada < 0 ? 1 : -1);
+  ruedaAcumulada = 0;
+  if (estado.zoom !== anterior) {
+    mesa.scrollLeft = fraccionX * mesa.scrollWidth - x;
+    mesa.scrollTop = fraccionY * mesa.scrollHeight - y;
+  }
+}
+
 function irPagina(indice) {
   estado.pagina = entre(indice, 0, estado.documento.paginas.length - 1);
   if (estado.ajustado) ajustarZoom();
@@ -897,7 +918,8 @@ function conectarAcerca({ version, puedeActualizar, actualizacionesAutomaticas }
   const dialogo = $("acerca"), boton = $("buscar-actualizaciones"), mensaje = $("estado-actualizacion");
   const descarga = $("descarga-manual");
   const automaticas = $("actualizaciones-automaticas");
-  let ultimoEstado;
+  const progreso = $("progreso-actualizacion"), barra = $("barra-actualizacion");
+  let ultimoEstado, seguimiento, descargando = false;
   const textos = {
     al_dia: "Tenés la versión más reciente.",
     disponible: "Hay una actualización disponible.",
@@ -907,7 +929,11 @@ function conectarAcerca({ version, puedeActualizar, actualizacionesAutomaticas }
     error: "No se pudo completar la búsqueda. Probá de nuevo.",
   };
   const mostrarEstado = (estado) => {
+    // Mientras la barra avanza, el resultado de una consulta no la tapa. La descarga termina con «preparada» o «error».
+    if (descargando && !["preparada", "error"].includes(estado)) return;
+    descargando = false;
     ultimoEstado = estado;
+    progreso.hidden = true;
     if (estado === "preparada" && !automaticas.checked) estado = "disponible";
     mensaje.textContent = textos[estado] ?? textos.error;
     descarga.hidden = !["disponible", "error", "sin_canal"].includes(estado);
@@ -917,10 +943,37 @@ function conectarAcerca({ version, puedeActualizar, actualizacionesAutomaticas }
   $("opcion-actualizaciones").hidden = !puedeActualizar;
   automaticas.checked = actualizacionesAutomaticas;
   if (!puedeActualizar) mostrarEstado("sin_canal");
+  // La descarga ocurre en otro proceso. Mientras el diálogo está abierto, se consulta su avance.
+  async function seguirDescarga() {
+    clearTimeout(seguimiento);
+    if (!dialogo.open || !puedeActualizar) return;
+    let porcentaje = null;
+    try {
+      porcentaje = (await api().avance_actualizacion()).porcentaje ?? null;
+    } catch {
+      porcentaje = null;
+    }
+    if (porcentaje !== null) {
+      descargando = true;
+      progreso.hidden = false;
+      barra.value = porcentaje;
+      mensaje.textContent = `Descargando la actualización… ${porcentaje} %`;
+      descarga.hidden = true;
+    } else if (descargando) {
+      descargando = false;
+      progreso.hidden = true;
+      if (!boton.disabled) buscar(false);
+    }
+    seguimiento = setTimeout(seguirDescarga, 500);
+  }
   $("abrir-acerca").addEventListener("click", () => {
     dialogo.showModal();
-    if (puedeActualizar) buscar(false);
+    if (puedeActualizar) {
+      buscar(false);
+      seguirDescarga();
+    }
   });
+  dialogo.addEventListener("close", () => clearTimeout(seguimiento));
   $("cerrar-acerca").addEventListener("click", () => dialogo.close());
   $("ver-licencia").addEventListener("click", () => api().abrir_licencia());
   descarga.addEventListener("click", () => api().abrir_instalador());
@@ -1209,6 +1262,7 @@ function conectar() {
       dibujar();
     }, 60);
   }).observe($("mesa"));
+  $("mesa").addEventListener("wheel", zoomConRueda, { passive: false });
 
   document.addEventListener("keydown", (evento) => {
     if ($("acerca").open || $("office").open || $("acceso-gaudi").open) return;

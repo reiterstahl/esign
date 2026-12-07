@@ -6,6 +6,8 @@ from hashlib import file_digest
 import json
 from pathlib import Path
 import re
+from time import time
+from urllib.parse import quote
 from urllib.request import urlopen
 
 from firma_movil import guardar_json
@@ -17,7 +19,11 @@ NOMBRE_FIRMA = NOMBRE_MANIFIESTO + ".sigstore.json"
 PAQUETE = "Reiterstahl.eSign"
 IDENTIDAD = "https://github.com/reiterstahl/esign/.github/workflows/paquete-windows.yml@refs/heads/main"
 EMISOR = "https://token.actions.githubusercontent.com"
+TUF_SIGSTORE = "https://tuf-repo-cdn.sigstore.dev"
 LIMITE = 256 * 1024
+AVANCE = "actualizacion-avance.json"
+# Si el proceso que descarga deja de informar durante este tiempo, la ventana deja de mostrar la barra.
+VIGENCIA_AVANCE = 90
 
 
 def automaticas():
@@ -32,6 +38,38 @@ def guardar_automaticas(habilitadas):
     if type(habilitadas) is not bool:
         raise ValueError("Elegí si querés activar las actualizaciones automáticas.")
     guardar_json(carpeta_datos() / "actualizaciones.json", {"automaticas": habilitadas})
+
+
+class AvanceDescarga:
+    """Comparte con la ventana el porcentaje de la descarga, que ocurre en otro proceso."""
+
+    def __init__(self, datos):
+        self.ruta = datos / AVANCE
+        self.ultimo = None
+
+    def __call__(self, porcentaje, *_):
+        try:
+            valor = max(0, min(100, int(porcentaje)))
+            if valor != self.ultimo:
+                self.ultimo = valor
+                guardar_json(self.ruta, {"porcentaje": valor})
+        except (OSError, TypeError, ValueError):
+            pass  # La barra es solo informativa: nunca interrumpe la descarga.
+
+    def terminar(self):
+        self.ruta.unlink(missing_ok=True)
+
+
+def avance_descarga(datos=None):
+    """Porcentaje de la descarga en curso, o None si no hay ninguna."""
+    ruta = (datos or carpeta_datos()) / AVANCE
+    try:
+        if time() - ruta.stat().st_mtime > VIGENCIA_AVANCE:
+            return None
+        valor = json.loads(ruta.read_text(encoding="utf-8")).get("porcentaje")
+    except (OSError, ValueError, AttributeError):
+        return None
+    return valor if type(valor) is int and 0 <= valor <= 100 else None
 
 
 def _version(texto):
@@ -50,11 +88,24 @@ def _leer(fuente, nombre):
     return contenido
 
 
+def _raiz_sigstore():
+    """Raíz de confianza de producción que trae sigstore, la misma que usa Verifier.production(offline=True).
+
+    Esa función la lee con importlib.resources, que en la app empaquetada con Python 3.11 falla. Se lee el archivo
+    directamente.
+    """
+    import sigstore
+    from sigstore.models import TrustedRoot
+
+    ruta = Path(sigstore.__file__).parent / "_store" / quote(TUF_SIGSTORE, safe="") / "trusted_root.json"
+    return TrustedRoot.from_file(str(ruta))
+
+
 def _verificar(manifiesto, firma):
     from sigstore.models import Bundle
     from sigstore.verify import Verifier, policy
 
-    Verifier.production(offline=True).verify_artifact(
+    Verifier(trusted_root=_raiz_sigstore()).verify_artifact(
         manifiesto, Bundle.from_json(firma), policy.Identity(identity=IDENTIDAD, issuer=EMISOR),
     )
 

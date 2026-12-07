@@ -22,7 +22,7 @@ import pypdfium2 as pdfium
 import webview
 from webview.dom import DOMEventHandler
 
-from actualizaciones import automaticas, guardar_automaticas
+from actualizaciones import automaticas, avance_descarga, guardar_automaticas
 from aviso_pdf import (
     CEDULA_MUESTRA, ESTILOS, FONDOS, NOMBRE_MUESTRA, PDFIUM, ZONA, DatosAviso, Diseno, Recuadro, exportar_aviso,
     huella_documento, imagen_aviso,
@@ -682,6 +682,10 @@ class Aplicacion:
     def buscar_actualizaciones(self, descargar=False):
         estado = self._comprobar_actualizaciones(bool(descargar) and automaticas()) if self._comprobar_actualizaciones else "sin_canal"
         return {"estado": estado}
+
+    @_responder
+    def avance_actualizacion(self):
+        return {"porcentaje": avance_descarga() if self._comprobar_actualizaciones else None}
 
     @_responder
     def configurar_actualizaciones(self, habilitadas):
