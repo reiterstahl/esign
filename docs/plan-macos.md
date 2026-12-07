@@ -92,7 +92,9 @@ El objetivo es mover lo que depende de Windows a un solo lugar, sin cambiar nada
 - Textos de la interfaz sin referencias a Windows, como «Explorador».
 - Detección de la tarjeta con las rutas de la fase 0.
 
-**Cierre:** en GitHub Actions, eSign abre su ventana desde el código en `macos-15`, deja una captura con datos ficticios y firma un PDF con el token de software. La firma se valida con la misma cadena de prueba.
+**Cierre:** en GitHub Actions, eSign abre su ventana desde el código en un Mac con Apple Silicon, deja una captura con datos ficticios y firma un PDF con el token de software. La firma se valida con la misma cadena de prueba.
+
+**Resultado** (PR #6, 7 de diciembre de 2026): `macos/Abrir-eSign.command` prepara el entorno en GitHub Actions. `macos/probar_ventana.py` abre la ventana real con un PDF de prueba, comprueba que la página, el aviso y las diez miniaturas se dibujen y que Office esté oculto, y guarda capturas en tema claro y oscuro. La firma con el token de software quedó cubierta en la fase 1. Los diálogos para abrir y guardar y soltar archivos sobre la ventana no se pueden automatizar, así que se comprueban en la fase 6.
 
 ## Fase 3. GAUDI en Mac
 

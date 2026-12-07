@@ -144,6 +144,8 @@ body:not([data-pantalla="editor"]) .aviso button { display: none; }
 .titulo { font-size: 26px; line-height: 1.1; font-weight: 700; letter-spacing: -.02em; text-wrap: balance; outline: 0; }
 .estilos { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px 7px; }
 .estilo { padding: 0 0 4px; display: flex; flex-direction: column; gap: 2px; border: 0; border-radius: 8px; background: transparent; overflow: hidden; font-size: 12px; line-height: 16px; font-weight: 600; }
+/* «Mandelbrot» es la etiqueta más larga. macOS dibuja las letras un poco más anchas. */
+.estilo > span:last-child { font-size: 11.5px; letter-spacing: -0.01em; white-space: nowrap; }
 .estilo > span:first-child { height: 60px; display: grid; place-items: center; background: #fff; border: 1px solid var(--linea); border-radius: 8px 8px 0 0; }
 .estilo img { width: 57px; height: 57px; }
 .estilo:hover:not([aria-pressed="true"]) { background: var(--hundido); }
