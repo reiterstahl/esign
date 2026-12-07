@@ -117,6 +117,8 @@ if ($canalPublico -match '^https?://') {
         return
     }
     if ($proceso.ExitCode -ne 2) {
+        $registro = Join-Path $perfil 'actualizaciones.log'
+        if (Test-Path -LiteralPath $registro) { Get-Content -LiteralPath $registro | Write-Output }
         throw "eSign no descargó el paquete publicado en GitHub ($($proceso.ExitCode))."
     }
     $paquete = Join-Path (Join-Path $instalado 'packages') $publicado.FileName
