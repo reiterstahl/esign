@@ -83,6 +83,19 @@ while ((Get-Date) -lt $limite) {
 }
 if (!$actualizado) { throw 'No se aplicó la actualización en el siguiente arranque.' }
 
+# Velopack termina de aplicar y relanza la ventana de 1.0.1 por su cuenta. Se espera al actualizador y se cierra
+# la ventana para que no interrumpan la prueba siguiente.
+function Procesos-Instalados {
+    Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($instalado, 'OrdinalIgnoreCase') }
+}
+$limite = (Get-Date).AddSeconds(60)
+while ((Procesos-Instalados | Where-Object Name -eq 'Update') -and (Get-Date) -lt $limite) { Start-Sleep -Seconds 1 }
+Procesos-Instalados | ForEach-Object {
+    Write-Host "Cerrando $($_.Name) ($($_.Id)) antes de probar el canal público."
+    Stop-Process -Id $_.Id -Force
+    $_.WaitForExit()
+}
+
 if ($canalPublico -match '^https?://') {
     $manifiesto = Join-Path $pruebas 'releases-publico.json'
     Invoke-WebRequest -UseBasicParsing -Uri ($canalPublico.TrimEnd('/') + '/releases.win.json') -OutFile $manifiesto
