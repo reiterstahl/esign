@@ -3,7 +3,9 @@ name: Pruebas en macOS
 on:
   push:
     branches: [main]
+    paths-ignore: ['docs/**', '**.md']
   pull_request:
+    paths-ignore: ['docs/**', '**.md']
   workflow_dispatch:
 
 permissions:
@@ -37,6 +39,18 @@ jobs:
           print("Datos:", plataforma.carpeta_datos())
           print("Controladores:", *plataforma.controladores_pkcs11())
           PY
+      - name: Instalar un Agente GAUDI simulado
+        run: |
+          app="$HOME/Applications/Agente-GAUDI.app"
+          mkdir -p "$app/Contents/MacOS"
+          plutil -create xml1 "$app/Contents/Info.plist"
+          plutil -insert CFBundleIdentifier -string com.bccr.Firmador-BCCR-Bmac.CFBundleIdentifier "$app/Contents/Info.plist"
+          plutil -insert CFBundleExecutable -string Agente-GAUDI "$app/Contents/Info.plist"
+          plutil -insert CFBundlePackageType -string APPL "$app/Contents/Info.plist"
+          printf '#!/bin/sh\ntouch "%s"\n' "$RUNNER_TEMP/agente-abierto" > "$app/Contents/MacOS/Agente-GAUDI"
+          chmod +x "$app/Contents/MacOS/Agente-GAUDI"
+          /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$app"
+          echo "ESIGN_AGENTE_SIMULADO=$RUNNER_TEMP/agente-abierto" >> "$GITHUB_ENV"
       - name: Correr las pruebas
         run: .venv/bin/python -m unittest discover -s tests -v
       - name: Abrir la ventana y revisar la interfaz
