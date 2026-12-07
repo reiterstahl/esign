@@ -212,8 +212,24 @@ def iniciar():
         return main(version=configuracion["version"], comprobar_actualizaciones=busqueda.comprobar)
 
 
+def _trazar_actualizaciones():
+    import actualizaciones
+
+    for nombre in ("_leer", "_verificar", "_raiz_sigstore"):
+        original = getattr(actualizaciones, nombre)
+
+        def envoltura(*argumentos, _original=original, _nombre=nombre):
+            _traza(f"-> {_nombre}")
+            resultado = _original(*argumentos)
+            _traza(f"<- {_nombre}")
+            return resultado
+
+        setattr(actualizaciones, nombre, envoltura)
+
+
 if __name__ == "__main__":
     if TRAZA:
+        _trazar_actualizaciones()
         carpeta_datos().mkdir(parents=True, exist_ok=True)
         faulthandler.enable(open(carpeta_datos() / "traza.log", "a", encoding="utf-8"))
         _traza(f"argumentos {sys.argv[1:]}")
