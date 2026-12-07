@@ -127,11 +127,23 @@ def _descargar_actualizacion(fuente, datos, version, *, descargar):
                 publicacion.guardar(datos)
             return EstadoActualizacion.PREPARADA
     except Exception as error:
-        datos.mkdir(parents=True, exist_ok=True)
-        logging.basicConfig(filename=datos / "actualizaciones.log", level=logging.WARNING,
-                            format="%(asctime)s %(message)s", encoding="utf-8")
-        logging.warning("No se pudo %s (%s: %s).", paso, type(error).__name__, error)
+        _registrar(datos, "No se pudo %s (%s: %s).", paso, type(error).__name__, error)
         return EstadoActualizacion.ERROR
+
+
+def _registrar(datos, mensaje, *argumentos):
+    # Un registro propio: basicConfig no hace nada si una dependencia ya configuró el registro raíz.
+    datos.mkdir(parents=True, exist_ok=True)
+    registro = logging.getLogger("eSign.actualizaciones")
+    registro.propagate = False
+    manejador = logging.FileHandler(datos / "actualizaciones.log", encoding="utf-8")
+    manejador.setFormatter(logging.Formatter("%(asctime)s %(message)s"))
+    registro.addHandler(manejador)
+    try:
+        registro.warning(mensaje, *argumentos)
+    finally:
+        registro.removeHandler(manejador)
+        manejador.close()
 
 
 def iniciar():
@@ -146,7 +158,8 @@ def iniciar():
         carpeta = Path(argumentos[1])
         try:
             Publicacion.verificar((carpeta / NOMBRE_MANIFIESTO).read_bytes(), (carpeta / NOMBRE_FIRMA).read_bytes())
-        except Exception:
+        except Exception as error:
+            _registrar(carpeta_datos(), "No se pudo verificar el canal (%s: %s).", type(error).__name__, error)
             return 1
         return 0
 
