@@ -42,6 +42,16 @@ class PruebasPlataforma(unittest.TestCase):
             with self.assertRaises(FileExistsError):
                 plataforma.publicar_sin_reemplazar(temporal, destino)
 
+    def test_la_marca_de_procedencia_se_omite_en_unidades_que_no_la_admiten(self):
+        sin_flujos = OSError(22, "El nombre de archivo no es válido")
+        sin_flujos.winerror = 123
+        with patch.object(plataforma.Path, "write_bytes", side_effect=sin_flujos):
+            plataforma.conservar_zona_windows(self.carpeta / "firmado.pdf", b"[ZoneTransfer]\r\nZoneId=3\r\n")
+        otro = OSError(13, "Acceso denegado")
+        otro.winerror = 5
+        with patch.object(plataforma.Path, "write_bytes", side_effect=otro), self.assertRaises(OSError):
+            plataforma.conservar_zona_windows(self.carpeta / "firmado.pdf", b"[ZoneTransfer]\r\nZoneId=3\r\n")
+
     def test_instancia_unica(self):
         with plataforma.instancia(self.carpeta) as primera:
             self.assertTrue(primera)
