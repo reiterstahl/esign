@@ -49,6 +49,10 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 .acerca::backdrop { background: rgb(12 18 14 / .55); }
 .acerca .version { margin: 8px 0 12px; color: var(--tenue); }
 .estado-actualizacion { margin-top: 16px; color: var(--tenue); }
+.progreso-actualizacion { margin-top: 10px; }
+.progreso-actualizacion progress { display: block; width: 100%; height: 8px; border: 0; border-radius: 4px; overflow: hidden; background: var(--hundido); appearance: none; }
+.progreso-actualizacion progress::-webkit-progress-bar { background: var(--hundido); border-radius: 4px; }
+.progreso-actualizacion progress::-webkit-progress-value { background: var(--accion); border-radius: 4px; transition: width .3s ease; }
 .acciones-acerca { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
 .acciones-acerca .boton.principal { height: 44px; }
 .acceso-gaudi p, .acceso-gaudi .error { margin-top: 12px; }

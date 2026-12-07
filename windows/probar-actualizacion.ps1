@@ -53,6 +53,9 @@ if ($proceso.ExitCode -ne 5 -or (Test-Path (Join-Path $instalado 'packages/Reite
 Set-Content -LiteralPath $preferencia -Value '{"automaticas":true}' -Encoding ascii
 $proceso = Start-Process -FilePath $exe -ArgumentList '--comprobar-actualizaciones' -PassThru -Wait
 if ($proceso.ExitCode -ne 2) { throw "eSign no descargó la actualización ($($proceso.ExitCode))." }
+if (Test-Path -LiteralPath (Join-Path $perfil 'actualizacion-avance.json')) {
+    throw 'Quedó el archivo de avance después de terminar la descarga.'
+}
 $proceso = Start-Process -FilePath $exe -ArgumentList '--comprobar-actualizaciones' -PassThru -Wait
 if ($proceso.ExitCode -ne 2) { throw "eSign no reconoció la actualización descargada ($($proceso.ExitCode))." }
 $version = (Get-Content -LiteralPath $configuracion -Raw | ConvertFrom-Json).version
