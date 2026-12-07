@@ -43,14 +43,14 @@ $proceso = Start-Process -FilePath $exe -ArgumentList '--comprobar-actualizacion
 if ($proceso.ExitCode -ne 0) { throw "eSign no indicó que estaba al día ($($proceso.ExitCode))." }
 
 Crear-Version '1.0.1' $canal
-Set-Content -LiteralPath $preferencia -Value '{"automaticas":false}' -Encoding utf8NoBOM
+Set-Content -LiteralPath $preferencia -Value '{"automaticas":false}' -Encoding ascii
 $proceso = Start-Process -FilePath $exe -ArgumentList '--consultar-actualizaciones' -PassThru -Wait
 if ($proceso.ExitCode -ne 5) { throw 'Acerca de debe detectar la actualización con las automáticas desactivadas.' }
 $proceso = Start-Process -FilePath $exe -ArgumentList '--comprobar-actualizaciones' -PassThru -Wait
 if ($proceso.ExitCode -ne 5 -or (Test-Path (Join-Path $instalado 'packages/Reiterstahl.eSign-1.0.1-full.nupkg'))) {
     throw 'Se descargó una actualización con las automáticas desactivadas.'
 }
-Set-Content -LiteralPath $preferencia -Value '{"automaticas":true}' -Encoding utf8NoBOM
+Set-Content -LiteralPath $preferencia -Value '{"automaticas":true}' -Encoding ascii
 $proceso = Start-Process -FilePath $exe -ArgumentList '--comprobar-actualizaciones' -PassThru -Wait
 if ($proceso.ExitCode -ne 2) { throw "eSign no descargó la actualización ($($proceso.ExitCode))." }
 $proceso = Start-Process -FilePath $exe -ArgumentList '--comprobar-actualizaciones' -PassThru -Wait
@@ -90,14 +90,20 @@ if ($canalPublico -match '^https?://') {
     $config | ConvertTo-Json -Compress | Set-Content -LiteralPath $configuracion -Encoding utf8
 
     $manifiestoFirmado = $canalPublico.TrimEnd('/') + '/releases.win.json.sigstore.json'
-    $firma = Invoke-WebRequest -UseBasicParsing -Uri $manifiestoFirmado -SkipHttpErrorCheck
+    $tieneFirma = $true
+    try {
+        Invoke-WebRequest -UseBasicParsing -Uri $manifiestoFirmado | Out-Null
+    } catch {
+        if ($null -eq $_.Exception.Response -or [int]$_.Exception.Response.StatusCode -ne 404) { throw }
+        $tieneFirma = $false
+    }
     $limite = (Get-Date).AddSeconds(20)
     do {
         $proceso = Start-Process -FilePath $exe -ArgumentList '--comprobar-actualizaciones' -PassThru -Wait
         if ($proceso.ExitCode -ne 4) { break }
         Start-Sleep -Seconds 1
     } while ((Get-Date) -lt $limite)
-    if ($firma.StatusCode -eq 404) {
+    if (!$tieneFirma) {
         if ($proceso.ExitCode -ne 1 -or (Test-Path (Join-Path (Join-Path $instalado 'packages') $publicado.FileName))) {
             throw 'Se aceptó una actualización pública sin firma.'
         }
