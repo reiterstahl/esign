@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   pruebas:
-    runs-on: macos-15
+    runs-on: macos-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -35,6 +35,7 @@ jobs:
           import plataforma
           assert platform.machine() == "arm64", platform.machine()
           assert plataforma.ES_MACOS and not plataforma.OFFICE_DISPONIBLE
+          print("macOS", platform.mac_ver()[0])
           print("Datos:", plataforma.carpeta_datos())
           print("Controladores:", *plataforma.controladores_pkcs11())
           PY
