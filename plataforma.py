@@ -12,6 +12,7 @@ import webbrowser
 
 ES_WINDOWS = sys.platform == "win32"
 ES_MACOS = sys.platform == "darwin"
+SISTEMA = "windows" if ES_WINDOWS else "macos" if ES_MACOS else "otro"
 
 # La comprobación de firmas de Office usa .NET, que solo existe en Windows.
 OFFICE_DISPONIBLE = ES_WINDOWS
@@ -137,6 +138,19 @@ def avisar(mensaje, titulo="eSign"):
                         titulo, mensaje], check=False)
     else:
         print(mensaje, file=sys.stderr)
+
+
+def preparar_proceso():
+    """Ajustes del proceso antes de crear la ventana."""
+    if ES_MACOS:
+        try:
+            from Foundation import NSBundle
+        except ImportError:
+            return
+        # Desde el código, macOS mostraría «Python» en el menú de la aplicación.
+        informacion = NSBundle.mainBundle().infoDictionary()
+        if informacion is not None and informacion.get("CFBundleName") in (None, "Python"):
+            informacion["CFBundleName"] = "eSign"
 
 
 def icono_ventana():

@@ -1165,7 +1165,9 @@ function conectar() {
     } catch {
       // El atajo y el acceso desde el área de notificaciones siguen disponibles.
     }
-    mostrarError("error-acceso-gaudi", "Abrí el Agente GAUDI desde el área de notificaciones de Windows.");
+    mostrarError("error-acceso-gaudi", document.documentElement.dataset.sistema === "macos"
+      ? "Abrí el Agente GAUDI desde la barra de menús."
+      : "Abrí el Agente GAUDI desde el área de notificaciones de Windows.");
   });
   $("confirmar-acceso-gaudi").addEventListener("click", () => {
     const continuar = alConectarGaudi;
@@ -1192,7 +1194,8 @@ function conectar() {
 
   document.addEventListener("keydown", (evento) => {
     if ($("acerca").open || $("office").open || $("acceso-gaudi").open) return;
-    if (evento.ctrlKey && evento.key.toLowerCase() === "o") { evento.preventDefault(); abrir(); }
+    // Ctrl + O en Windows y ⌘ + O en macOS.
+    if ((evento.ctrlKey || evento.metaKey) && evento.key.toLowerCase() === "o") { evento.preventDefault(); abrir(); }
     if (evento.key === "Escape" && !estado.ocupado && ["tarjeta", "gaudi"].includes(estado.pantalla)) ir("editor");
   });
   // Python recibe la ruta del archivo que se suelta. Acá solo se muestra la zona.
@@ -1268,6 +1271,7 @@ async function iniciar() {
   $("gaudi-tipo").replaceChildren(...inicial.tipos.map((tipo) => new Option(tipo, tipo)));
   conectar();
   conectarAcerca(inicial);
+  document.documentElement.dataset.sistema = inicial.sistema;
   conectarOffice(inicial.tipos);
   // La firma de Office solo está disponible en Windows por ahora.
   $("abrir-office").hidden = !inicial.office;
