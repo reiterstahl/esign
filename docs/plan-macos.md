@@ -34,8 +34,8 @@ Si más adelante se paga el programa, alcanza con agregar la firma Developer ID,
 
 | Archivo | Uso | En macOS |
 | --- | --- | --- |
-| `firma_visible.py` | Rutas del controlador PKCS#11 (`idoPKCS.dll`, `aetpkss1.dll`) | Rutas `.dylib` del instalador de Mac, según la fase 0 |
-| `firma_movil.py` | PowerShell para abrir el Agente GAUDI y su acción «Agente GAUDI Firmar» | Depende de cómo reciba archivos el agente en Mac (fase 0) |
+| `firma_visible.py` | Rutas del controlador PKCS#11 (`idoPKCS.dll`, `aetpkss1.dll`) | `/Library/SCMiddleware/libidop11.dylib` y `/usr/local/lib/libASEP11.dylib` |
+| `firma_movil.py` | PowerShell para abrir el Agente GAUDI y su acción «Agente GAUDI Firmar» | `open -b` para abrir el agente y entrega asistida de la copia |
 | `firma_movil.py` | Carpeta de datos en `%LOCALAPPDATA%` | `~/Library/Application Support/eSign` |
 | `firma_app.py` | `explorer.exe /select` y `os.startfile` | `open -R` y `open` |
 | `firma_app.py` | Icono `.ico` de la ventana | Icono `.icns` del paquete |
@@ -62,6 +62,11 @@ Antes de escribir código hay que saber qué instala el software oficial en un M
 - **Entrega a GAUDI.** Si se usa `open -a`, un servicio del Finder o el respaldo manual de mostrar la copia en el Finder.
 
 **Cierre:** reconocimiento documentado y las dos decisiones anotadas en este plan.
+
+**Resultado** ([reconocimiento](macos-reconocimiento.md)):
+
+- **Arquitectura: nativa en Apple Silicon.** El controlador `libidop11.dylib` de Idopte y el Agente GAUDI 31.0 son universales.
+- **Entrega a GAUDI: asistida.** El agente no puede recibir archivos de otra aplicación. eSign lo abre, muestra la copia en el Finder y explica cómo firmarla desde el menú **Firmar** del agente.
 
 ## Fase 1. Capa de plataforma
 
@@ -91,8 +96,9 @@ El objetivo es mover lo que depende de Windows a un solo lugar, sin cambiar nada
 
 **Entregables**
 
-- Entrega de la copia al Agente GAUDI según la decisión de la fase 0, con el respaldo manual de mostrarla en el Finder.
-- La comprobación de la respuesta y la recuperación de lotes se mantienen sin cambios.
+- La copia para GAUDI se prepara en una carpeta visible, porque el diálogo para guardar del agente no muestra fácilmente `~/Library`.
+- eSign abre el agente con `open -b com.bccr.Firmador-BCCR-Bmac.CFBundleIdentifier`, muestra la copia en el Finder y explica los pasos: **Firmar** en el menú del agente, arrastrar la copia y guardar la firmada en la misma carpeta.
+- La comprobación de la respuesta, **Elegir el archivo firmado** y la recuperación de lotes se mantienen sin cambios.
 
 **Cierre:** pruebas en GitHub Actions de la entrega al agente, con un agente simulado, y del respaldo manual. La comprobación de una respuesta firmada se prueba con certificados de prueba, como en Windows.
 
@@ -131,15 +137,14 @@ Es la única fase en la que participa una persona usuaria. Prueba la app termina
 
 ## Después de la primera versión
 
-- **Office en Mac.** Reescribir en Python la comprobación de firmas OPC que hoy hace .NET y confirmar si el Agente GAUDI para Mac firma documentos de Office.
-- **Seguimiento de Rosetta.** Si el Agente GAUDI para Mac sigue siendo solo para Intel, dejará de abrir en macOS 28, previsto para fines de 2027. No depende de eSign, pero hay que avisar en el README y vigilar las versiones del BCCR.
+- **Office en Mac.** Reescribir en Python la comprobación de firmas OPC que hoy hace .NET. El Agente GAUDI para Mac acepta documentos de Word.
 
 ## Riesgos
 
 | Riesgo | Efecto | Qué hacemos |
 | --- | --- | --- |
-| El controlador de la tarjeta solo es para Intel | eSign tendría que correr con Rosetta | Se detecta en la fase 0 y se consulta a Soporte Firma Digital |
-| El Agente GAUDI no expone cómo recibir archivos | No se puede abrir GAUDI desde eSign | Respaldo manual: mostrar la copia en el Finder |
+| La firma con GAUDI en Mac tiene pasos manuales | La persona tiene que arrastrar la copia al agente y elegir dónde guardarla | Instrucciones claras en eSign, carpeta visible y **Elegir el archivo firmado** |
+| Una versión nueva del instalador cambia rutas o comportamiento | La tarjeta o GAUDI dejan de funcionar | Repetir este análisis con cada revisión del instalador |
 | La advertencia de Gatekeeper | Personas que no se animan a autorizar la app, o que no tienen una cuenta administradora | Instrucciones claras en el README. La opción de fondo es pagar el programa de Apple |
 | Diferencias de pywebview en WKWebView | Fallas en diálogos o al soltar archivos | Se prueban en la fase 2, antes de empaquetar |
 | Lo que solo se ve con la tarjeta y GAUDI reales aparece al final | Correcciones en la fase 6 | Análisis del instalador en la fase 0, token de software en CI y respaldo manual para GAUDI |
