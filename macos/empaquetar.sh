@@ -18,7 +18,7 @@ printf '{"version": "%s"}\n' "$VERSION" > "$TRABAJO/distribucion.json"
 rm -rf "$APP" dist/eSign dist/eSign-macOS.dmg
 
 "$PYTHON" -m PyInstaller --noconfirm --windowed --onedir --name eSign --target-arch arm64 \
-    --osx-bundle-identifier com.reiterstahl.esign --icon macos/eSign.icns \
+    --osx-bundle-identifier com.reiterstahl.esign --icon "$PWD/macos/eSign.icns" \
     --distpath dist --workpath "$TRABAJO" --specpath "$TRABAJO" \
     --add-data "$PWD/certificados/raiz-nacional-cr.pem:certificados" \
     --add-data "$PWD/datos:datos" --add-data "$PWD/web:web" --add-data "$PWD/$TRABAJO/distribucion.json:." \
