@@ -1,6 +1,6 @@
 #!/bin/bash
 # Diagnóstico de eSign para macOS. Solo lee: no instala, no cambia nada y no abre la tarjeta.
-# Uso: bash diagnostico.sh
+# Uso: bash diagnostico.sh (fase 6 del plan de macOS, solo si la prueba final falla)
 # El informe queda en el Escritorio. Revisalo antes de enviarlo.
 
 set -u
