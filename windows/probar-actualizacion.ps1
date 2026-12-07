@@ -62,16 +62,19 @@ Start-Process -FilePath $exe
 $limite = (Get-Date).AddSeconds(45)
 $actualizado = $false
 while ((Get-Date) -lt $limite) {
-    if (Test-Path -LiteralPath $configuracion) {
+    try {
         $version = (Get-Content -LiteralPath $configuracion -Raw | ConvertFrom-Json).version
-        if ($version -eq '1.0.1') {
-            if ((Get-FileHash -LiteralPath $aviso).Hash -ne $huellaAviso) {
-                throw 'La actualización cambió el archivo del aviso personal.'
-            }
-            Write-Output 'eSign descargó la actualización y la aplicó al volver a abrirse.'
-            $actualizado = $true
-            break
+    } catch {
+        # Velopack mueve el directorio actual mientras instala la versión siguiente.
+        $version = $null
+    }
+    if ($version -eq '1.0.1') {
+        if ((Get-FileHash -LiteralPath $aviso).Hash -ne $huellaAviso) {
+            throw 'La actualización cambió el archivo del aviso personal.'
         }
+        Write-Output 'eSign descargó la actualización y la aplicó al volver a abrirse.'
+        $actualizado = $true
+        break
     }
     Start-Sleep -Seconds 1
 }
