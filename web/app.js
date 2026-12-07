@@ -879,11 +879,13 @@ function elegir(cambios) {
   api().guardar_preferencias({ estilo, fondo, tema, modo });
 }
 
-function conectarAcerca({ version, puedeActualizar }) {
+function conectarAcerca({ version, puedeActualizar, actualizacionesAutomaticas }) {
   const dialogo = $("acerca"), boton = $("buscar-actualizaciones"), mensaje = $("estado-actualizacion");
   const descarga = $("descarga-manual");
+  const automaticas = $("actualizaciones-automaticas");
   const textos = {
     al_dia: "Tenés la versión más reciente.",
+    disponible: "Hay una actualización disponible.",
     preparada: "Actualización descargada. Volvé a abrir eSign para aplicarla.",
     sin_canal: "La búsqueda de actualizaciones está disponible en la edición instalada.",
     en_curso: "Ya hay una búsqueda en curso. Probá de nuevo en unos segundos.",
@@ -891,26 +893,46 @@ function conectarAcerca({ version, puedeActualizar }) {
   };
   const mostrarEstado = (estado) => {
     mensaje.textContent = textos[estado] ?? textos.error;
-    descarga.hidden = estado !== "error" && estado !== "sin_canal";
+    descarga.hidden = !["disponible", "error", "sin_canal"].includes(estado);
   };
   $("version-esign").textContent = `Versión ${version}`;
   boton.hidden = !puedeActualizar;
+  $("opcion-actualizaciones").hidden = !puedeActualizar;
+  automaticas.checked = actualizacionesAutomaticas;
   if (!puedeActualizar) mostrarEstado("sin_canal");
-  $("abrir-acerca").addEventListener("click", () => dialogo.showModal());
+  $("abrir-acerca").addEventListener("click", () => {
+    dialogo.showModal();
+    if (puedeActualizar) buscar(false);
+  });
   $("cerrar-acerca").addEventListener("click", () => dialogo.close());
   $("ver-licencia").addEventListener("click", () => api().abrir_licencia());
   descarga.addEventListener("click", () => api().abrir_instalador());
-  boton.addEventListener("click", async () => {
+  async function buscar(descargar) {
+    if (boton.disabled) return;
     boton.disabled = true;
     descarga.hidden = true;
     mensaje.textContent = "Buscando actualizaciones…";
     try {
-      const respuesta = await api().buscar_actualizaciones();
+      const respuesta = await api().buscar_actualizaciones(descargar);
       mostrarEstado(Object.hasOwn(textos, respuesta?.estado) ? respuesta.estado : "error");
     } catch {
       mostrarEstado("error");
     } finally {
       boton.disabled = false;
+    }
+  }
+  boton.addEventListener("click", () => buscar(automaticas.checked));
+  automaticas.addEventListener("change", async () => {
+    const habilitadas = automaticas.checked;
+    automaticas.disabled = true;
+    try {
+      const respuesta = await api().configurar_actualizaciones(habilitadas);
+      if (respuesta.error) throw new Error(respuesta.error);
+    } catch {
+      automaticas.checked = !habilitadas;
+      mensaje.textContent = "No se pudo guardar la preferencia.";
+    } finally {
+      automaticas.disabled = false;
     }
   });
 }

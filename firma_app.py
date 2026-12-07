@@ -9,7 +9,7 @@ from datetime import datetime
 from io import BytesIO
 import json
 from pathlib import Path
-from shutil import copyfile
+from shutil import copyfile, rmtree
 from tempfile import TemporaryDirectory
 from threading import Lock
 from time import sleep
@@ -22,6 +22,7 @@ import pypdfium2 as pdfium
 import webview
 from webview.dom import DOMEventHandler
 
+from actualizaciones import automaticas, guardar_automaticas
 from aviso_pdf import (
     CEDULA_MUESTRA, ESTILOS, FONDOS, NOMBRE_MUESTRA, PDFIUM, ZONA, DatosAviso, Diseno, Recuadro, exportar_aviso,
     huella_documento, imagen_aviso,
@@ -29,12 +30,15 @@ from aviso_pdf import (
 from aviso_personal import cargar_aviso_personal
 from firma_movil import (
     TIPOS_IDENTIFICACION, FirmaMovilPendiente, IdentidadMovil, abrir_agente_gaudi, cargar_identidad,
-    guardar_identidad, guardar_json, guardar_respuesta_gaudi, iniciar_gaudi, preparar_para_gaudi, verificar_respuesta_gaudi,
+    guardar_identidad, guardar_json, guardar_respuesta_gaudi, iniciar_gaudi, limpiar_copias_gaudi, preparar_para_gaudi,
+    verificar_respuesta_gaudi,
 )
 from firma_office import FILTRO_OFFICE, TIPOS_OFFICE, preparar_office, verificar_office
 from firma_visible import RAIZ_NACIONAL, AvisoVisible, TarjetaNoDisponible, datos_certificado, detectar_tarjeta
 from firmar_pdf import firmar_con_pkcs11, load_certs_from_pemder, publicar_copia
-from plataforma import OFFICE_DISPONIBLE, abrir_archivo, carpeta_datos, icono_ventana, mostrar_en_carpeta
+from plataforma import (
+    OFFICE_DISPONIBLE, abrir_archivo, carpeta_datos, conservar_zona_windows, icono_ventana, leer_zona_windows, mostrar_en_carpeta,
+)
 
 
 WEB = Path(__file__).with_name("web")
@@ -178,8 +182,10 @@ class Aplicacion:
 
     @_responder
     def iniciar(self):
+        limpiar_copias_gaudi()
         estado = {"identidad": self._identidad and asdict(self._identidad), "tipos": TIPOS_IDENTIFICACION,
                   "preferencias": self._preferencias(), "version": self._version,
+                  "actualizacionesAutomaticas": automaticas(),
                   "puedeActualizar": self._comprobar_actualizaciones is not None, "office": OFFICE_DISPONIBLE}
         if self._aviso_personal:
             estado["avisoPersonal"] = self._aviso_personal.nombre
@@ -298,7 +304,7 @@ class Aplicacion:
         destino = self._ruta_dialogo(rutas)
         indice, recuadro = self._ubicacion(opciones)
         exportar_aviso(self._contenido, destino, indice, recuadro, self._diseno(opciones),
-                       self._datos_vista(opciones, muestra=True))
+                       self._datos_vista(opciones, muestra=True), zona_windows=leer_zona_windows(self._origen))
         return {"archivo": destino.name}
 
     @staticmethod
@@ -333,7 +339,7 @@ class Aplicacion:
             self._identidad = identidad
         return {"identidad": asdict(identidad), "emisor": datos.cadena[-1]}
 
-    def _firmar_con_tarjeta(self, contenido, destino, razon, pin, raices, *, aviso, avance):
+    def _firmar_con_tarjeta(self, contenido, destino, razon, pin, raices, *, aviso, avance, origen):
         if self._tarjeta is None:
             raise TarjetaNoDisponible("Volvé a detectar la tarjeta antes de firmar.")
         tarjeta = self._leer_tarjeta()
@@ -341,7 +347,7 @@ class Aplicacion:
         if tarjeta.configuracion.signing_certificate.dump() != anterior.dump():
             raise TarjetaNoDisponible("La tarjeta cambió. Volvé a detectarla y revisá los datos del certificado.")
         asyncio.run(firmar_con_pkcs11(contenido, destino, razon, tarjeta.configuracion, pin, raices,
-                                     aviso=aviso, avance=avance, token=tarjeta.token))
+                                     aviso=aviso, avance=avance, token=tarjeta.token, zona_windows=leer_zona_windows(origen)))
 
     @_responder
     def proponer_destino(self):
@@ -370,6 +376,7 @@ class Aplicacion:
                 self._contenido, self._destino, opciones.get("razon") or None, pin, raices,
                 aviso=AvisoVisible(indice, recuadro, self._diseno(opciones)),
                 avance=lambda paso: self._avisar("avance", paso),
+                origen=self._origen,
             )
             return self._mostrar_copia(self._destino)
 
@@ -397,6 +404,7 @@ class Aplicacion:
                         contenido, destino, opciones.get("razon") or None, pin, raices,
                         aviso=AvisoVisible(indice, recuadro, self._diseno(opciones | {"modo": "tarjeta"})),
                         avance=lambda paso: self._avisar("avance-lote", {"id": clave, "paso": paso}),
+                        origen=origen,
                     )
                 except Exception as error:
                     return {"resultados": resultados, "fallo": clave, **_respuesta_error(error)}
@@ -465,12 +473,13 @@ class Aplicacion:
     def _guardar_gaudi(self, respuesta):
         sesion = self._sesion
         destino = _ruta_libre(sesion.origen.with_name(f"{sesion.origen.stem}-firmado-gaudi.pdf"))
-        guardar_respuesta_gaudi(respuesta.contenido, destino)
+        guardar_respuesta_gaudi(respuesta.contenido, destino, sesion.zona_windows)
         for clave, ruta in self._archivos.items():
             if ruta == sesion.origen:
                 self._copias_lote[clave] = destino
                 break
         self._identidad, self._sesion = sesion.identidad, None
+        rmtree(sesion.archivo.parent, ignore_errors=True)
         resultado = self._mostrar_copia(destino)
         resultado["sello"] = "Sello de tiempo del documento" if respuesta.sello_del_documento else "Hora oficial de la firma"
         resultado["hora_sello"] = respuesta.hora.strftime("%d/%m/%Y %H:%M:%S") + " · Costa Rica"
@@ -578,12 +587,11 @@ class Aplicacion:
             if esperar_escritura and not is_zipfile(copia):
                 raise FirmaMovilPendiente("GAUDI todavía está guardando el documento.")
             verificar_office(sesion, copia)
-            if sesion.zona_windows is not None:
-                # Al abrir la copia, Office conserva la información sobre la procedencia del archivo.
-                Path(f"{copia}:Zone.Identifier").write_bytes(sesion.zona_windows)
+            conservar_zona_windows(copia, sesion.zona_windows)
             destino = _ruta_libre(sesion.origen.with_name(f"{sesion.origen.stem}-firmado{sufijo}"))
             publicar_copia(copia, destino)
         self._office_copia, self._office_sesion, self._identidad = destino, None, sesion.identidad
+        rmtree(sesion.archivo.parent, ignore_errors=True)
         resultado = {"archivo": destino.name, "carpeta": str(destino.parent), "identidad": asdict(sesion.identidad)}
         try:
             guardar_identidad(sesion.identidad)
@@ -662,9 +670,13 @@ class Aplicacion:
         webbrowser.open(INSTALADOR)
 
     @_responder
-    def buscar_actualizaciones(self):
-        estado = self._comprobar_actualizaciones() if self._comprobar_actualizaciones else "sin_canal"
+    def buscar_actualizaciones(self, descargar=False):
+        estado = self._comprobar_actualizaciones(bool(descargar) and automaticas()) if self._comprobar_actualizaciones else "sin_canal"
         return {"estado": estado}
+
+    @_responder
+    def configurar_actualizaciones(self, habilitadas):
+        guardar_automaticas(habilitadas)
 
     def _preferencias(self):
         try:

@@ -20,6 +20,22 @@ OFFICE_DISPONIBLE = ES_WINDOWS
 SIN_CONSOLA = subprocess.CREATE_NO_WINDOW if ES_WINDOWS else 0
 
 
+def leer_zona_windows(ruta):
+    if not ES_WINDOWS:
+        return None
+    try:
+        return Path(f"{ruta}:Zone.Identifier").read_bytes()
+    except OSError as error:
+        if isinstance(error, FileNotFoundError) or getattr(error, "winerror", None) in {1, 50, 123}:
+            return None
+        raise
+
+
+def conservar_zona_windows(ruta, zona):
+    if zona is not None:
+        Path(f"{ruta}:Zone.Identifier").write_bytes(zona)
+
+
 def carpeta_datos():
     """Carpeta de eSign en la cuenta: identidad, preferencias y copias para GAUDI."""
     if ES_WINDOWS:

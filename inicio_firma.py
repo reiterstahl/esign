@@ -11,12 +11,14 @@ from urllib.parse import urlsplit
 
 import velopack
 
+from actualizaciones import Publicacion, automaticas
 from plataforma import SIN_CONSOLA, avisar, carpeta_datos, instancia
 
 
 CONFIGURACION = Path(__file__).with_name("distribucion.json")
 BUSCAR = "--buscar-actualizaciones"
 COMPROBAR = "--comprobar-actualizaciones"
+CONSULTAR = "--consultar-actualizaciones"
 
 
 class EstadoActualizacion(IntEnum):
@@ -25,6 +27,7 @@ class EstadoActualizacion(IntEnum):
     PREPARADA = 2
     SIN_CANAL = 3
     EN_CURSO = 4
+    DISPONIBLE = 5
 
 
 class BusquedaActualizaciones:
@@ -40,9 +43,12 @@ class BusquedaActualizaciones:
                 self._proceso = subprocess.Popen([sys.executable, COMPROBAR], creationflags=SIN_CONSOLA)
             return self._proceso
 
-    def comprobar(self):
+    def comprobar(self, descargar):
         try:
-            return EstadoActualizacion(self.iniciar().wait()).name.lower()
+            proceso = self.iniciar() if descargar else subprocess.Popen(
+                [sys.executable, CONSULTAR], creationflags=SIN_CONSOLA,
+            )
+            return EstadoActualizacion(proceso.wait()).name.lower()
         except (OSError, ValueError):
             return EstadoActualizacion.ERROR.name.lower()
 
@@ -50,29 +56,68 @@ class BusquedaActualizaciones:
 def _gestor(fuente):
     if fuente:
         # Este URL sirve los archivos del canal. Evita que Velopack lo trate como un repositorio de GitHub.
-        origen = velopack.HttpSource(fuente) if urlsplit(fuente).scheme in {"http", "https"} else fuente
+        origen = velopack.HttpSource(fuente, velopack.HttpOptions([], 120_000)) if _es_remoto(fuente) else fuente
         gestor = velopack.UpdateManager(origen)
         if gestor.get_current_version() and not gestor.get_is_portable():
             return gestor
 
 
-def _descargar_actualizacion(fuente, datos):
+def _es_remoto(fuente):
+    return bool(fuente) and urlsplit(fuente).scheme in {"http", "https"}
+
+
+def _pendiente(gestor, fuente, datos):
+    pendiente = gestor.get_update_pending_restart()
+    if pendiente is None or not _es_remoto(fuente):
+        return pendiente
+    try:
+        publicacion = Publicacion.recuperar(datos)
+    except Exception:
+        return None
+    if publicacion and pendiente.FileName == publicacion.nombre and publicacion.coincide(_ruta_paquete(publicacion)):
+        return publicacion.activo()
+
+
+def _ruta_paquete(publicacion):
+    return Path(sys.executable).parent.parent / "packages" / publicacion.nombre
+
+
+def _descargar_actualizacion(fuente, datos, version, *, descargar):
     paso = "iniciar el actualizador"
     try:
         gestor = _gestor(fuente)
-        if gestor is None:
+        remoto = _es_remoto(fuente)
+        if gestor is None and not remoto:
             return EstadoActualizacion.SIN_CANAL
+        if not descargar:
+            if gestor is not None and automaticas() and _pendiente(gestor, fuente, datos) is not None:
+                return EstadoActualizacion.PREPARADA
+            disponible = Publicacion.consultar(fuente, version) if remoto else gestor.check_for_updates()
+            return EstadoActualizacion.DISPONIBLE if disponible else EstadoActualizacion.AL_DIA
         with instancia(datos, "actualizacion.lock") as disponible:
             if not disponible:
                 return EstadoActualizacion.EN_CURSO
-            if gestor.get_update_pending_restart() is not None:
+            descargar = gestor is not None and automaticas()
+            if descargar and _pendiente(gestor, fuente, datos) is not None:
                 return EstadoActualizacion.PREPARADA
             paso = "consultar el canal de actualizaciones"
-            actualizacion = gestor.check_for_updates()
+            publicacion = Publicacion.consultar(fuente, version) if remoto else None
+            actualizacion = publicacion if remoto else gestor.check_for_updates()
             if actualizacion is None:
                 return EstadoActualizacion.AL_DIA
+            if not descargar or not automaticas():
+                return EstadoActualizacion.DISPONIBLE
             paso = "descargar el paquete de actualización"
+            if publicacion:
+                paquete = _ruta_paquete(publicacion)
+                if paquete.exists() and not publicacion.coincide(paquete):
+                    paquete.unlink()
+                actualizacion = velopack.UpdateInfo(publicacion.activo(), [], False)
             gestor.download_updates(actualizacion)
+            if publicacion:
+                if not publicacion.coincide(paquete):
+                    raise ValueError("El paquete descargado difiere del manifiesto firmado.")
+                publicacion.guardar(datos)
             return EstadoActualizacion.PREPARADA
     except Exception as error:
         datos.mkdir(parents=True, exist_ok=True)
@@ -92,9 +137,9 @@ def iniciar():
 
     fuente = configuracion.get("actualizaciones")
     datos = carpeta_datos()
-    if argumentos in ([BUSCAR], [COMPROBAR]):
-        estado = _descargar_actualizacion(fuente, datos)
-        return estado if argumentos == [COMPROBAR] else int(estado == EstadoActualizacion.ERROR)
+    if argumentos in ([BUSCAR], [COMPROBAR], [CONSULTAR]):
+        estado = _descargar_actualizacion(fuente, datos, configuracion["version"], descargar=argumentos != [CONSULTAR])
+        return estado if argumentos != [BUSCAR] else int(estado == EstadoActualizacion.ERROR)
 
     from firma_app import main
 
@@ -104,20 +149,18 @@ def iniciar():
         if not disponible:
             avisar("eSign ya está abierto.")
             return 0
-        busqueda = None
+        busqueda = BusquedaActualizaciones()
         try:
-            gestor = _gestor(fuente)
-            if gestor is not None:
-                pendiente = gestor.get_update_pending_restart()
-                if pendiente is not None:
-                    gestor.apply_updates_and_restart_with_args(pendiente, argumentos)
-                    return 0
-                busqueda = BusquedaActualizaciones()
+            if automaticas() and (gestor := _gestor(fuente)) is not None:
+                with instancia(datos, "actualizacion.lock") as disponible:
+                    if disponible and (pendiente := _pendiente(gestor, fuente, datos)) is not None:
+                        gestor.apply_updates_and_restart_with_args(pendiente, argumentos)
+                        return 0
                 busqueda.iniciar()
         except Exception:
             # Una caída del canal no impide iniciar el firmador.
             pass
-        return main(version=configuracion["version"], comprobar_actualizaciones=busqueda.comprobar if busqueda else None)
+        return main(version=configuracion["version"], comprobar_actualizaciones=busqueda.comprobar)
 
 
 if __name__ == "__main__":
