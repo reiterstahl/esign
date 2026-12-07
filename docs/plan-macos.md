@@ -76,10 +76,12 @@ El objetivo es mover lo que depende de Windows a un solo lugar, sin cambiar nada
 
 - `plataforma.py` con carpeta de datos, abrir un archivo, mostrarlo en la carpeta, cerrojo de instancia única, aviso de «ya está abierto» y rutas candidatas del controlador según el sistema.
 - `firma_app.py`, `firma_movil.py`, `firma_visible.py` e `inicio_firma.py` usan `plataforma.py` en lugar de preguntar por `os.name`.
-- `.github/workflows/pruebas-macos.yml`, que corre las pruebas en `macos-15`. Una prueba firma un PDF con un token PKCS#11 de software (SoftHSM) para cubrir el camino de la tarjeta sin lector.
+- `.github/workflows/pruebas-macos.yml`, que corre las pruebas en un Mac con Apple Silicon. Una prueba firma un PDF con un token PKCS#11 de software (SoftHSM) para cubrir el camino de la tarjeta sin lector.
 - En Mac, la interfaz oculta Office y muestra solo PDF.
 
 **Cierre:** pruebas en verde en Windows y en macOS, y paquete de Windows idéntico en comportamiento.
+
+**Resultado** (PR #5, 7 de diciembre de 2026): 18 pruebas en verde en macOS 26.7 con Apple Silicon y en Linux, incluida la firma con SoftHSM. El empaquetado de Windows y su prueba de actualización también pasan. Las pruebas usan `macos-latest` porque la imagen `macos-15` de GitHub no consiguió equipo en dos intentos. Por eso macOS 15, el mínimo, todavía no se prueba automáticamente.
 
 ## Fase 2. eSign desde el código en Mac
 
@@ -147,4 +149,5 @@ Es la única fase en la que participa una persona usuaria. Prueba la app termina
 | Una versión nueva del instalador cambia rutas o comportamiento | La tarjeta o GAUDI dejan de funcionar | Repetir este análisis con cada revisión del instalador |
 | La advertencia de Gatekeeper | Personas que no se animan a autorizar la app, o que no tienen una cuenta administradora | Instrucciones claras en el README. La opción de fondo es pagar el programa de Apple |
 | Diferencias de pywebview en WKWebView | Fallas en diálogos o al soltar archivos | Se prueban en la fase 2, antes de empaquetar |
+| Las pruebas automáticas corren en el macOS más reciente y no en el 15 | Una incompatibilidad con macOS 15 aparecería recién en la prueba final | Volver a intentar `macos-15` en la fase 4, cuando haya paquete |
 | Lo que solo se ve con la tarjeta y GAUDI reales aparece al final | Correcciones en la fase 6 | Análisis del instalador en la fase 0, token de software en CI y respaldo manual para GAUDI |
