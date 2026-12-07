@@ -49,6 +49,27 @@ def carpeta_datos():
     return Path(base) / "eSign"
 
 
+def carpeta_gaudi():
+    """Carpeta de las copias para GAUDI.
+
+    En macOS tiene que ser visible: el Agente GAUDI recibe la copia arrastrada desde el Finder y su diálogo para guardar
+    no muestra ~/Library. Se evitan Documentos, Escritorio y Descargas, que macOS protege con permisos aparte.
+    """
+    if ES_MACOS:
+        return Path.home() / "eSign" / "GAUDI"
+    return carpeta_datos() / "GAUDI"
+
+
+def abrir_aplicacion(identificador):
+    """Abre una aplicación de macOS por su identificador de paquete. Entrega False si no está instalada."""
+    if not ES_MACOS:
+        return False
+    try:
+        return subprocess.run(["/usr/bin/open", "-b", identificador], capture_output=True, timeout=15).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
 def controladores_pkcs11():
     """Rutas donde los instaladores oficiales dejan el controlador de la tarjeta, en orden de preferencia."""
     if ES_WINDOWS:
@@ -62,12 +83,22 @@ def controladores_pkcs11():
     return (Path("/usr/lib/SCMiddleware/libidop11.so"),)
 
 
+def _open(argumentos, mensaje):
+    """Ejecuta /usr/bin/open, que entrega la tarea al sistema y termina enseguida."""
+    try:
+        resultado = subprocess.run(["/usr/bin/open", *argumentos], capture_output=True, timeout=15)
+    except subprocess.TimeoutExpired as error:
+        raise OSError(mensaje) from error
+    if resultado.returncode:
+        raise OSError(mensaje)
+
+
 def abrir_archivo(ruta):
     """Abre el archivo con la aplicación predeterminada del sistema."""
     if ES_WINDOWS:
         os.startfile(ruta)
     elif ES_MACOS:
-        subprocess.Popen(["/usr/bin/open", "--", str(ruta)])
+        _open(["--", str(ruta)], "macOS no pudo abrir el archivo.")
     else:
         webbrowser.open(Path(ruta).as_uri())
 
@@ -78,7 +109,7 @@ def mostrar_en_carpeta(ruta):
         explorador = Path(os.environ.get("WINDIR", r"C:\Windows")) / "explorer.exe"
         subprocess.Popen(f'"{explorador}" /select,"{ruta}"')
     elif ES_MACOS:
-        subprocess.Popen(["/usr/bin/open", "-R", "--", str(ruta)])
+        _open(["-R", "--", str(ruta)], "El Finder no pudo mostrar el archivo.")
     else:
         webbrowser.open(Path(ruta).parent.as_uri())
 

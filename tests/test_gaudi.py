@@ -84,7 +84,7 @@ class PruebasGaudi(unittest.TestCase):
         anterior = time() - 25 * 60 * 60
         for ruta in (*vencidas, ajena):
             utime(ruta, (anterior, anterior))
-        with patch("firma_movil.carpeta_datos", return_value=carpeta):
+        with patch("firma_movil.carpeta_gaudi", return_value=carpeta / "GAUDI"):
             limpiar_copias_gaudi()
         self.assertFalse(any(ruta.exists() for ruta in vencidas))
         self.assertTrue(reciente.is_dir())

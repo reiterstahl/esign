@@ -30,8 +30,8 @@ from aviso_pdf import (
 from aviso_personal import cargar_aviso_personal
 from firma_movil import (
     TIPOS_IDENTIFICACION, FirmaMovilPendiente, IdentidadMovil, abrir_agente_gaudi, cargar_identidad,
-    guardar_identidad, guardar_json, guardar_respuesta_gaudi, iniciar_gaudi, limpiar_copias_gaudi, preparar_para_gaudi,
-    verificar_respuesta_gaudi,
+    entrega_asistida, guardar_identidad, guardar_json, guardar_respuesta_gaudi, iniciar_gaudi, limpiar_copias_gaudi,
+    preparar_para_gaudi, verificar_respuesta_gaudi,
 )
 from firma_office import FILTRO_OFFICE, TIPOS_OFFICE, preparar_office, verificar_office
 from firma_visible import RAIZ_NACIONAL, AvisoVisible, TarjetaNoDisponible, datos_certificado, detectar_tarjeta
@@ -458,7 +458,14 @@ class Aplicacion:
 
     def _enviar_gaudi(self):
         archivo = self._sesion.archivo
-        return {"abierta": iniciar_gaudi(archivo), "ruta": str(archivo)}
+        return {"abierta": iniciar_gaudi(archivo), "ruta": str(archivo), "archivo": archivo.name,
+                "carpeta": str(archivo.parent), "asistida": entrega_asistida()}
+
+    @_responder
+    def mostrar_copia_gaudi(self):
+        if self._sesion is None:
+            raise ValueError("No hay una copia preparada para GAUDI.")
+        mostrar_en_carpeta(self._sesion.archivo)
 
     @_responder
     def reenviar_gaudi(self):

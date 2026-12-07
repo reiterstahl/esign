@@ -106,6 +106,8 @@ El objetivo es mover lo que depende de Windows a un solo lugar, sin cambiar nada
 
 **Cierre:** pruebas en GitHub Actions de la entrega al agente, con un agente simulado, y del respaldo manual. La comprobación de una respuesta firmada se prueba con certificados de prueba, como en Windows.
 
+**Resultado** (fase 3, 7 de diciembre de 2026): en Mac, la copia se prepara en `~/eSign/GAUDI`. Esa carpeta es visible en el Finder y queda fuera de Documentos, Escritorio y Descargas, que macOS protege con permisos aparte. eSign abre el agente con `open -b`, muestra la copia en el Finder y cambia los pasos en pantalla: **Firmar** con <kbd>Control</kbd> + <kbd>Option</kbd> + <kbd>F</kbd>, arrastrar la copia, aprobar en el teléfono y guardar la firmada en la misma carpeta. Un botón vuelve a mostrar la copia. La revisión automática de la carpeta y **Elegir el archivo firmado** no cambian. En GitHub Actions, un agente simulado con el identificador del real comprueba que se abre, y la prueba de ventana captura la pantalla de espera.
+
 ## Fase 4. Aplicación para descargar
 
 **Entregables**

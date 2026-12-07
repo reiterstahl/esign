@@ -544,6 +544,12 @@ const PASOS_GAUDI = [
   ["Aprobación en GAUDI", "Buscá la solicitud en tu teléfono."],
   ["Comprobación", "Empieza cuando GAUDI guarda la copia firmada."],
 ];
+const PASOS_GAUDI_ASISTIDA = [
+  ["Copia preparada", "Se muestra en el Finder."],
+  ["Firma en el Agente GAUDI", "Elegí Firmar en el agente (Control + Option + F), arrastrá la copia y aprobá en tu teléfono."],
+  ["Comprobación", "Empieza cuando guardás la copia firmada en la misma carpeta."],
+];
+const pasosGaudi = () => (document.documentElement.dataset.sistema === "macos" ? PASOS_GAUDI_ASISTIDA : PASOS_GAUDI);
 
 function terminar(resultado, persona) {
   documentos.get(estado.documento.id).resultado = resultado;
@@ -763,7 +769,7 @@ async function siguienteGaudi() {
   estado.ocupado = true;
   ir("firmando");
   estado.gaudi = lote.persona;
-  mostrarPasos("Preparando el PDF para GAUDI", PASOS_GAUDI, 0);
+  mostrarPasos("Preparando el PDF para GAUDI", pasosGaudi(), 0);
   mostrarDocumentoEnFirma(actual.id, lote.indice + 1, lote.documentos.length);
   let respuesta;
   try {
@@ -781,8 +787,16 @@ async function siguienteGaudi() {
 
 function mostrarEsperaGaudi(respuesta) {
   ir("espera");
-  mostrarPasos("Aprobá la firma en tu teléfono", PASOS_GAUDI, 1);
-  if (!respuesta.abierta) {
+  $("mostrar-copia-gaudi").hidden = !respuesta.asistida;
+  if (respuesta.asistida) {
+    // En macOS el agente no recibe archivos de otras aplicaciones: se le arrastra la copia.
+    mostrarPasos("Firmá la copia en el Agente GAUDI", pasosGaudi(), 1);
+    $("nota-pasos").textContent = `La copia es ${respuesta.archivo} y está en ${respuesta.carpeta}. Guardá la copia firmada en esa misma carpeta.`;
+    $("nota-pasos").hidden = false;
+  } else {
+    mostrarPasos("Aprobá la firma en tu teléfono", pasosGaudi(), 1);
+  }
+  if (!respuesta.abierta && !respuesta.asistida) {
     $("nota-pasos").textContent = `Si GAUDI no se abrió, elegí esta copia desde el Agente GAUDI. ${respuesta.ruta}`;
     $("nota-pasos").hidden = false;
   }
@@ -829,7 +843,7 @@ async function recibirGaudi(pedir, boton) {
       estado.firmada = Boolean(respuesta.visible);
       if (estado.firmada) estado.documento.version = ++version;
       ir("gaudi-siguiente");
-      mostrarPasos("PDF firmado", PASOS_GAUDI, 3);
+      mostrarPasos("PDF firmado", pasosGaudi(), 3);
       mostrarDocumentoEnFirma(estado.documento.id, loteGaudi.indice, loteGaudi.documentos.length);
       $("nota-pasos").textContent = "Cerrá el aviso de éxito del Agente GAUDI. Cuando esté listo, enviá el siguiente PDF.";
       $("nota-pasos").hidden = false;
@@ -838,7 +852,7 @@ async function recibirGaudi(pedir, boton) {
     terminar(respuesta, estado.gaudi);
   } else {
     if (boton && respuesta.pendiente) {
-      mostrarPasos("Esperando la copia firmada", PASOS_GAUDI, 1);
+      mostrarPasos("Esperando la copia firmada", pasosGaudi(), 1);
       $("nota-pasos").textContent = respuesta.pendiente;
       $("nota-pasos").hidden = false;
     }
@@ -1157,6 +1171,10 @@ function conectar() {
   $("abrir-copia").addEventListener("click", () => api().abrir_copia());
   $("mostrar-carpeta").addEventListener("click", () => api().mostrar_en_carpeta());
   $("abrir-validador").addEventListener("click", () => api().abrir_validador());
+  $("mostrar-copia-gaudi").addEventListener("click", async () => {
+    const respuesta = await api().mostrar_copia_gaudi();
+    if (respuesta.error) mostrarError("error-pasos", respuesta.error);
+  });
   const acceso = $("acceso-gaudi");
   $("abrir-agente-gaudi").addEventListener("click", async (e) => {
     try {
@@ -1255,7 +1273,7 @@ window.firmaPDF = {
       mostrarDocumentoEnFirma(detalle.id, orden, firmaEnCurso.length);
       mostrarPasos("Firmando el lote", PASOS_TARJETA, { firma: 0, sello: 1, validacion: 2 }[detalle.paso]);
     } else if (evento === "comprobando-gaudi" && estado.pantalla === "espera" && estado.ocupado) {
-      mostrarPasos("Comprobando la firma", PASOS_GAUDI, 2);
+      mostrarPasos("Comprobando la firma", pasosGaudi(), 2);
     } else if (evento === "abierto" && !estado.ocupado && !loteGaudi) {
       recibirDocumento(detalle);
     }
