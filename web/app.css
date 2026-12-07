@@ -55,7 +55,9 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 .progreso-actualizacion progress::-webkit-progress-value { background: var(--accion); border-radius: 4px; transition: width .3s ease; }
 .acciones-acerca { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
 .acciones-acerca .boton.principal { height: 44px; }
-.acceso-gaudi p, .acceso-gaudi .error { margin-top: 12px; }
+.acceso-gaudi p, .acceso-gaudi .error, .requisitos p { margin-top: 12px; }
+#abrir-acerca { position: relative; }
+#abrir-acerca.novedad::after { content: ""; position: absolute; top: 8px; right: 8px; width: 8px; height: 8px; border-radius: 50%; background: var(--accion); box-shadow: 0 0 0 2px var(--panel); }
 .office { width: min(504px, calc(100% - 32px)); max-height: calc(100% - 32px); }
 .office > :not(:first-child) { margin-top: 16px; }
 .office-campos { display: grid; gap: 12px; }

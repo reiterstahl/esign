@@ -945,7 +945,16 @@ function elegir(cambios) {
   api().guardar_preferencias({ estilo, fondo, tema, modo });
 }
 
-function conectarAcerca({ version, puedeActualizar, actualizacionesAutomaticas }) {
+// En macOS no hay instalador que revise el software oficial: se avisa al abrir eSign.
+function revisarRequisitos(requisitos) {
+  const dialogo = $("requisitos");
+  $("portal-tarjeta").addEventListener("click", () => api().abrir_portal("tarjeta"));
+  $("portal-gaudi").addEventListener("click", () => api().abrir_portal("gaudi"));
+  $("cerrar-requisitos").addEventListener("click", () => dialogo.close());
+  if (requisitos && !requisitos.tarjeta && !requisitos.gaudi) dialogo.showModal();
+}
+
+function conectarAcerca({ version, puedeActualizar, actualizacionesAutomaticas, sistema }) {
   const dialogo = $("acerca"), boton = $("buscar-actualizaciones"), mensaje = $("estado-actualizacion");
   const descarga = $("descarga-manual");
   const automaticas = $("actualizaciones-automaticas");
@@ -965,6 +974,7 @@ function conectarAcerca({ version, puedeActualizar, actualizacionesAutomaticas }
     descargando = false;
     ultimoEstado = estado;
     progreso.hidden = true;
+    $("abrir-acerca").classList.toggle("novedad", estado === "disponible" && sistema === "macos");
     if (estado === "preparada" && !automaticas.checked) estado = "disponible";
     mensaje.textContent = textos[estado] ?? textos.error;
     descarga.hidden = !["disponible", "error", "sin_canal"].includes(estado);
@@ -974,6 +984,8 @@ function conectarAcerca({ version, puedeActualizar, actualizacionesAutomaticas }
   $("opcion-actualizaciones").hidden = !puedeActualizar;
   automaticas.checked = actualizacionesAutomaticas;
   if (!puedeActualizar) mostrarEstado("sin_canal");
+  // macOS no se actualiza solo: al abrir se busca una vez y el botón de Acerca muestra un punto si hay versión nueva.
+  else if (sistema === "macos") buscar(false);
   // La descarga ocurre en otro proceso. Mientras el diálogo está abierto, se consulta su avance.
   async function seguirDescarga() {
     clearTimeout(seguimiento);
@@ -1404,6 +1416,7 @@ async function iniciar() {
   $("gaudi-tipo").replaceChildren(...inicial.tipos.map((tipo) => new Option(tipo, tipo)));
   conectar();
   conectarAcerca(inicial);
+  revisarRequisitos(inicial.requisitos);
   document.documentElement.dataset.sistema = inicial.sistema;
   conectarOffice(inicial.tipos);
   // La firma de Office solo está disponible en Windows por ahora.

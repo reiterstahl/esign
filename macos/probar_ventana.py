@@ -21,7 +21,9 @@ import webview  # noqa: E402
 from webview.platforms.cocoa import BrowserView  # noqa: E402
 
 import firma_app  # noqa: E402
+from inicio_macos import comprobador_de_versiones  # noqa: E402
 import plataforma  # noqa: E402
+from tests.test_versiones_macos import github_simulado, release  # noqa: E402
 
 
 CAPTURAS = Path(sys.argv[1] if len(sys.argv) > 1 else "capturas")
@@ -43,6 +45,14 @@ ESTADO_GAUDI = """JSON.stringify({
   boton: !document.getElementById("mostrar-copia-gaudi").hidden,
   pasos: document.getElementById("pasos").textContent,
   nota: document.getElementById("nota-pasos").textContent,
+})"""
+
+
+ESTADO_VERSION = """JSON.stringify({
+  punto: document.getElementById("abrir-acerca").classList.contains("novedad"),
+  texto: document.getElementById("estado-actualizacion").textContent,
+  descarga: document.getElementById("descarga-manual").hidden ? "" : document.getElementById("descarga-manual").innerText,
+  automaticas: getComputedStyle(document.getElementById("opcion-actualizaciones")).display,
 })"""
 
 
@@ -82,10 +92,23 @@ def capturar(ventana, nombre):
     return (CAPTURAS / nombre).is_file()
 
 
+def version_ofrecida(resultado):
+    version = resultado.get("version") or {}
+    return (version.get("punto") and version.get("texto") == "Hay una actualización disponible."
+            and version.get("descarga") == "Ir a la descarga" and version.get("automaticas") == "none"
+            and resultado.get("abiertos") == [firma_app.DESCARGA_MACOS])
+
+
 def main():
     CAPTURAS.mkdir(parents=True, exist_ok=True)
     plataforma.preparar_proceso()
-    aplicacion = firma_app.Aplicacion(None, documento_de_prueba())
+    # Una versión anterior frente a un release nuevo simulado, con el .dmg.
+    github = github_simulado(release("v99.0.0"))
+    fuente = github.__enter__()
+    abiertos = []
+    firma_app.webbrowser.open = abiertos.append
+    aplicacion = firma_app.Aplicacion(None, documento_de_prueba(), version="1.0.0",
+                                      comprobar_actualizaciones=comprobador_de_versiones("1.0.0", fuente))
     ventana = webview.create_window("eSign", str(firma_app.WEB / "index.html"), js_api=aplicacion,
                                     width=1280, height=860, min_size=(820, 620))
     aplicacion._conectar(ventana)
@@ -109,18 +132,32 @@ def main():
             time.sleep(1)
             resultado["gaudi"] = json.loads(ventana.evaluate_js(ESTADO_GAUDI) or "{}")
             resultado["captura_gaudi"] = capturar(ventana, "gaudi-espera.png")
+            # Versión nueva: punto en Acerca de, aviso y página de descarga, sin descargar nada.
+            ventana.evaluate_js('ir("editor"); document.getElementById("abrir-acerca").click()')
+            resultado["version"] = esperar(lambda: (e := json.loads(ventana.evaluate_js(ESTADO_VERSION) or "{}"))
+                                          .get("descarga") and e) or json.loads(ventana.evaluate_js(ESTADO_VERSION) or "{}")
+            resultado["captura_version"] = capturar(ventana, "version-nueva.png")
+            ventana.evaluate_js('document.getElementById("descarga-manual").click()')
+            esperar(lambda: abiertos, 10)
+            resultado["abiertos"] = list(abiertos)
+            ventana.evaluate_js('document.getElementById("acerca").close(); document.getElementById("requisitos").showModal()')
+            time.sleep(1)
+            resultado["requisitos"] = aplicacion._requisitos()
+            resultado["captura_requisitos"] = capturar(ventana, "requisitos.png")
         except Exception as error:  # Se informa al final, con el resto del resultado.
             resultado["error"] = repr(error)
         finally:
             ventana.destroy()
 
     webview.start(revisar, http_server=True)
+    github.__exit__(None, None, None)
     print(json.dumps(resultado, ensure_ascii=False, indent=2))
     estado = resultado.get("estado") or {}
     correcto = (not resultado.get("error") and estado.get("pantalla") == "editor" and estado.get("sistema") == "macos"
                 and estado.get("office") is True and estado.get("pagina") and estado.get("aviso")
                 and estado.get("estilos", 0) >= 10 and not estado.get("error") and resultado.get("captura_clara")
-                and resultado.get("gaudi", {}).get("boton") and "Option + F" in resultado.get("gaudi", {}).get("pasos", ""))
+                and resultado.get("gaudi", {}).get("boton") and "Option + F" in resultado.get("gaudi", {}).get("pasos", "")
+                and version_ofrecida(resultado) and resultado.get("requisitos", {}).get("gaudi") is True)
     sys.exit(0 if correcto else 1)
 
 

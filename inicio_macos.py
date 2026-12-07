@@ -7,6 +7,19 @@ from pathlib import Path
 from plataforma import avisar, carpeta_datos, instancia
 
 
+def comprobador_de_versiones(version, fuente=None):
+    """Busca un release más nuevo para Acerca de. En macOS no se descarga nada por cuenta propia."""
+    def comprobar(_descargar=False):
+        from actualizaciones import RELEASES_GITHUB, version_nueva_macos
+
+        try:
+            return "disponible" if version_nueva_macos(version, fuente or RELEASES_GITHUB) else "al_dia"
+        except Exception:
+            return "error"
+
+    return comprobar
+
+
 CONFIGURACION = Path(__file__).with_name("distribucion.json")
 
 
@@ -26,7 +39,7 @@ def iniciar():
         if not disponible:
             avisar("eSign ya está abierto.")
             return 0
-        return main(version=version)
+        return main(version=version, comprobar_actualizaciones=version and comprobador_de_versiones(version))
 
 
 if __name__ == "__main__":

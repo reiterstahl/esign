@@ -46,13 +46,24 @@
   <h2 class="titulo" id="titulo-acerca">Acerca de eSign</h2>
   <p class="version" id="version-esign"></p>
   <button type="button" class="enlace" id="ver-licencia">Licencia GNU GPL 3.0</button>
-  <label class="casilla" id="opcion-actualizaciones"><input type="checkbox" id="actualizaciones-automaticas"><span>Instalar actualizaciones automáticamente</span></label>
+  <label class="casilla solo-windows" id="opcion-actualizaciones"><input type="checkbox" id="actualizaciones-automaticas"><span>Instalar actualizaciones automáticamente</span></label>
   <p class="estado-actualizacion" id="estado-actualizacion" role="status"></p>
   <div class="progreso-actualizacion" id="progreso-actualizacion" hidden><progress id="barra-actualizacion" max="100" value="0" aria-label="Avance de la descarga"></progress></div>
-  <button type="button" class="enlace" id="descarga-manual" hidden>Descargar instalador</button>
+  <button type="button" class="enlace" id="descarga-manual" hidden><span class="solo-windows">Descargar instalador</span><span class="solo-macos">Ir a la descarga</span></button>
   <div class="acciones-acerca">
     <button type="button" class="boton principal" id="buscar-actualizaciones">Buscar actualizaciones</button>
     <button type="button" class="boton" id="cerrar-acerca" autofocus>Cerrar</button>
+  </div>
+</dialog>
+
+<dialog class="acerca requisitos" id="requisitos" aria-labelledby="titulo-requisitos">
+  <h2 class="titulo" id="titulo-requisitos">Falta el software de Firma Digital</h2>
+  <p>Para firmar, eSign usa el software oficial: el de Soporte Firma Digital para la tarjeta, o el Agente GAUDI del BCCR para firmar con el teléfono.</p>
+  <p>Cuando lo instalés, volvé a abrir eSign.</p>
+  <div class="acciones-acerca">
+    <button type="button" class="boton principal" id="portal-tarjeta" autofocus>Soporte Firma Digital</button>
+    <button type="button" class="boton" id="portal-gaudi">Agente GAUDI</button>
+    <button type="button" class="enlace" id="cerrar-requisitos">Ahora no</button>
   </div>
 </dialog>
 
