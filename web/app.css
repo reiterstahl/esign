@@ -17,6 +17,7 @@
 
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
+html:not([data-sistema="macos"]) .solo-macos, html[data-sistema="macos"] .solo-windows { display: none; }
 html, body { height: 100%; margin: 0; }
 body {
   display: flex; flex-direction: column; overflow: hidden; background: var(--mesa); color: var(--texto);

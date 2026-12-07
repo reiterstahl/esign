@@ -23,10 +23,8 @@ jobs:
           architecture: arm64
       - name: Instalar SoftHSM para simular la tarjeta
         run: brew install softhsm
-      - name: Instalar las dependencias
-        run: |
-          python -m venv .venv
-          .venv/bin/python -m pip install --disable-pip-version-check -r requirements.txt
+      - name: Preparar eSign con el lanzador
+        run: bash macos/Abrir-eSign.command --help
       - name: Comprobar el sistema y la arquitectura
         run: |
           .venv/bin/python - <<'PY'
@@ -41,3 +39,11 @@ jobs:
           PY
       - name: Correr las pruebas
         run: .venv/bin/python -m unittest discover -s tests -v
+      - name: Abrir la ventana y revisar la interfaz
+        run: .venv/bin/python macos/probar_ventana.py capturas
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ always() }}
+        with:
+          name: capturas-macos
+          path: capturas/
+          if-no-files-found: ignore
