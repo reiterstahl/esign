@@ -16,7 +16,7 @@ from aviso_pdf import PDFIUM, ZONA, DatosAviso, Diseno, exportar_aviso, huella_d
 from firma_visible import RAIZ_NACIONAL, datos_certificado
 from firmar_pdf import definir_productor, load_certs_from_pemder, publicar_copia
 from gaudi_etiquetas import politica_gaudi
-from plataforma import ES_WINDOWS, SIN_CONSOLA, carpeta_datos, mostrar_en_carpeta
+from plataforma import ES_MACOS, ES_WINDOWS, SIN_CONSOLA, abrir_aplicacion, carpeta_datos, carpeta_gaudi, mostrar_en_carpeta
 from pyhanko.pdf_utils import generic
 from pyhanko.pdf_utils.incremental_writer import IncrementalPdfFileWriter
 from pyhanko.pdf_utils.reader import PdfFileReader
@@ -27,6 +27,8 @@ from pyhanko.sign.validation.status import SignatureCoverageLevel
 
 
 TIPOS_IDENTIFICACION = ("Cédula", "DIMEX", "DIDI", "Identificación")
+# Identificador del Agente GAUDI para macOS (docs/macos-reconocimiento.md).
+AGENTE_GAUDI_MACOS = "com.bccr.Firmador-BCCR-Bmac.CFBundleIdentifier"
 ACCION_GAUDI = r"""
 $ErrorActionPreference = 'Stop'
 $archivo = Get-Item -LiteralPath $env:FIRMA_PDF_GAUDI
@@ -158,7 +160,7 @@ def preparar_para_gaudi(contenido, indice, recuadro, diseno: Diseno, identidad, 
     if PdfFileReader(BytesIO(contenido), strict=False).embedded_signatures:
         raise ValueError("El PDF ya tiene una firma. Agregar el aviso de GAUDI cambiaría su contenido firmado.")
     if carpeta is None:
-        carpeta = carpeta_datos() / "GAUDI"
+        carpeta = carpeta_gaudi()
     carpeta.mkdir(parents=True, exist_ok=True)
     espacio = Path(mkdtemp(prefix="firma-", dir=carpeta))
     archivo = espacio / f"para-gaudi-{espacio.name.removeprefix('firma-')}.pdf"
@@ -196,10 +198,25 @@ def _ejecutar_gaudi(comando, entorno=None):
 
 
 def abrir_agente_gaudi():
+    if ES_MACOS:
+        return abrir_aplicacion(AGENTE_GAUDI_MACOS)
     return _ejecutar_gaudi(ABRIR_AGENTE_GAUDI)
 
 
+def entrega_asistida():
+    """En macOS el agente no recibe archivos de otras aplicaciones: la persona arrastra la copia hasta él."""
+    return ES_MACOS
+
+
 def iniciar_gaudi(archivo):
+    """Entrega la copia al Agente GAUDI. Si no puede, la muestra en la carpeta y entrega False."""
+    if ES_MACOS:
+        abrir_agente_gaudi()
+        try:
+            mostrar_en_carpeta(archivo)
+        except OSError:
+            pass  # La interfaz también muestra la ruta de la copia.
+        return False
     entorno = os.environ.copy()
     entorno["FIRMA_PDF_GAUDI"] = str(archivo)
     if _ejecutar_gaudi(ACCION_GAUDI, entorno):

@@ -33,6 +33,27 @@ def carpeta_datos():
     return Path(base) / "eSign"
 
 
+def carpeta_gaudi():
+    """Carpeta de las copias para GAUDI.
+
+    En macOS tiene que ser visible: el Agente GAUDI recibe la copia arrastrada desde el Finder y su diálogo para guardar
+    no muestra ~/Library. Se evitan Documentos, Escritorio y Descargas, que macOS protege con permisos aparte.
+    """
+    if ES_MACOS:
+        return Path.home() / "eSign" / "GAUDI"
+    return carpeta_datos() / "GAUDI"
+
+
+def abrir_aplicacion(identificador):
+    """Abre una aplicación de macOS por su identificador de paquete. Entrega False si no está instalada."""
+    if not ES_MACOS:
+        return False
+    try:
+        return subprocess.run(["/usr/bin/open", "-b", identificador], capture_output=True, timeout=15).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
 def controladores_pkcs11():
     """Rutas donde los instaladores oficiales dejan el controlador de la tarjeta, en orden de preferencia."""
     if ES_WINDOWS:

@@ -36,6 +36,16 @@ ESTADO = """JSON.stringify({
 })"""
 
 
+GAUDI = """ir("espera"); mostrarEsperaGaudi({ asistida: true, abierta: false, archivo: "para-gaudi-abc123.pdf",
+  carpeta: "/Users/andrea/eSign/GAUDI/firma-abc123", ruta: "/Users/andrea/eSign/GAUDI/firma-abc123/para-gaudi-abc123.pdf" });
+clearTimeout(revisionGaudi);"""
+ESTADO_GAUDI = """JSON.stringify({
+  boton: !document.getElementById("mostrar-copia-gaudi").hidden,
+  pasos: document.getElementById("pasos").textContent,
+  nota: document.getElementById("nota-pasos").textContent,
+})"""
+
+
 def documento_de_prueba():
     ruta = Path(mkdtemp()) / "contrato.pdf"
     with pdfium.PdfDocument.new() as pdf:
@@ -94,6 +104,11 @@ def main():
             ventana.evaluate_js('document.getElementById("cambiar-tema").click()')
             time.sleep(1.5)
             resultado["captura_oscura"] = capturar(ventana, "editor-oscuro.png")
+            # Pantalla de espera de GAUDI con la entrega asistida de macOS, sin una solicitud real.
+            ventana.evaluate_js(GAUDI)
+            time.sleep(1)
+            resultado["gaudi"] = json.loads(ventana.evaluate_js(ESTADO_GAUDI) or "{}")
+            resultado["captura_gaudi"] = capturar(ventana, "gaudi-espera.png")
         except Exception as error:  # Se informa al final, con el resto del resultado.
             resultado["error"] = repr(error)
         finally:
@@ -104,7 +119,8 @@ def main():
     estado = resultado.get("estado") or {}
     correcto = (not resultado.get("error") and estado.get("pantalla") == "editor" and estado.get("sistema") == "macos"
                 and estado.get("office") is True and estado.get("pagina") and estado.get("aviso")
-                and estado.get("estilos", 0) >= 10 and not estado.get("error") and resultado.get("captura_clara"))
+                and estado.get("estilos", 0) >= 10 and not estado.get("error") and resultado.get("captura_clara")
+                and resultado.get("gaudi", {}).get("boton") and "Option + F" in resultado.get("gaudi", {}).get("pasos", ""))
     sys.exit(0 if correcto else 1)
 
 
