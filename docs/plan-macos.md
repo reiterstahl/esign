@@ -130,6 +130,8 @@ El objetivo es mover lo que depende de Windows a un solo lugar, sin cambiar nada
 
 **Cierre:** en GitHub Actions, una versión anterior detecta un release nuevo simulado y ofrece la descarga.
 
+**Resultado** (fase 5, 7 de diciembre de 2026): al abrir, eSign busca el controlador en las rutas del instalador oficial y el Agente GAUDI por su identificador en Launch Services. Si no encuentra ninguno de los dos, muestra **Falta el software de Firma Digital** con los mismos sitios que el instalador de Windows: Soporte Firma Digital para la tarjeta y el BCCR para el Agente GAUDI. La búsqueda de versiones consulta el último release en la API de GitHub y solo lo ofrece si es más nuevo, no es borrador ni versión previa, pertenece a este repositorio y trae `eSign-macOS.dmg`; un release solo para Windows no le avisa a nadie en Mac. Se busca una vez al abrir: si hay versión nueva, el botón de **Acerca de eSign** muestra un punto, y **Ir a la descarga** abre la página del release. La opción de instalar actualizaciones automáticamente no aparece en Mac. `macos/probar_ventana.py` abre la ventana real como versión 1.0.0 frente a un release 99.0.0 simulado y comprueba el punto, el aviso y la página que se abre.
+
 ## Fase 6. Prueba final y publicación
 
 Es la única fase en la que participa una persona usuaria. Prueba la app terminada, no el código.

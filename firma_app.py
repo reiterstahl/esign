@@ -29,16 +29,16 @@ from aviso_pdf import (
 )
 from aviso_personal import cargar_aviso_personal
 from firma_movil import (
-    TIPOS_IDENTIFICACION, FirmaMovilPendiente, IdentidadMovil, abrir_agente_gaudi, cargar_identidad,
-    entrega_asistida, guardar_identidad, guardar_json, guardar_respuesta_gaudi, iniciar_gaudi, limpiar_copias_gaudi,
-    preparar_para_gaudi, verificar_respuesta_gaudi,
+    TIPOS_IDENTIFICACION, FirmaMovilPendiente, IdentidadMovil, abrir_agente_gaudi, agente_gaudi_instalado,
+    cargar_identidad, entrega_asistida, guardar_identidad, guardar_json, guardar_respuesta_gaudi, iniciar_gaudi,
+    limpiar_copias_gaudi, preparar_para_gaudi, verificar_respuesta_gaudi,
 )
 from firma_office import FILTRO_OFFICE, TIPOS_OFFICE, preparar_office, verificar_office
 from firma_visible import RAIZ_NACIONAL, AvisoVisible, TarjetaNoDisponible, datos_certificado, detectar_tarjeta
 from firmar_pdf import firmar_con_pkcs11, load_certs_from_pemder, publicar_copia
 from plataforma import (
-    OFFICE_DISPONIBLE, SISTEMA, abrir_archivo, carpeta_datos, conservar_zona_windows, icono_ventana,
-    leer_zona_windows, mostrar_en_carpeta, preparar_proceso,
+    ES_MACOS, OFFICE_DISPONIBLE, SISTEMA, abrir_archivo, carpeta_datos, conservar_zona_windows,
+    controladores_pkcs11, icono_ventana, leer_zona_windows, mostrar_en_carpeta, preparar_proceso,
 )
 
 
@@ -46,6 +46,13 @@ WEB = Path(__file__).with_name("web")
 VERSION = Path(__file__).with_name("VERSION")
 LICENCIA = "https://github.com/reiterstahl/esign/blob/main/LICENSE"
 INSTALADOR = "https://github.com/reiterstahl/esign/releases/latest/download/Instalar-eSign.exe"
+# En macOS se abre la página del release, que trae el .dmg y las notas para la primera apertura.
+DESCARGA_MACOS = "https://github.com/reiterstahl/esign/releases/latest"
+# Los mismos sitios que ofrece el instalador de Windows cuando falta el software de Firma Digital.
+PORTALES = {
+    "tarjeta": "https://edigital.soportefirmadigital.com/sfdj/index?lang=es",
+    "gaudi": "https://www.bccr.fi.cr/cr/es/firma-digital/certificados-de-personas-fisicas.html",
+}
 VALIDADOR = "https://www.centraldirecto.fi.cr/Sitio/FVA_ValidarDocumentoPublico/ValidarDocumentoPublico"
 LADO_MAXIMO = 5000  # Píxeles de la imagen de una página.
 
@@ -188,7 +195,7 @@ class Aplicacion:
                   "preferencias": self._preferencias(), "version": self._version,
                   "actualizacionesAutomaticas": automaticas(),
                   "puedeActualizar": self._comprobar_actualizaciones is not None, "office": OFFICE_DISPONIBLE,
-                  "sistema": SISTEMA}
+                  "sistema": SISTEMA, "requisitos": self._requisitos()}
         if self._aviso_personal:
             estado["avisoPersonal"] = self._aviso_personal.nombre
         if self._archivo_inicial is not None:
@@ -676,7 +683,18 @@ class Aplicacion:
 
     @_responder
     def abrir_instalador(self):
-        webbrowser.open(INSTALADOR)
+        webbrowser.open(DESCARGA_MACOS if ES_MACOS else INSTALADOR)
+
+    @_responder
+    def abrir_portal(self, tipo):
+        webbrowser.open(PORTALES[tipo])
+
+    @staticmethod
+    def _requisitos():
+        """En macOS, qué software oficial está instalado. En Windows lo revisa el instalador."""
+        if not ES_MACOS:
+            return None
+        return {"tarjeta": any(ruta.is_file() for ruta in controladores_pkcs11()), "gaudi": agente_gaudi_instalado()}
 
     @_responder
     def buscar_actualizaciones(self, descargar=False):

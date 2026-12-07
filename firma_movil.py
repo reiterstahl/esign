@@ -219,6 +219,17 @@ def _ejecutar_gaudi(comando, entorno=None):
     return False
 
 
+def agente_gaudi_instalado():
+    """En macOS, si Launch Services conoce el Agente GAUDI por su identificador de paquete."""
+    if not ES_MACOS:
+        return False
+    try:
+        from AppKit import NSWorkspace
+    except ImportError:
+        return any((base / "Agente-GAUDI.app").is_dir() for base in (Path("/Applications"), Path.home() / "Applications"))
+    return NSWorkspace.sharedWorkspace().URLForApplicationWithBundleIdentifier_(AGENTE_GAUDI_MACOS) is not None
+
+
 def abrir_agente_gaudi():
     if ES_MACOS:
         return abrir_aplicacion(AGENTE_GAUDI_MACOS)

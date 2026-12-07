@@ -8,7 +8,7 @@ from pathlib import Path
 import re
 from time import time
 from urllib.parse import quote
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 
 from firma_movil import guardar_json
 from plataforma import carpeta_datos
@@ -76,6 +76,33 @@ def _version(texto):
     if not re.fullmatch(r"[0-9]{1,6}(\.[0-9]{1,6}){2}", texto):
         raise ValueError("El canal anunció una versión inválida.")
     return tuple(map(int, texto.split(".")))
+
+
+# macOS no se actualiza solo: Acerca de consulta el último release y, si trae el .dmg, ofrece su página.
+RELEASES_GITHUB = "https://api.github.com/repos/reiterstahl/esign/releases/latest"
+PAGINA_RELEASES = "https://github.com/reiterstahl/esign/releases/"
+PAQUETE_MACOS = "eSign-macOS.dmg"
+
+
+def version_nueva_macos(actual, fuente=RELEASES_GITHUB):
+    """Versión del último release si es más nueva que la actual y trae el paquete de macOS. Si no, None."""
+    peticion = Request(fuente, headers={"Accept": "application/vnd.github+json", "User-Agent": "eSign"})
+    with urlopen(peticion, timeout=10) as respuesta:
+        contenido = respuesta.read(LIMITE + 1)
+    if len(contenido) > LIMITE:
+        raise ValueError("La respuesta de GitHub es demasiado grande.")
+    release = json.loads(contenido)
+    etiqueta = release.get("tag_name")
+    if not isinstance(etiqueta, str) or not etiqueta.startswith("v"):
+        raise ValueError("El release no tiene una versión válida.")
+    version = etiqueta[1:]
+    if not str(release.get("html_url", "")).startswith(PAGINA_RELEASES):
+        raise ValueError("El release no pertenece a eSign.")
+    if release.get("draft") or release.get("prerelease"):
+        return None
+    if not any(isinstance(a, dict) and a.get("name") == PAQUETE_MACOS for a in release.get("assets") or ()):
+        return None
+    return version if _version(version) > _version(actual) else None
 
 
 def _leer(fuente, nombre):
