@@ -200,9 +200,40 @@ function cambiarZoom(direccion) {
 }
 
 // Ctrl + rueda (y el gesto de pellizcar en macOS) cambia el zoom y conserva el punto bajo el puntero.
-let ruedaAcumulada = 0, ruedaPausa;
+let ruedaAcumulada = 0, ruedaPausa, paginaAcumulada = 0, paginaPausa, paginaEspera = 0;
+function ruedaEnMesa(evento) {
+  if (evento.ctrlKey) zoomConRueda(evento);
+  else paginaConRueda(evento);
+}
+
+// Al llegar al borde de la página, la rueda sigue con la siguiente o vuelve a la anterior.
+function paginaConRueda(evento) {
+  if (!estado.documento || Math.abs(evento.deltaY) <= Math.abs(evento.deltaX)) return;
+  const mesa = $("mesa"), bajando = evento.deltaY > 0;
+  // Sigue las mismas reglas que los botones de página.
+  const boton = $(bajando ? "pagina-siguiente" : "pagina-anterior");
+  if (boton.disabled || !boton.offsetParent) return;
+  const borde = bajando ? mesa.scrollTop + mesa.clientHeight >= mesa.scrollHeight - 1 : mesa.scrollTop <= 0;
+  if (!borde) return;
+  evento.preventDefault();
+  // La inercia del panel táctil sigue enviando eventos: se espera a que pare antes de otro cambio.
+  if (performance.now() < paginaEspera) {
+    // Solo los pasos chicos (panel táctil) alargan la espera; la rueda del ratón vuelve a cambiar al rato.
+    if (Math.abs(evento.deltaY) < 50) paginaEspera = performance.now() + 350;
+    return;
+  }
+  clearTimeout(paginaPausa);
+  paginaPausa = setTimeout(() => { paginaAcumulada = 0; }, 250);
+  paginaAcumulada += evento.deltaY;
+  if (Math.abs(paginaAcumulada) < 50) return;
+  paginaAcumulada = 0;
+  irPagina(estado.pagina + (bajando ? 1 : -1));
+  if (!bajando) mesa.scrollTop = mesa.scrollHeight;
+  paginaEspera = performance.now() + 350;
+}
+
 function zoomConRueda(evento) {
-  if (!evento.ctrlKey || !estado.documento) return;
+  if (!estado.documento) return;
   evento.preventDefault();
   clearTimeout(ruedaPausa);
   ruedaPausa = setTimeout(() => { ruedaAcumulada = 0; }, 250);
@@ -1263,7 +1294,7 @@ function conectar() {
       dibujar();
     }, 60);
   }).observe($("mesa"));
-  $("mesa").addEventListener("wheel", zoomConRueda, { passive: false });
+  $("mesa").addEventListener("wheel", ruedaEnMesa, { passive: false });
 
   document.addEventListener("keydown", (evento) => {
     if ($("acerca").open || $("office").open || $("acceso-gaudi").open) return;
