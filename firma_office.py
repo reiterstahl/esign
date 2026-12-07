@@ -19,9 +19,10 @@ from asn1crypto import x509
 from pyhanko_certvalidator import CertificateValidator, ValidationContext
 from pyhanko_certvalidator.errors import PathBuildingError, ValidationError
 
-from firma_movil import FirmaMovilPendiente, IdentidadMovil, carpeta_datos
+from firma_movil import FirmaMovilPendiente, IdentidadMovil
 from firma_visible import RAIZ_NACIONAL
 from firmar_pdf import load_certs_from_pemder
+from plataforma import ES_WINDOWS, SIN_CONSOLA, carpeta_datos
 
 
 TIPOS_OFFICE = {
@@ -185,7 +186,7 @@ def preparar_office(origen, identidad):
         copyfile(origen, archivo)
         original = leer_paquete(archivo)
         zona = None
-        if os.name == "nt":
+        if ES_WINDOWS:
             try:
                 zona = Path(f"{origen}:Zone.Identifier").read_bytes()
             except OSError as error:
@@ -201,13 +202,13 @@ def preparar_office(origen, identidad):
 
 
 def _firmas_opc(archivo):
-    if os.name != "nt":
+    if not ES_WINDOWS:
         raise ValueError("La comprobación de firmas de Office requiere Windows.")
     powershell = Path(os.environ["WINDIR"]) / "System32" / "WindowsPowerShell" / "v1.0" / "powershell.exe"
     resultado = subprocess.run(
         [str(powershell), "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", VERIFICAR_OPC],
         env={**os.environ, "ESIGN_OFFICE": str(archivo)}, capture_output=True, timeout=30,
-        creationflags=subprocess.CREATE_NO_WINDOW,
+        creationflags=SIN_CONSOLA,
     )
     if resultado.returncode:
         raise ValueError("Windows no pudo verificar la firma nativa del documento de Office.")

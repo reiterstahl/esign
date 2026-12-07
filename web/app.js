@@ -1243,6 +1243,8 @@ async function iniciar() {
   conectar();
   conectarAcerca(inicial);
   conectarOffice(inicial.tipos);
+  // La firma de Office solo está disponible en Windows por ahora.
+  $("abrir-office").hidden = !inicial.office;
   if (inicial.documento) recibirDocumento(inicial);
   else ir("inicio");
   if (inicial.aviso) mostrarError("error-inicio", inicial.aviso);

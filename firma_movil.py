@@ -16,6 +16,7 @@ from aviso_pdf import PDFIUM, ZONA, DatosAviso, Diseno, exportar_aviso, huella_d
 from firma_visible import RAIZ_NACIONAL, datos_certificado
 from firmar_pdf import definir_productor, load_certs_from_pemder, publicar_copia
 from gaudi_etiquetas import politica_gaudi
+from plataforma import ES_WINDOWS, SIN_CONSOLA, carpeta_datos, mostrar_en_carpeta
 from pyhanko.pdf_utils import generic
 from pyhanko.pdf_utils.incremental_writer import IncrementalPdfFileWriter
 from pyhanko.pdf_utils.reader import PdfFileReader
@@ -66,11 +67,6 @@ class IdentidadMovil:
         return self.tipo == datos.tipo_identificacion and esperada == firmada and (
             normalizar(self.nombre) == normalizar(datos.nombre)
         )
-
-
-def carpeta_datos():
-    """Carpeta local de la cuenta. Fuera de Windows solo sirve para desarrollar la interfaz."""
-    return Path(os.environ.get("LOCALAPPDATA") or Path.home() / ".local" / "share") / "eSign"
 
 
 def cargar_identidad(ruta=None):
@@ -183,14 +179,14 @@ def preparar_para_gaudi(contenido, indice, recuadro, diseno: Diseno, identidad, 
 
 
 def _ejecutar_gaudi(comando, entorno=None):
-    if os.name != "nt":
+    if not ES_WINDOWS:
         return False
     windows = Path(os.environ["WINDIR"])
     powershell = windows / "System32" / "WindowsPowerShell" / "v1.0" / "powershell.exe"
     try:
         resultado = subprocess.run(
             [str(powershell), "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", comando],
-            env=entorno, capture_output=True, timeout=15, creationflags=subprocess.CREATE_NO_WINDOW,
+            env=entorno, capture_output=True, timeout=15, creationflags=SIN_CONSOLA,
         )
         if resultado.returncode == 0:
             return True
@@ -208,10 +204,9 @@ def iniciar_gaudi(archivo):
     entorno["FIRMA_PDF_GAUDI"] = str(archivo)
     if _ejecutar_gaudi(ACCION_GAUDI, entorno):
         return True
-    if os.name == "nt":
-        explorador = Path(os.environ["WINDIR"]) / "explorer.exe"
+    if ES_WINDOWS:
         try:
-            subprocess.Popen(f'"{explorador}" /select,"{archivo}"')
+            mostrar_en_carpeta(archivo)
         except OSError:
             pass  # La interfaz también muestra la ruta de la copia.
     return False
