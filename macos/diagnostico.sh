@@ -61,6 +61,28 @@ describir_app() {
     echo "Chip: $(sysctl -n machdep.cpu.brand_string 2>/dev/null) ($(uname -m))"
     echo "Rosetta instalado: $([ -f /Library/Apple/usr/libexec/oah/libRosettaRuntime ] && echo sí || echo no)"
 
+    titulo "eSign"
+    instalada=no
+    for app in /Applications/eSign.app "$HOME/Applications/eSign.app"; do
+        [ -d "$app" ] || continue
+        instalada=sí
+        printf '### %s\n\n' "$app"
+        clave_plist "$app/Contents/Info.plist" CFBundleShortVersionString
+        clave_plist "$app/Contents/Info.plist" LSMinimumSystemVersion
+        arquitectura "$app/Contents/MacOS/eSign"
+        echo "Firma local: $(codesign --verify --deep --strict "$app" 2>&1 && echo válida)"
+        if xattr -p com.apple.quarantine "$app" >/dev/null 2>&1; then echo "Cuarentena: sí"; else echo "Cuarentena: no"; fi
+        echo "Gatekeeper: $(spctl --assess --type execute "$app" 2>&1 | head -1)"
+        echo
+    done
+    [ "$instalada" = no ] && echo "eSign no está en Aplicaciones."
+    datos="$HOME/Library/Application Support/eSign"
+    if [ -d "$datos" ]; then
+        echo "Archivos de configuración: $(find "$datos" -maxdepth 1 -type f -exec basename {} \; | sort | tr '\n' ' ')"
+    fi
+    # Solo la cantidad: los nombres de las copias son los de los documentos.
+    [ -d "$HOME/eSign/GAUDI" ] && echo "Copias para GAUDI pendientes: $(find "$HOME/eSign/GAUDI" -mindepth 1 -maxdepth 1 | wc -l | tr -d ' ')"
+
     titulo "Paquetes de firma digital instalados"
     pkgutil --pkgs | grep -iE 'firma|gaudi|bccr|athena|idemia|oberthur|scm|idprime|safenet|gemalto|thales|cert' || echo "Ninguno encontrado"
 
