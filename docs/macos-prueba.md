@@ -1,0 +1,79 @@
+# Prueba de eSign en Mac
+
+Gracias por probar eSign en tu Mac. Vas a instalar la app, firmar este mismo documento con tu tarjeta y con GAUDI, y comprobar las firmas en el validador del BCCR. Te va a tomar unos 20 minutos.
+
+## Antes de empezar
+
+- **Un Mac con chip de Apple y macOS 15 o posterior.** Para verlo, abrí el menú Apple › **Acerca de esta Mac**. Tiene que decir **Chip Apple M1** o posterior, y **macOS Sequoia 15** o posterior.
+- **El software oficial de Firma Digital para Mac**, el instalador **Usuarios MAC** de [Soporte Firma Digital](https://edigital.soportefirmadigital.com/sfdj/index?lang=es). Trae el controlador de la tarjeta y el Agente GAUDI.
+- **Tu tarjeta de firma digital, el lector y el PIN.**
+- **Tu teléfono con GAUDI** activado, para la segunda firma.
+- **Este PDF guardado en tu Mac**, por ejemplo en Documentos.
+
+## 1. Descargar e instalar
+
+1. Abrí la página de la versión de prueba: [github.com/reiterstahl/esign/releases/tag/v1.2.0](https://github.com/reiterstahl/esign/releases/tag/v1.2.0).
+2. En **Assets**, descargá **eSign-macOS.dmg**.
+3. Abrí el archivo descargado y arrastrá **eSign** a la carpeta **Aplicaciones**.
+
+## 2. Abrir eSign la primera vez
+
+eSign no está notarizado por Apple, así que la primera vez macOS pide tu permiso. Es un paso único.
+
+1. Abrí **eSign** desde Aplicaciones. macOS avisa que no puede abrirlo: elegí **OK**. No elijas **Trasladar a la papelera**.
+2. Abrí el menú Apple › **Configuración del Sistema** › **Privacidad y seguridad**.
+3. Bajá hasta **Seguridad**. Junto al aviso sobre eSign, hacé clic en **Abrir de todos modos** y confirmá con tu contraseña o con Touch ID.
+4. Si macOS vuelve a preguntar, elegí **Abrir**.
+
+El botón **Abrir de todos modos** aparece durante cerca de una hora después del primer intento. Si no lo ves, volvé a abrir eSign y repetí desde el paso 2.
+
+Si eSign muestra **Falta el software de Firma Digital**, instalá **Usuarios MAC** y volvé a abrirlo.
+
+## 3. Primera firma: con la tarjeta
+
+1. Conectá el lector y poné la tarjeta.
+2. En eSign, elegí **Abrir PDFs** y abrí este documento.
+3. Elegí un aviso en **Elegí tu aviso**. Arrastralo hasta el recuadro **Firma 1 · Tarjeta**, en la última página. Para agrandarlo o achicarlo, estiralo desde la esquina.
+4. En **Firmar con**, elegí **Tarjeta** y luego **Continuar con la tarjeta**.
+5. Revisá que aparezcan tu nombre y tu identificación. Escribí el PIN y elegí **Firmar PDF**.
+
+eSign guarda la copia firmada junto al original, con el nombre terminado en **-firmado.pdf**.
+
+## 4. Segunda firma: con GAUDI
+
+Esta firma va sobre la copia que ya firmaste con la tarjeta, así el documento final lleva las dos.
+
+1. Retirá la tarjeta del lector.
+2. En eSign, elegí **Agregar PDFs** y abrí la copia terminada en **-firmado.pdf**.
+3. Arrastrá el aviso hasta el recuadro **Firma 2 · GAUDI**.
+4. En **Firmar con**, elegí **GAUDI** y continuá.
+5. Escribí tu nombre tal como aparece en el certificado, el tipo de documento y el número.
+6. Si eSign te lo pide, abrí el **Agente GAUDI** desde la barra de menús y elegí **Conectar**. También podés usar **Control + Option + C**. Continuá cuando el agente diga **Conectado (Móvil)**.
+7. eSign prepara una copia y la muestra en el Finder. En el agente, elegí **Firmar** (**Control + Option + F**), arrastrá esa copia y aprobá en tu teléfono.
+8. Guardá la copia firmada por el agente en la misma carpeta en que eSign la dejó. eSign la detecta, la comprueba y la deja junto al original.
+
+## 5. Comprobar en el BCCR
+
+1. Abrí el [validador de documentos del BCCR](https://www.centraldirecto.fi.cr/Sitio/FVA_ValidarDocumentoPublico/ValidarDocumentoPublico).
+2. Subí la copia final, la que lleva las dos firmas.
+3. Tienen que aparecer las dos firmas como válidas. Sacá una captura del resultado.
+
+## Qué enviar y qué no
+
+Enviá solo a la persona que te pidió la prueba, por un canal privado:
+
+- La copia final con las dos firmas. Si alguna firma no se completó, enviá la copia que sí se firmó.
+- La captura del validador.
+- Lo que te llamó la atención: pasos confusos, mensajes raros, cuánto tardó.
+
+El PDF firmado contiene tu certificado, con tu nombre y tu número de identificación. No lo publiques ni lo subas a GitHub.
+
+Nunca envíes tu PIN, fotos de la tarjeta, códigos de tu teléfono ni la contraseña de tu Mac. Nadie te los va a pedir.
+
+## Si algo falla
+
+1. Sacá una captura del mensaje de error.
+2. Descargá **diagnostico.sh** de la misma página de la versión de prueba, en **Assets**.
+3. Abrí la app **Terminal**, escribí `bash ~/Downloads/diagnostico.sh` y presioná Enter.
+
+El diagnóstico solo lee: no instala ni cambia nada, y no abre la tarjeta. Deja el informe **eSign-diagnostico.txt** en el Escritorio, sin tu nombre de cuenta ni tu carpeta personal. Revisalo y envialo junto con la captura.
