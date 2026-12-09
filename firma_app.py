@@ -42,7 +42,7 @@ from firma_visible import RAIZ_NACIONAL, AvisoVisible, TarjetaNoDisponible, dato
 from firmar_pdf import firmar_con_pkcs11, load_certs_from_pemder, publicar_copia
 from plataforma import (
     ES_MACOS, OFFICE_DISPONIBLE, SISTEMA, abrir_archivo, carpeta_datos, conservar_zona_windows,
-    controladores_pkcs11, icono_ventana, leer_zona_windows, mostrar_en_carpeta, preparar_proceso,
+    controladores_pkcs11, icono_ventana, leer_zona_windows, mostrar_en_carpeta, preparar_proceso, traer_al_frente,
 )
 
 
@@ -144,9 +144,10 @@ def _responder(metodo):
 class Aplicacion:
     """pywebview publica los métodos sin guion bajo y llama a cada uno en su propio hilo."""
 
-    def __init__(self, modulo=None, archivo=None, *, version=None, comprobar_actualizaciones=None):
+    def __init__(self, modulo=None, archivo=None, *, version=None, comprobar_actualizaciones=None, buzon=None):
         self._modulo = modulo
         self._archivo_inicial = archivo
+        self._buzon = buzon
         self._ventana = None
         self._documento = None
         self._contenido = None
@@ -234,14 +235,40 @@ class Aplicacion:
                   "sistema": SISTEMA, "requisitos": self._requisitos()}
         if self._aviso_personal:
             estado["avisoPersonal"] = self._aviso_personal.nombre
-        if self._archivo_inicial is not None:
-            ruta, self._archivo_inicial = self._archivo_inicial, None
+        iniciales = [self._archivo_inicial] if self._archivo_inicial is not None else []
+        self._archivo_inicial = None
+        if self._buzon is not None:
+            # Los PDF que otros arranques mandaron mientras la ventana cargaba se abren junto con el inicial.
+            iniciales += self._buzon.pendientes()
+            self._buzon.entregar_a(self._recibir)
+        if iniciales:
             try:
                 with self._operacion():
-                    estado |= self._agregar_pdfs([ruta])
+                    estado |= self._agregar_pdfs(iniciales)
             except (OSError, ValueError, pdfium.PdfiumError) as error:
                 estado["aviso"] = _mensaje(error)
         return estado
+
+    def _ocupada(self):
+        return self._ocupado.locked() or self._sesion is not None
+
+    def _recibir(self, rutas):
+        """PDF que llegan desde el Explorador con eSign abierto. Esperan si hay una firma en curso."""
+        traer_al_frente()
+        if not rutas:
+            return
+        while True:
+            while self._ocupada():
+                sleep(0.5)
+            try:
+                with self._operacion():
+                    respuesta = self._agregar_pdfs(rutas)
+            except (OSError, ValueError, pdfium.PdfiumError) as error:
+                if self._ocupada():
+                    continue
+                respuesta = {"error": _mensaje(error)}
+            break
+        self._avisar("abierto", respuesta)
 
     @_responder
     def elegir_pdf(self):
@@ -789,14 +816,14 @@ class Aplicacion:
         self._ventana.dom.document.events.drop += DOMEventHandler(self._soltar, prevent_default=True)
 
 
-def main(*, version=None, comprobar_actualizaciones=None):
+def main(*, version=None, comprobar_actualizaciones=None, buzon=None):
     programa = argparse.ArgumentParser(description="eSign con tarjeta o GAUDI y aviso visible.")
     programa.add_argument("archivo", type=Path, nargs="?", help="PDF para abrir al iniciar.")
     programa.add_argument("--modulo", type=Path, help="Ruta a un módulo PKCS#11 alternativo.")
     programa.add_argument("--depurar", action="store_true", help="Abrir las herramientas de desarrollo.")
     args = programa.parse_args()
     aplicacion = Aplicacion(args.modulo, args.archivo and args.archivo.resolve(), version=version,
-                            comprobar_actualizaciones=comprobar_actualizaciones)
+                            comprobar_actualizaciones=comprobar_actualizaciones, buzon=buzon)
     ventana = webview.create_window(
         "eSign", str(WEB / "index.html"), js_api=aplicacion, width=1280, height=860, min_size=(820, 620),
         background_color="#DFE4DF",

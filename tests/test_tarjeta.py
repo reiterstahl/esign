@@ -1,6 +1,7 @@
 from contextlib import contextmanager, ExitStack
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from threading import Thread
 from types import SimpleNamespace
 import unittest
 from unittest.mock import AsyncMock, Mock, patch
@@ -120,6 +121,33 @@ class PruebasTarjeta(unittest.TestCase):
         self.assertNotIn("datos del controlador", respuesta["error"])
         self.assertEqual(token.intentos_pin, 1)
         self.firmar_pdf.assert_not_awaited()
+
+    def test_al_abrir_se_suman_los_pdf_que_mando_el_explorador(self):
+        otro = self.origen.with_name("otro.pdf")
+        otro.write_bytes(self.original)
+        buzon = Mock(pendientes=Mock(return_value=[str(otro)]))
+        app = firma_app.Aplicacion(archivo=self.origen, buzon=buzon)
+        app._ventana = Mock()
+        estado = app.iniciar()
+        self.assertEqual([doc["nombre"] for doc in estado["documentos"]], ["original.pdf", "otro.pdf"])
+        buzon.entregar_a.assert_called_once_with(app._recibir)
+
+    def test_pdf_del_explorador_espera_a_que_termine_la_firma(self):
+        otro = self.origen.with_name("otro.pdf")
+        otro.write_bytes(self.original)
+        avisos = []
+        self.app._avisar = lambda evento, detalle: avisos.append((evento, detalle))
+        self.app._ocupado.acquire()
+        hilo = Thread(target=self.app._recibir, args=([str(otro)],))
+        hilo.start()
+        hilo.join(0.2)
+        self.assertEqual(avisos, [])
+        self.app._ocupado.release()
+        hilo.join(5)
+        self.assertFalse(hilo.is_alive())
+        [(evento, detalle)] = avisos
+        self.assertEqual(evento, "abierto")
+        self.assertEqual([doc["nombre"] for doc in detalle["documentos"]], ["otro.pdf"])
 
     def test_lote_conserva_copias_si_se_pierde_la_tarjeta(self):
         otro = self.origen.with_name("otro.pdf")

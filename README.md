@@ -84,11 +84,13 @@ Desde eSign 1.0.2, un complemento de aviso personal aparece en **Elegí tu aviso
 
 Si el instalador no encuentra un controlador compatible ni el Agente GAUDI, te ofrece abrir el portal oficial. Después de instalar lo que falta, volvé a ejecutarlo.
 
+El instalador también agrega **Firmar con eSign** al clic derecho de los PDF en el Explorador, y eSign a **Abrir con**. En Windows 11 la entrada está en **Mostrar más opciones**. No cambia el programa con el que se abren tus PDF. Al desinstalar eSign se quitan las dos.
+
 En **Acerca de eSign** (el botón ⓘ de la barra), eSign consulta si hay una versión nueva. Podés desactivar **Instalar actualizaciones automáticamente**. eSign te seguirá avisando en ese diálogo y ofrecerá el instalador para actualizar cuando querás.
 
 ## Firmar varios PDFs
 
-Seleccioná varios archivos al abrir o usá **Agregar PDFs**. Elegí cada documento en la lista, ubicá su aviso en la página que querás y pulsá **Guardar posición**. Cuando todos estén listos, elegí tarjeta o GAUDI y pulsá **Firmar todos**.
+Seleccioná varios archivos al abrir o usá **Agregar PDFs**. En el Explorador también podés seleccionar varios PDF y elegir **Firmar con eSign**: si eSign ya está abierto, los suma a esa ventana. Elegí cada documento en la lista, ubicá su aviso en la página que querás y pulsá **Guardar posición**. Cuando todos estén listos, elegí tarjeta o GAUDI y pulsá **Firmar todos**.
 
 Con tarjeta ingresás el PIN una vez. Con GAUDI, conectate al seleccionar ese método. Aprobá cada PDF en el teléfono, cerrá el aviso de éxito del Agente y elegí **Enviar el siguiente PDF**. Cada copia firmada se guarda junto a su PDF original.
 
@@ -274,6 +276,8 @@ flowchart TB
 | [`aviso_fractales.py`](aviso_fractales.py), [`aviso_cielo.py`](aviso_cielo.py) | Conjuntos de Mandelbrot y Julia, y posición de las estrellas |
 | [`datos/`](datos) | Estrellas y líneas de constelaciones del aviso Cielo |
 | [`inicio_firma.py`](inicio_firma.py) | Entrada del ejecutable y actualizaciones |
+| [`menu_windows.py`](menu_windows.py) | **Firmar con eSign** y **Abrir con** en el Explorador |
+| [`reenvio.py`](reenvio.py) | Pasa los PDF de un segundo arranque a la ventana abierta |
 | [`web/`](web) | Interfaz, logos y fuentes |
 | [`windows/`](windows) | Lanzador, instalador y empaquetado |
 

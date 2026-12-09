@@ -183,6 +183,48 @@ def avisar(mensaje, titulo="eSign"):
         print(mensaje, file=sys.stderr)
 
 
+def permitir_primer_plano():
+    """Deja que la ventana ya abierta pase al frente cuando este proceso le entrega un PDF."""
+    if ES_WINDOWS:
+        import ctypes
+        ASFW_ANY = -1
+        ctypes.windll.user32.AllowSetForegroundWindow(ASFW_ANY)
+
+
+def traer_al_frente():
+    """Restaura y activa la ventana principal de este proceso (Windows)."""
+    if not ES_WINDOWS:
+        return
+    import ctypes
+    from ctypes import wintypes
+
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+    user32.IsWindowVisible.argtypes = [wintypes.HWND]
+    user32.GetWindow.argtypes = [wintypes.HWND, wintypes.UINT]
+    user32.GetWindow.restype = wintypes.HWND
+    user32.IsIconic.argtypes = [wintypes.HWND]
+    user32.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
+    user32.SetForegroundWindow.argtypes = [wintypes.HWND]
+    GW_OWNER, SW_RESTORE = 4, 9
+    ventanas = []
+
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def revisar(ventana, _):
+        proceso = wintypes.DWORD()
+        user32.GetWindowThreadProcessId(ventana, ctypes.byref(proceso))
+        if proceso.value == os.getpid() and user32.IsWindowVisible(ventana) and not user32.GetWindow(ventana, GW_OWNER):
+            ventanas.append(ventana)
+            return False
+        return True
+
+    user32.EnumWindows(revisar, 0)
+    for ventana in ventanas:
+        if user32.IsIconic(ventana):
+            user32.ShowWindow(ventana, SW_RESTORE)
+        user32.SetForegroundWindow(ventana)
+
+
 def preparar_proceso():
     """Ajustes del proceso antes de crear la ventana."""
     if ES_MACOS:

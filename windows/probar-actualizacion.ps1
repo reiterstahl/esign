@@ -14,6 +14,19 @@ $aviso = Join-Path $perfil 'aviso-personal.json'
 $preferencia = Join-Path $perfil 'actualizaciones.json'
 
 New-Item -ItemType Directory -Path $pruebas -Force | Out-Null
+function Comprobar-Menu($momento) {
+    $comando = '"{0}" "%1"' -f [IO.Path]::GetFullPath($exe)
+    $clases = 'HKCU:\Software\Classes'
+    foreach ($clave in 'SystemFileAssociations\.pdf\shell\eSign.Firmar\command', 'eSign.PDF\shell\open\command') {
+        $valor = (Get-ItemProperty -LiteralPath (Join-Path $clases $clave) -ErrorAction SilentlyContinue).'(default)'
+        if ($valor -ine $comando) { throw "Falta «Firmar con eSign» $momento ($clave = $valor)." }
+    }
+    if ($null -eq (Get-ItemProperty -LiteralPath (Join-Path $clases '.pdf\OpenWithProgids')).'eSign.PDF') {
+        throw "Falta eSign en «Abrir con» $momento."
+    }
+    Write-Output "«Firmar con eSign» y «Abrir con» quedaron registrados $momento."
+}
+
 Copy-Item -LiteralPath (Join-Path $raiz 'dist/eSign') -Destination $aplicacion -Recurse
 $distribucion = Join-Path $aplicacion '_internal/distribucion.json'
 $canalPublico = (Get-Content -LiteralPath $distribucion -Raw | ConvertFrom-Json).actualizaciones
@@ -34,6 +47,7 @@ $proceso = Start-Process -FilePath $setup -ArgumentList '--silent' -PassThru -Wa
 if ($proceso.ExitCode -ne 0 -or !(Test-Path -LiteralPath $exe)) {
     throw "Falló la instalación de la primera versión ($($proceso.ExitCode))."
 }
+Comprobar-Menu 'al instalar'
 
 New-Item -ItemType Directory -Path $perfil -Force | Out-Null
 Set-Content -LiteralPath $aviso -Value '{"version":1,"nombre":"Prueba local"}' -Encoding utf8
@@ -95,6 +109,26 @@ Procesos-Instalados | ForEach-Object {
     Stop-Process -Id $_.Id -Force
     $_.WaitForExit()
 }
+Comprobar-Menu 'después de actualizar'
+
+# Con eSign abierto, el arranque que lanza el Explorador debe pasarle el PDF a esa ventana y terminar. Si no lo
+# logra, muestra un aviso modal y no termina: el límite de tiempo lo detecta.
+$clave = Join-Path $perfil 'instancia.clave'
+Remove-Item -LiteralPath $clave -Force -ErrorAction SilentlyContinue
+$ventana = Start-Process -FilePath $exe -PassThru
+$limite = (Get-Date).AddSeconds(60)
+while (!(Test-Path -LiteralPath $clave) -and (Get-Date) -lt $limite) { Start-Sleep -Milliseconds 500 }
+if (!(Test-Path -LiteralPath $clave)) { throw 'La ventana de eSign no abrió el canal para recibir PDF.' }
+$segundo = Start-Process -FilePath $exe -ArgumentList ('"{0}"' -f (Join-Path $pruebas 'recibido.pdf')) -PassThru
+if (!$segundo.WaitForExit(30000)) {
+    $segundo.Kill()
+    throw 'El segundo arranque no pudo pasarle el PDF a la ventana abierta.'
+}
+if ($segundo.ExitCode -ne 0 -or $ventana.HasExited) {
+    throw "El segundo arranque terminó con $($segundo.ExitCode) o cerró la ventana abierta."
+}
+Write-Output 'El segundo arranque le pasó el PDF a la ventana abierta.'
+Procesos-Instalados | ForEach-Object { Stop-Process -Id $_.Id -Force; $_.WaitForExit() }
 
 if ($canalPublico -match '^https?://') {
     $manifiesto = Join-Path $pruebas 'releases-publico.json'

@@ -12,7 +12,9 @@ from urllib.parse import urlsplit
 import velopack
 
 from actualizaciones import NOMBRE_FIRMA, NOMBRE_MANIFIESTO, AvanceDescarga, Publicacion, automaticas
-from plataforma import SIN_CONSOLA, avisar, carpeta_datos, instancia
+import menu_windows
+from plataforma import SIN_CONSOLA, avisar, carpeta_datos, instancia, permitir_primer_plano
+from reenvio import Buzon, enviar
 
 
 CONFIGURACION = Path(__file__).with_name("distribucion.json")
@@ -150,8 +152,54 @@ def _registrar(datos, mensaje, *argumentos):
         manejador.close()
 
 
+# Hooks de Velopack: corren en un proceso aparte al instalar, actualizar o desinstalar. Un fallo acá no debe
+# impedir ninguna de esas operaciones; al abrir eSign se intenta de nuevo.
+def _registrar_menu(*_):
+    try:
+        if (ejecutable := menu_windows.instalacion_velopack()) is not None:
+            menu_windows.registrar(ejecutable)
+    except Exception:
+        pass
+
+
+def _quitar_menu(*_):
+    try:
+        menu_windows.eliminar()
+    except Exception:
+        pass
+
+
+def _asegurar_menu(datos):
+    # Respaldo de los hooks de Velopack: repara las entradas del Explorador si faltan o quedaron viejas.
+    try:
+        if (ejecutable := menu_windows.instalacion_velopack()) is not None:
+            menu_windows.asegurar(ejecutable)
+    except Exception as error:
+        _registrar(datos, "No se pudo registrar «Firmar con eSign» (%s: %s).", type(error).__name__, error)
+
+
+def _pdfs_de(argumentos):
+    return [str(Path(argumento).resolve()) for argumento in argumentos
+            if not argumento.startswith("-") and argumento.lower().endswith(".pdf")]
+
+
+def _pasar_a_la_ventana_abierta(datos, argumentos):
+    rutas = _pdfs_de(argumentos)
+    permitir_primer_plano()
+    if enviar(datos, rutas, espera=30 if rutas else 5):
+        return
+    if rutas:
+        avisar("No se pudo pasar el PDF a la ventana de eSign que ya está abierta. Arrastralo a esa ventana.")
+    else:
+        avisar("eSign ya está abierto.")
+
+
 def iniciar():
-    velopack.App().set_auto_apply_on_startup(False).run()
+    (velopack.App().set_auto_apply_on_startup(False)
+     .on_after_install_fast_callback(_registrar_menu)
+     .on_after_update_fast_callback(_registrar_menu)
+     .on_before_uninstall_fast_callback(_quitar_menu)
+     .run())
     configuracion = json.loads(CONFIGURACION.read_text(encoding="utf-8-sig"))
     argumentos = sys.argv[1:]
     if argumentos == ["--version"]:
@@ -179,7 +227,7 @@ def iniciar():
         return main(version=configuracion["version"])
     with instancia(datos) as disponible:
         if not disponible:
-            avisar("eSign ya está abierto.")
+            _pasar_a_la_ventana_abierta(datos, argumentos)
             return 0
         busqueda = BusquedaActualizaciones()
         try:
@@ -192,7 +240,14 @@ def iniciar():
         except Exception:
             # Una caída del canal no impide iniciar el firmador.
             pass
-        return main(version=configuracion["version"], comprobar_actualizaciones=busqueda.comprobar)
+        _asegurar_menu(datos)
+        try:
+            buzon = Buzon(datos)
+        except Exception as error:
+            # Sin buzón, eSign funciona igual: solo no recibe PDF de otro arranque.
+            _registrar(datos, "No se pudo abrir el canal entre ventanas (%s: %s).", type(error).__name__, error)
+            buzon = None
+        return main(version=configuracion["version"], comprobar_actualizaciones=busqueda.comprobar, buzon=buzon)
 
 
 if __name__ == "__main__":
