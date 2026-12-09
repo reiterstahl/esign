@@ -45,7 +45,8 @@ class PruebasRegistro(unittest.TestCase):
         self.assertEqual(self._valor(menu_windows.VERBO + r"\command"), comando)
         self.assertEqual(self._valor(menu_windows.PROGID + r"\shell\open\command"), comando)
         self.assertEqual(self._valor(menu_windows.APLICACION, "FriendlyAppName"), "eSign")
-        self.assertEqual(self._valor(menu_windows.ABRIR_CON, menu_windows.PROGID), b"")
+        # winreg entrega None para un REG_NONE vacío.
+        self.assertIn(self._valor(menu_windows.ABRIR_CON, menu_windows.PROGID), (None, b""))
         self.assertTrue(menu_windows.registrado(self.exe, self.base))
 
     def test_asegurar_solo_escribe_si_falta_o_cambio_la_ruta(self):
@@ -72,7 +73,7 @@ class PruebasRegistro(unittest.TestCase):
                 winreg.OpenKey(winreg.HKEY_CURRENT_USER, f"{self.base}\\{ruta}")
         with self.assertRaises(FileNotFoundError):
             self._valor(menu_windows.ABRIR_CON, menu_windows.PROGID)
-        self.assertEqual(self._valor(menu_windows.ABRIR_CON, "Otro.PDF"), b"")
+        self.assertIn(self._valor(menu_windows.ABRIR_CON, "Otro.PDF"), (None, b""))
         self.assertEqual(self._valor(r"SystemFileAssociations\.pdf\shell\Otro"), "Otro programa")
 
 

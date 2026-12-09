@@ -21,7 +21,7 @@ function Comprobar-Menu($momento) {
         $valor = (Get-ItemProperty -LiteralPath (Join-Path $clases $clave) -ErrorAction SilentlyContinue).'(default)'
         if ($valor -ine $comando) { throw "Falta «Firmar con eSign» $momento ($clave = $valor)." }
     }
-    if ($null -eq (Get-ItemProperty -LiteralPath (Join-Path $clases '.pdf\OpenWithProgids')).'eSign.PDF') {
+    if ((Get-Item -LiteralPath (Join-Path $clases '.pdf\OpenWithProgids')).GetValueNames() -notcontains 'eSign.PDF') {
         throw "Falta eSign en «Abrir con» $momento."
     }
     Write-Output "«Firmar con eSign» y «Abrir con» quedaron registrados $momento."
