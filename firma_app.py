@@ -18,6 +18,10 @@ import webbrowser
 from zipfile import is_zipfile
 
 import pkcs11
+from pyhanko.sign.general import SigningError
+from pyhanko_certvalidator.errors import (
+    ExpiredError, InsufficientRevinfoError, NotYetValidError, PathBuildingError, PathValidationError, RevokedError,
+)
 import pypdfium2 as pdfium
 import webview
 from webview.dom import DOMEventHandler
@@ -61,11 +65,43 @@ def _mensaje(error):
     return str(error) or type(error).__name__
 
 
+class CertificadoNoValidado(ValueError):
+    """El certificado de la tarjeta no pasó la validación previa a la firma."""
+
+    def __init__(self, mensaje, *, actualizar_software=False):
+        super().__init__(mensaje)
+        self.actualizar_software = actualizar_software
+
+
+def _certificado_no_validado(error):
+    """Explica en español por qué pyHanko no validó el certificado de la tarjeta, o None si el error es otro."""
+    motivo = error
+    while motivo is not None and not isinstance(motivo, (PathBuildingError, PathValidationError)):
+        motivo = motivo.__cause__
+    if motivo is None:
+        return None
+    if isinstance(motivo, RevokedError):
+        return CertificadoNoValidado("El certificado de la tarjeta está revocado y ya no sirve para firmar.")
+    if isinstance(motivo, ExpiredError):
+        return CertificadoNoValidado("El certificado de la tarjeta venció.")
+    if isinstance(motivo, NotYetValidError):
+        return CertificadoNoValidado("El certificado de la tarjeta todavía no es válido. Revisá la fecha y la hora del equipo.")
+    if isinstance(motivo, InsufficientRevinfoError):
+        return CertificadoNoValidado("No se pudo comprobar la vigencia del certificado. Revisá la conexión a internet y volvé a intentar.")
+    # Sin la cadena completa del certificado: suele pasar con controladores viejos de la tarjeta.
+    return CertificadoNoValidado(
+        "No se pudo validar el certificado de la tarjeta. Suele pasar cuando el software de Firma Digital está "
+        "desactualizado: instalá la versión más reciente desde Soporte Firma Digital, reiniciá el equipo y volvé a "
+        "intentar.", actualizar_software=True)
+
+
 def _respuesta_error(error):
     motivo = error
     while motivo is not None:
         if isinstance(motivo, TarjetaNoDisponible):
             return {"error": str(motivo), "revisarTarjeta": True}
+        if isinstance(motivo, CertificadoNoValidado):
+            return {"error": str(motivo), "actualizarSoftware": motivo.actualizar_software}
         if isinstance(motivo, pkcs11.PinIncorrect):
             return {"error": "El PIN es incorrecto. Revisalo antes de volver a intentar.", "pinIncorrecto": True}
         if isinstance(motivo, (pkcs11.PinInvalid, pkcs11.PinLenRange)):
@@ -355,8 +391,13 @@ class Aplicacion:
         anterior = self._tarjeta.configuracion.signing_certificate
         if tarjeta.configuracion.signing_certificate.dump() != anterior.dump():
             raise TarjetaNoDisponible("La tarjeta cambió. Volvé a detectarla y revisá los datos del certificado.")
-        asyncio.run(firmar_con_pkcs11(contenido, destino, razon, tarjeta.configuracion, pin, raices,
-                                     aviso=aviso, avance=avance, token=tarjeta.token, zona_windows=leer_zona_windows(origen)))
+        try:
+            asyncio.run(firmar_con_pkcs11(contenido, destino, razon, tarjeta.configuracion, pin, raices, aviso=aviso,
+                                         avance=avance, token=tarjeta.token, zona_windows=leer_zona_windows(origen)))
+        except SigningError as error:
+            if (explicacion := _certificado_no_validado(error)) is not None:
+                raise explicacion from error
+            raise
 
     @_responder
     def proponer_destino(self):

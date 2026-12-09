@@ -143,3 +143,49 @@ class PruebasTarjeta(unittest.TestCase):
         self.assertTrue(self.origen.with_name("original-firmado.pdf").is_file())
         self.assertFalse(otro.with_name("otro-firmado.pdf").exists())
         self.assertEqual(token.intentos_pin, 1)
+
+
+def fallo_de_validacion(clase):
+    """El SigningError que levanta pyHanko cuando no valida el certificado de la tarjeta."""
+    motivo = clase.__new__(clase)
+    Exception.__init__(motivo, "detalle")
+    try:
+        raise firma_app.SigningError("The signer's certificate could not be validated") from motivo
+    except firma_app.SigningError as error:
+        return error
+
+
+class PruebasCertificadoNoValidado(unittest.TestCase):
+    def respuesta(self, clase):
+        explicacion = firma_app._certificado_no_validado(fallo_de_validacion(clase))
+        return firma_app._respuesta_error(explicacion)
+
+    def test_sin_cadena_sugiere_actualizar_el_software(self):
+        respuesta = self.respuesta(firma_app.PathBuildingError)
+        self.assertTrue(respuesta["actualizarSoftware"])
+        self.assertIn("Soporte Firma Digital", respuesta["error"])
+
+    def test_explica_los_motivos_conocidos_sin_culpar_al_software(self):
+        for clase, texto in ((firma_app.RevokedError, "revocado"), (firma_app.ExpiredError, "venció"),
+                             (firma_app.NotYetValidError, "fecha y la hora"),
+                             (firma_app.InsufficientRevinfoError, "conexión a internet")):
+            with self.subTest(clase=clase.__name__):
+                respuesta = self.respuesta(clase)
+                self.assertIn(texto, respuesta["error"])
+                self.assertFalse(respuesta["actualizarSoftware"])
+
+    def test_otros_errores_de_firma_no_cambian(self):
+        self.assertIsNone(firma_app._certificado_no_validado(firma_app.SigningError("otro")))
+
+    def test_la_firma_entrega_la_explicacion(self):
+        aplicacion = firma_app.Aplicacion.__new__(firma_app.Aplicacion)
+        tarjeta = SimpleNamespace(configuracion=SimpleNamespace(signing_certificate=SimpleNamespace(dump=lambda: b"c")),
+                                  token=None)
+        aplicacion._tarjeta = tarjeta
+        aplicacion._leer_tarjeta = lambda: tarjeta
+        with patch("firma_app.firmar_con_pkcs11", AsyncMock(side_effect=fallo_de_validacion(firma_app.PathBuildingError))), \
+                patch("firma_app.leer_zona_windows", return_value=None), \
+                self.assertRaises(firma_app.CertificadoNoValidado) as contexto:
+            aplicacion._firmar_con_tarjeta(b"%PDF", Path("x.pdf"), None, "1234", [], aviso=None, avance=None,
+                                           origen=Path("x.pdf"))
+        self.assertTrue(contexto.exception.actualizar_software)

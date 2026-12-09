@@ -63,7 +63,8 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 .office-campos { display: grid; gap: 12px; }
 #office-campos { margin-top: 16px; }
 .acciones-office { display: flex; flex-wrap: wrap; gap: 8px; }
-.office .enlace { justify-self: start; }
+.office .enlace, #ir-soporte { justify-self: start; }
+#ir-soporte { align-self: flex-start; padding-left: 0; }
 #abrir-office { padding-inline: 12px; }
 .lote { flex: none; display: flex; align-items: center; gap: 14px; padding: 8px 20px; background: var(--panel); border-bottom: 1px solid var(--linea); }
 .lote select { width: min(420px, 48vw); }

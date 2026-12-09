@@ -491,6 +491,7 @@ function mostrarDatosTarjeta(respuesta) {
 function mostrarFalloTarjeta(respuesta) {
   const revisar = Boolean(respuesta.revisarTarjeta);
   $("revisar-tarjeta").hidden = !revisar;
+  $("ir-soporte").hidden = !respuesta.actualizarSoftware;
   $("pin").disabled = $("confirmar-tarjeta").disabled = revisar;
   $("pin").classList.toggle("mal", Boolean(respuesta.pinIncorrecto));
   mostrarError("error-tarjeta", respuesta.error);
@@ -711,7 +712,7 @@ async function firmarLoteConTarjeta(pin) {
     estado.ocupado = false;
   }
   for (const resultado of respuesta.resultados ?? []) documentos.get(resultado.id).resultado = resultado;
-  if (!respuesta.resultados?.length && (respuesta.revisarTarjeta || respuesta.pinIncorrecto)) {
+  if (!respuesta.resultados?.length && (respuesta.revisarTarjeta || respuesta.pinIncorrecto || respuesta.actualizarSoftware)) {
     ir("tarjeta");
     return mostrarFalloTarjeta(respuesta);
   }
@@ -1216,6 +1217,7 @@ function conectar() {
   $("quitar-pdf").addEventListener("click", quitarPdf);
   $("buscar-tarjeta").addEventListener("click", buscarTarjeta);
   $("revisar-tarjeta").addEventListener("click", revisarTarjeta);
+  $("ir-soporte").addEventListener("click", () => api().abrir_portal("tarjeta"));
   $("pagina-anterior").addEventListener("click", () => irPagina(estado.pagina - 1));
   $("pagina-siguiente").addEventListener("click", () => irPagina(estado.pagina + 1));
   $("alejar").addEventListener("click", () => cambiarZoom(-1));
