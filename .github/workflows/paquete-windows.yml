@@ -48,7 +48,7 @@ jobs:
           $mp = Join-Path $env:ProgramFiles 'Windows Defender\MpCmdRun.exe'
           & $mp -SignatureUpdate | Out-Null
           & $mp -Scan -ScanType 3 -File (Resolve-Path dist/eSign/eSign.exe).Path -DisableRemediation
-          Write-Output "MpCmdRun terminó con $LASTEXITCODE (0 = sin amenazas, 2 = amenaza encontrada)."
+          Write-Output "Resultado de MpCmdRun: $LASTEXITCODE (0 = sin amenazas, 2 = amenaza encontrada)."
       - name: Comprobar el ZIP portátil
         shell: powershell
         run: |
