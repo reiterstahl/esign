@@ -1,4 +1,4 @@
-param(
+﻿param(
     [ValidatePattern('^[0-9]+\.[0-9]+\.[0-9]+$')][string]$Version,
     [string]$OrigenActualizaciones = $env:ESIGN_UPDATE_SOURCE
 )
@@ -12,6 +12,24 @@ try {
     $python = Join-Path $raiz '.venv/Scripts/python.exe'
     & $python -m pip install --disable-pip-version-check -r requirements.txt 'PyInstaller==6.22.3'
     if ($LASTEXITCODE -ne 0) { throw 'No se pudieron instalar las dependencias.' }
+
+    # El arranque precompilado de PyInstaller es idéntico en miles de programas, incluido malware, y pesa en las
+    # detecciones automáticas de los antivirus (por ejemplo Bearfoos.A!ml). Se compila acá desde el código fuente.
+    $env:PYINSTALLER_COMPILE_BOOTLOADER = '1'
+    try {
+        & $python -m pip install --disable-pip-version-check --force-reinstall --no-deps --no-cache-dir `
+            --no-binary=PyInstaller 'PyInstaller==6.22.3'
+        if ($LASTEXITCODE -ne 0) { throw 'No se pudo compilar el arranque de PyInstaller. Hace falta el compilador de C++ de Visual Studio.' }
+    } finally {
+        Remove-Item Env:PYINSTALLER_COMPILE_BOOTLOADER
+    }
+    $arranque = & $python -c "import pathlib, PyInstaller; print(pathlib.Path(PyInstaller.__file__).parent / 'bootloader' / 'Windows-64bit-intel' / 'runw.exe')"
+    $huellaArranque = (Get-FileHash -LiteralPath $arranque).Hash
+    # Huella del runw.exe que trae la rueda oficial de PyInstaller 6.22.3.
+    if ($huellaArranque -eq '2291F269C3A3804FDE1079462239E09A8B32FFFBEEAA8F628A531FAF5BE77D41') {
+        throw 'Quedó instalado el arranque precompilado de PyInstaller.'
+    }
+    Write-Output "Arranque de PyInstaller compilado en este equipo: $huellaArranque"
 
     $certificado = Join-Path $raiz 'certificados/raiz-nacional-cr.pem'
     $web = Join-Path $raiz 'web'

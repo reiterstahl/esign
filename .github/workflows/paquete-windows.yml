@@ -39,6 +39,16 @@ jobs:
         env:
           ESIGN_UPDATE_SOURCE: https://github.com/reiterstahl/esign/releases/latest/download/
         run: .\windows\empaquetar.ps1
+      - name: Revisar eSign.exe con Microsoft Defender
+        # Informativo: el runner puede no tener la protección en la nube que usan las detecciones «!ml».
+        shell: powershell
+        continue-on-error: true
+        timeout-minutes: 5
+        run: |
+          $mp = Join-Path $env:ProgramFiles 'Windows Defender\MpCmdRun.exe'
+          & $mp -SignatureUpdate | Out-Null
+          & $mp -Scan -ScanType 3 -File (Resolve-Path dist/eSign/eSign.exe).Path -DisableRemediation
+          Write-Output "MpCmdRun terminó con $LASTEXITCODE (0 = sin amenazas, 2 = amenaza encontrada)."
       - name: Comprobar el ZIP portátil
         shell: powershell
         run: |
