@@ -195,3 +195,21 @@ body:not([data-pantalla="editor"]) .aviso button { display: none; }
   .grupo.final { gap: 6px; }
 }
 @media (prefers-reduced-motion: reduce) { .aviso, .pasos .ahora { animation: none !important; } }
+
+/* Mi firma */
+.mi-firma { width: min(580px, calc(100% - 32px)); }
+.mi-firma > p { margin-bottom: 8px; }
+.mi-firma #cargar-imagen-firma { margin: 6px 0 4px; padding: 0 16px; }
+.ajustes-firma { margin-top: 12px; display: flex; flex-direction: column; gap: 14px; }
+.vistas-firma { display: grid; grid-template-columns: minmax(0, 1fr) 134px; gap: 8px 12px; }
+.vistas-firma figure { margin: 0; display: flex; flex-direction: column; gap: 4px; }
+.vistas-firma img { display: block; width: 100%; background: #fff; border: 1px solid var(--linea); border-radius: 8px; }
+.vista-estandar img { aspect-ratio: 266 / 96; }
+.vista-franja img { aspect-ratio: 266 / 40; }
+.vista-cuadro { grid-row: span 2; }
+.vista-cuadro img { aspect-ratio: 1; }
+.vistas-firma figcaption { color: var(--tenue); font-size: 12px; font-weight: 600; }
+.deslizadores { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 6px 12px; font-size: 14px; font-weight: 600; }
+.deslizadores input { width: 100%; accent-color: var(--accion); }
+.abrir-mi-firma { align-self: flex-start; padding-left: 0; }
+.quitar-firma { margin-left: auto; color: var(--error); }

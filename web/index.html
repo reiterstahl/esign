@@ -67,6 +67,39 @@
   </div>
 </dialog>
 
+<dialog class="acerca mi-firma" id="mi-firma" aria-labelledby="titulo-mi-firma">
+  <h2 class="titulo" id="titulo-mi-firma">Mi firma</h2>
+  <p>Cargá una imagen de tu firma: un PNG con fondo transparente o un JPG con fondo blanco, de al menos 800 × 200 px.</p>
+  <p class="ayuda">El nombre, la identificación y la fecha los escribe eSign desde tu certificado. La imagen se guarda solo en este equipo.</p>
+  <button type="button" class="boton" id="cargar-imagen-firma">Elegir imagen</button>
+  <div class="ajustes-firma" id="ajustes-firma" hidden>
+    <div class="vistas-firma">
+      <figure class="vista-estandar"><img id="vista-firma-estandar" alt="Vista previa en formato estándar"><figcaption>Estándar</figcaption></figure>
+      <figure class="vista-cuadro"><img id="vista-firma-cuadro" alt="Vista previa en formato cuadro"><figcaption>Cuadro</figcaption></figure>
+      <figure class="vista-franja"><img id="vista-firma-franja" alt="Vista previa en formato franja"><figcaption>Franja</figcaption></figure>
+    </div>
+    <div class="bloque">
+      <div class="etiqueta" id="etiqueta-distribucion">En el formato estándar</div>
+      <div class="segmentos" id="distribucion-firma" role="group" aria-labelledby="etiqueta-distribucion">
+        <button type="button" data-valor="arriba">Firma arriba</button>
+        <button type="button" data-valor="izquierda">Firma a la izquierda</button>
+      </div>
+      <div class="ayuda">En franja la firma va a la izquierda, y en cuadro, arriba.</div>
+    </div>
+    <div class="deslizadores">
+      <label for="firma-tamano">Tamaño</label><input type="range" id="firma-tamano" min="50" max="100" step="1">
+      <label for="firma-horizontal">Horizontal</label><input type="range" id="firma-horizontal" min="0" max="100" step="1">
+      <label for="firma-vertical">Vertical</label><input type="range" id="firma-vertical" min="0" max="100" step="1">
+    </div>
+  </div>
+  <div class="error" id="error-mi-firma" role="alert" hidden></div>
+  <div class="acciones-acerca">
+    <button type="button" class="boton principal" id="guardar-mi-firma" disabled>Guardar</button>
+    <button type="button" class="enlace" id="cerrar-mi-firma">Cancelar</button>
+    <button type="button" class="enlace quitar-firma" id="quitar-mi-firma" hidden>Quitar mi firma</button>
+  </div>
+</dialog>
+
 <dialog class="acerca acceso-gaudi" id="acceso-gaudi" aria-labelledby="titulo-acceso-gaudi">
   <h2 class="titulo" id="titulo-acceso-gaudi">Conectate a GAUDI</h2>
   <p id="ayuda-reenvio-gaudi" hidden>Cerrá la solicitud anterior en el Agente si falló o ya venció.</p>
@@ -181,6 +214,7 @@
           <div class="estilos" id="estilos">
             <button type="button" class="chico" id="cambiar-fondo" hidden></button>
           </div>
+          <button type="button" class="enlace abrir-mi-firma" id="abrir-mi-firma">Cargar mi firma</button>
         </div>
         <div class="bloque">
           <div class="etiqueta" id="etiqueta-formato">Formato</div>

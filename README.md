@@ -63,6 +63,12 @@ Cada diseño toma su forma de un dato de la firma. El texto del aviso se puede s
   </tr>
 </table>
 
+### Mi firma
+
+Con **Cargar mi firma**, debajo de los diseños, podés usar la imagen de tu firma manuscrita: un PNG con fondo transparente o un JPG con fondo blanco, de al menos 800 × 200 px. La vista previa muestra los tres formatos. En el estándar elegís si la firma va arriba o a la izquierda, y en todos podés ajustar su tamaño y su posición dentro de su espacio.
+
+El nombre, la identificación y la fecha los escribe siempre eSign: con tarjeta salen del certificado, y con GAUDI, de los datos de la firma. Los datos nunca quedan tapados por la imagen. eSign vuelve a guardar la imagen sin metadatos, le quita el fondo y la deja solo en tu equipo, en la carpeta de datos de eSign.
+
 Los formatos son **estándar**, **franja** y **cuadro**. Al estirar el aviso desde la esquina, eSign elige el que mejor calza. La razón de la firma solo se muestra en el formato estándar, al firmar con tarjeta.
 
 | Acción | Con el teclado |

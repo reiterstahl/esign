@@ -1,12 +1,17 @@
 from datetime import datetime
+from io import BytesIO
 from hashlib import sha256
 import unittest
 
 import pypdfium2 as pdfium
+from pyhanko.pdf_utils.incremental_writer import IncrementalPdfFileWriter
+from pyhanko.pdf_utils.reader import PdfFileReader
 
 import aviso_formas as formas
 from aviso_dibujo import DIBUJOS, FORMATOS, Textos, _semilla_persona, dibujar_aviso
 from aviso_pdf import CEDULA_MUESTRA, NOMBRE_MUESTRA, ZONA, DatosAviso, Diseno
+from firma_propia import FirmaPropia, preparar_imagen
+from test_firma_propia import imagen
 
 
 MOMENTO = datetime(2026, 12, 3, 14, 32, 8, tzinfo=ZONA)
@@ -46,6 +51,56 @@ class PruebasAvisos(unittest.TestCase):
 
         self.assertEqual(sello(datos(b"uno")), sello(datos(b"otro")))
         self.assertNotEqual(sello(datos()), sello(datos(identificacion="1-1111-1111")))
+
+
+class PruebasMiFirma(unittest.TestCase):
+    def setUp(self):
+        self.firma = FirmaPropia(preparar_imagen(imagen()))
+
+    def _pdf(self, formato="estandar", **ajustes):
+        return dibujar_aviso(Diseno("mifirma", formato, firma_propia=self.firma.con_ajustes(ajustes)), datos())
+
+    def test_la_imagen_va_en_su_espacio_y_los_datos_los_escribe_esign(self):
+        for formato in FORMATOS:
+            for distribucion in ("arriba", "izquierda"):
+                with self.subTest(formato=formato, distribucion=distribucion):
+                    with pdfium.PdfDocument(self._pdf(formato, distribucion=distribucion)) as documento:
+                        pagina = documento[0]
+                        texto = pagina.get_textpage().get_text_range()
+                        tipos = [objeto.type for objeto in pagina.get_objects()]
+                        pagina.close()
+                    self.assertIn("Morales", texto)
+                    self.assertIn(CEDULA_MUESTRA, texto)
+                    self.assertEqual(tipos.count(pdfium.raw.FPDF_PAGEOBJ_IMAGE), 1)
+
+    def test_los_ajustes_mueven_la_imagen(self):
+        def caja(**ajustes):
+            with pdfium.PdfDocument(self._pdf(**ajustes)) as documento:
+                pagina = documento[0]
+                [objeto] = [o for o in pagina.get_objects() if o.type == pdfium.raw.FPDF_PAGEOBJ_IMAGE]
+                limites = objeto.get_bounds()
+                pagina.close()
+            return limites
+
+        izquierda, derecha = caja(tamano=0.5, horizontal=0), caja(tamano=0.5, horizontal=1)
+        self.assertLess(izquierda[0], derecha[0])
+        chica, grande = caja(tamano=0.5), caja(tamano=1)
+        self.assertLess(chica[2] - chica[0], grande[2] - grande[0])
+
+    def test_sin_firma_cargada_el_diseno_no_existe(self):
+        with self.assertRaises(ValueError):
+            Diseno("mifirma")
+
+    def test_la_imagen_pasa_a_la_apariencia_de_la_firma(self):
+        base = BytesIO()
+        with pdfium.PdfDocument.new() as nuevo:
+            nuevo.new_page(612, 792).close()
+            nuevo.save(base)
+        escritor = IncrementalPdfFileWriter(BytesIO(base.getvalue()))
+        objeto = escritor.import_page_as_xobject(PdfFileReader(BytesIO(self._pdf()))).get_object()
+        imagenes = [x.get_object() for x in objeto["/Resources"]["/XObject"].values()]
+        self.assertTrue(any(x["/Subtype"] == "/Image" and "/SMask" in x for x in imagenes))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -9,6 +9,7 @@ const ESCALA = [0.6, 2];
 const ZOOMS = [0.5, 0.75, 1, 1.25, 1.5, 2];
 const DETALLE = 1.5; // Más píxeles que la pantalla para que las líneas finas se vean como en papel.
 let revisionGaudi;
+let versionFirma = 0; // Cambia al guardar o quitar «Mi firma», para volver a pedir sus imágenes.
 let loteGaudi = null, firmaEnCurso = null, falloLote = null, seleccionFallida = null, claveListaLote = "";
 let accesoGaudi = false, alConectarGaudi = null, identidadGaudi = null;
 const documentos = new Map();
@@ -109,7 +110,7 @@ const puntos = () => window.devicePixelRatio || 1;
 const clavePersona = () => JSON.stringify([estado.gaudi ?? estado.persona, estado.documento?.version, new Date().getMinutes()]);
 
 function dibujarAvisos() {
-  const comun = [estado.fondo, estado.modo, clavePersona()].join("|");
+  const comun = [estado.fondo, estado.modo, clavePersona(), versionFirma].join("|");
   if (estado.pantalla === "inicio") {
     const o = opciones({ formato: "estandar", mostrarRazon: false });
     pedirInicio([o.estilo, comun].join("|"), o, 1.2 * puntos() * DETALLE);
@@ -1173,23 +1174,118 @@ function conectarOffice(tipos) {
   });
 }
 
+function crearEstilo(id, nombre) {
+  const boton = document.createElement("button");
+  boton.type = "button";
+  boton.className = "estilo";
+  boton.id = `estilo-${id}`;
+  boton.dataset.valor = id;
+  const marco = document.createElement("span"), etiqueta = document.createElement("span"), imagen = new Image();
+  imagen.alt = "";
+  imagen.draggable = false;
+  marco.append(imagen);
+  etiqueta.textContent = nombre;
+  boton.append(marco, etiqueta);
+  pedirEstilo[id] = cola((o, escala) => api().aviso(o, escala), (src) => { imagen.src = src; });
+  boton.addEventListener("click", () => elegir({ estilo: id }));
+  return boton;
+}
+
+// Mi firma: la imagen la carga la persona; los datos los escribe eSign.
+
+function conectarMiFirma(configurada) {
+  const dialogo = $("mi-firma"), abrir = $("abrir-mi-firma");
+  const deslizadores = { tamano: $("firma-tamano"), horizontal: $("firma-horizontal"), vertical: $("firma-vertical") };
+  let ajustes = null, pendiente = null, ajustando = false;
+  const escalaVista = () => 1.5 * puntos();
+  const marcar = (hay) => {
+    abrir.textContent = hay ? "Editar mi firma" : "Cargar mi firma";
+    $("quitar-mi-firma").hidden = !hay;
+  };
+  const mostrar = (respuesta) => {
+    if (respuesta.ajustes) {
+      ajustes = respuesta.ajustes;
+      presionar($("distribucion-firma"), ajustes.distribucion);
+      for (const [clave, campo] of Object.entries(deslizadores)) campo.value = Math.round(ajustes[clave] * 100);
+    }
+    for (const [formato, imagen] of Object.entries(respuesta.vistas ?? {})) $(`vista-firma-${formato}`).src = imagen;
+    $("ajustes-firma").hidden = !ajustes;
+    $("guardar-mi-firma").disabled = !ajustes;
+    $("cargar-imagen-firma").textContent = ajustes ? "Cambiar imagen" : "Elegir imagen";
+  };
+  // Un pedido a la vez: mientras se mueve un deslizador solo cuenta la última posición.
+  async function ajustar(cambios) {
+    if (!ajustes) return;
+    Object.assign(ajustes, cambios);
+    pendiente = { ...ajustes };
+    if (ajustando) return;
+    ajustando = true;
+    while (pendiente) {
+      const actual = pendiente;
+      pendiente = null;
+      const respuesta = await api().ajustar_mi_firma(actual, opciones(), escalaVista());
+      if (respuesta.error) mostrarError("error-mi-firma", respuesta.error);
+      else if (!pendiente) mostrar({ vistas: respuesta.vistas });
+    }
+    ajustando = false;
+  }
+  function actualizarEstilos(hay) {
+    versionFirma += 1;
+    marcar(hay);
+    const boton = $("estilo-mifirma");
+    if (hay && !boton) {
+      ESTILOS.mifirma = "Mi firma";
+      $("cambiar-fondo").before(crearEstilo("mifirma", "Mi firma"));
+    } else if (!hay && boton) {
+      delete ESTILOS.mifirma;
+      delete pedirEstilo.mifirma;
+      boton.remove();
+    }
+    if (hay) elegir({ estilo: "mifirma" });
+    else if (estado.estilo === "mifirma") elegir({ estilo: "roseta" });
+    else dibujar();
+  }
+
+  marcar(configurada);
+  abrir.addEventListener("click", async () => {
+    ajustes = null;
+    mostrarError("error-mi-firma");
+    mostrar(await api().editar_mi_firma(opciones(), escalaVista()));
+    dialogo.showModal();
+  });
+  $("cargar-imagen-firma").addEventListener("click", async (evento) => {
+    mostrarError("error-mi-firma");
+    const respuesta = await conEspera(evento.currentTarget, "Preparando la imagen…",
+      () => api().cargar_imagen_firma(ajustes, opciones(), escalaVista()));
+    if (respuesta.error) return mostrarError("error-mi-firma", respuesta.error);
+    if (respuesta.vistas) mostrar(respuesta);
+  });
+  for (const boton of $("distribucion-firma").children) {
+    boton.addEventListener("click", () => {
+      presionar($("distribucion-firma"), boton.dataset.valor);
+      ajustar({ distribucion: boton.dataset.valor });
+    });
+  }
+  for (const [clave, campo] of Object.entries(deslizadores)) {
+    campo.addEventListener("input", () => ajustar({ [clave]: Number(campo.value) / 100 }));
+  }
+  $("guardar-mi-firma").addEventListener("click", async (evento) => {
+    const respuesta = await conEspera(evento.currentTarget, "Guardando…", () => api().guardar_mi_firma());
+    if (respuesta.error) return mostrarError("error-mi-firma", respuesta.error);
+    dialogo.close();
+    actualizarEstilos(true);
+  });
+  $("quitar-mi-firma").addEventListener("click", async () => {
+    const respuesta = await api().quitar_mi_firma();
+    if (respuesta.error) return mostrarError("error-mi-firma", respuesta.error);
+    dialogo.close();
+    actualizarEstilos(false);
+  });
+  $("cerrar-mi-firma").addEventListener("click", () => dialogo.close());
+}
+
 function conectar() {
-  $("estilos").prepend(...Object.entries(ESTILOS).map(([id, nombre]) => {
-    const boton = document.createElement("button");
-    boton.type = "button";
-    boton.className = "estilo";
-    boton.id = `estilo-${id}`;
-    boton.dataset.valor = id;
-    const marco = document.createElement("span"), etiqueta = document.createElement("span"), imagen = new Image();
-    imagen.alt = "";
-    imagen.draggable = false;
-    marco.append(imagen);
-    etiqueta.textContent = nombre;
-    boton.append(marco, etiqueta);
-    pedirEstilo[id] = cola((o, escala) => api().aviso(o, escala), (src) => { imagen.src = src; });
-    boton.addEventListener("click", () => elegir({ estilo: id }));
-    return boton;
-  }));
+  $("estilos").prepend(...Object.entries(ESTILOS).map(([id, nombre]) => crearEstilo(id, nombre)));
   $("cambiar-fondo").addEventListener("click", () => elegir({ fondo: estado.fondo === "oscuro" ? "claro" : "oscuro" }));
   $("cambiar-tema").addEventListener("click", () => elegir({ tema: estado.tema === "claro" ? "oscuro" : "claro" }));
   for (const boton of $("formatos").children) boton.addEventListener("click", () => { cambiarFormato(boton.dataset.valor); dibujar(); });
@@ -1311,7 +1407,7 @@ function conectar() {
   $("mesa").addEventListener("wheel", ruedaEnMesa, { passive: false });
 
   document.addEventListener("keydown", (evento) => {
-    if ($("acerca").open || $("office").open || $("acceso-gaudi").open) return;
+    if ($("acerca").open || $("office").open || $("acceso-gaudi").open || $("mi-firma").open) return;
     // Ctrl + O en Windows y ⌘ + O en macOS.
     if ((evento.ctrlKey || evento.metaKey) && evento.key.toLowerCase() === "o") { evento.preventDefault(); abrir(); }
     if (evento.key === "Escape" && !estado.ocupado && ["tarjeta", "gaudi"].includes(estado.pantalla)) ir("editor");
@@ -1412,12 +1508,14 @@ window.firmaPDF = {
 async function iniciar() {
   const inicial = await api().iniciar();
   if (inicial.avisoPersonal) ESTILOS.personalizado = inicial.avisoPersonal;
+  if (inicial.miFirma) ESTILOS.mifirma = "Mi firma";
   Object.assign(estado, { tema: matchMedia("(prefers-color-scheme: dark)").matches ? "oscuro" : "claro" }, inicial.preferencias);
   estado.persona = inicial.identidad ?? null;
   identidadGaudi = inicial.identidad ?? null;
   $("gaudi-tipo").replaceChildren(...inicial.tipos.map((tipo) => new Option(tipo, tipo)));
   conectar();
   conectarAcerca(inicial);
+  conectarMiFirma(inicial.miFirma);
   revisarRequisitos(inicial.requisitos);
   document.documentElement.dataset.sistema = inicial.sistema;
   conectarOffice(inicial.tipos);

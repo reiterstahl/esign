@@ -10,6 +10,7 @@ import pkcs11
 import pypdfium2 as pdfium
 
 import firma_app
+from test_firma_propia import imagen as imagen_firma
 import firma_visible
 import firmar_pdf
 
@@ -148,6 +149,30 @@ class PruebasTarjeta(unittest.TestCase):
         [(evento, detalle)] = avisos
         self.assertEqual(evento, "abierto")
         self.assertEqual([doc["nombre"] for doc in detalle["documentos"]], ["otro.pdf"])
+
+    def test_mi_firma_se_carga_ajusta_guarda_y_queda_para_la_proxima(self):
+        archivo = self.origen.with_name("firma.png")
+        archivo.write_bytes(imagen_firma())
+        self.app._ventana.create_file_dialog.return_value = (str(archivo),)
+        respuesta = self.app.cargar_imagen_firma(None, {"modo": "tarjeta"}, 1)
+        self.assertEqual(set(respuesta["vistas"]), {"estandar", "franja", "cuadro"})
+        self.assertIn("vistas", self.app.ajustar_mi_firma({"distribucion": "izquierda", "tamano": 0.7}, {}, 1))
+        self.assertEqual(self.app.guardar_mi_firma(), {"guardada": True})
+
+        otra = firma_app.Aplicacion(archivo=self.origen)
+        otra._ventana = Mock()
+        self.assertTrue(otra.iniciar()["miFirma"])
+        diseno = otra._diseno({"estilo": "mifirma", "formato": "estandar", "fondo": "oscuro"})
+        self.assertEqual((diseno.firma_propia.distribucion, diseno.firma_propia.tamano), ("izquierda", 0.7))
+        otra.quitar_mi_firma()
+        self.assertIsNone(firma_app.Aplicacion(archivo=self.origen)._firma_propia)
+
+    def test_mi_firma_rechaza_una_imagen_chica(self):
+        archivo = self.origen.with_name("chica.png")
+        archivo.write_bytes(imagen_firma((500, 120)))
+        self.app._ventana.create_file_dialog.return_value = (str(archivo),)
+        self.assertIn("800 × 200", self.app.cargar_imagen_firma(None, {}, 1)["error"])
+        self.assertIn("error", self.app.guardar_mi_firma())
 
     def test_lote_conserva_copias_si_se_pierde_la_tarjeta(self):
         otro = self.origen.with_name("otro.pdf")

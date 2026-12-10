@@ -32,6 +32,9 @@ from aviso_pdf import (
     huella_documento, imagen_aviso,
 )
 from aviso_personal import cargar_aviso_personal
+from firma_propia import (
+    BYTES_MAXIMOS, FirmaPropia, cargar_firma_propia, eliminar_firma_propia, guardar_firma_propia, preparar_imagen,
+)
 from firma_movil import (
     TIPOS_IDENTIFICACION, FirmaMovilPendiente, IdentidadMovil, abrir_agente_gaudi, agente_gaudi_instalado,
     cargar_identidad, entrega_asistida, guardar_identidad, guardar_json, guardar_respuesta_gaudi, iniciar_gaudi,
@@ -158,6 +161,9 @@ class Aplicacion:
         self._copia = None
         self._identidad = cargar_identidad()
         self._aviso_personal = cargar_aviso_personal(carpeta_datos() / "aviso-personal.json")
+        self._firma_propia = cargar_firma_propia(carpeta_datos())
+        self._borrador_firma = None
+        self._cerrojo_firma = Lock()
         self._version = version or VERSION.read_text(encoding="utf-8").strip()
         self._comprobar_actualizaciones = comprobar_actualizaciones
         self._tarjeta = None
@@ -235,6 +241,7 @@ class Aplicacion:
                   "sistema": SISTEMA, "requisitos": self._requisitos()}
         if self._aviso_personal:
             estado["avisoPersonal"] = self._aviso_personal.nombre
+        estado["miFirma"] = self._firma_propia is not None
         iniciales = [self._archivo_inicial] if self._archivo_inicial is not None else []
         self._archivo_inicial = None
         if self._buzon is not None:
@@ -346,7 +353,8 @@ class Aplicacion:
         mostrar_razon = bool(opciones.get("mostrarRazon")) and opciones.get("modo") != "gaudi"
         estilo = opciones["estilo"]
         aviso = self._aviso_personal if estilo == "personalizado" else None
-        return Diseno(estilo, opciones["formato"], opciones["fondo"], mostrar_razon, aviso)
+        firma = self._firma_propia if estilo == "mifirma" else None
+        return Diseno(estilo, opciones["formato"], opciones["fondo"], mostrar_razon, aviso, firma)
 
     def _ubicacion(self, opciones):
         indice = int(opciones["pagina"])
@@ -363,6 +371,61 @@ class Aplicacion:
     @_responder
     def aviso(self, opciones, escala):
         return {"imagen": _png(imagen_aviso(self._diseno(opciones), self._datos_vista(opciones), min(escala, 12)))}
+
+    # Mi firma
+
+    def _vistas_mi_firma(self, opciones, escala):
+        datos = self._datos_vista(opciones)
+        escala = min(float(escala), 8)
+        return {
+            formato: _png(imagen_aviso(Diseno("mifirma", formato, firma_propia=self._borrador_firma), datos, escala))
+            for formato in ("estandar", "franja", "cuadro")
+        }
+
+    @_responder
+    def editar_mi_firma(self, opciones, escala):
+        with self._cerrojo_firma:
+            self._borrador_firma = self._firma_propia
+            if self._borrador_firma is None:
+                return {"ajustes": None}
+            return {"ajustes": self._borrador_firma.ajustes(), "vistas": self._vistas_mi_firma(opciones, escala)}
+
+    @_responder
+    def cargar_imagen_firma(self, ajustes, opciones, escala):
+        with self._cerrojo_firma:
+            rutas = self._ventana.create_file_dialog(
+                webview.FileDialog.OPEN, file_types=("Imágenes PNG o JPG (*.png;*.jpg;*.jpeg)",),
+            )
+            if not rutas:
+                return None
+            with Path(rutas if isinstance(rutas, str) else rutas[0]).open("rb") as archivo:
+                contenido = archivo.read(BYTES_MAXIMOS + 1)
+            self._borrador_firma = FirmaPropia(preparar_imagen(contenido)).con_ajustes(ajustes or {})
+            return {"ajustes": self._borrador_firma.ajustes(), "vistas": self._vistas_mi_firma(opciones, escala)}
+
+    @_responder
+    def ajustar_mi_firma(self, ajustes, opciones, escala):
+        with self._cerrojo_firma:
+            if self._borrador_firma is None:
+                raise ValueError("Elegí primero la imagen de tu firma.")
+            self._borrador_firma = self._borrador_firma.con_ajustes(ajustes)
+            return {"vistas": self._vistas_mi_firma(opciones, escala)}
+
+    @_responder
+    def guardar_mi_firma(self):
+        with self._cerrojo_firma:
+            if self._borrador_firma is None:
+                raise ValueError("Elegí primero la imagen de tu firma.")
+            guardar_firma_propia(carpeta_datos(), self._borrador_firma)
+            self._firma_propia = self._borrador_firma
+            return {"guardada": True}
+
+    @_responder
+    def quitar_mi_firma(self):
+        with self._cerrojo_firma:
+            eliminar_firma_propia(carpeta_datos())
+            self._firma_propia = self._borrador_firma = None
+            return {"quitada": True}
 
     @_responder
     def exportar_muestra(self, opciones):
@@ -782,7 +845,8 @@ class Aplicacion:
             valores = json.loads((carpeta_datos() / "preferencias.json").read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return {}
-        estilos = (*ESTILOS, "personalizado") if self._aviso_personal else ESTILOS
+        estilos = (*ESTILOS, *(("personalizado",) if self._aviso_personal else ()),
+                   *(("mifirma",) if self._firma_propia else ()))
         permitidos = {"estilo": estilos, "fondo": FONDOS, "tema": ("claro", "oscuro"), "modo": ("tarjeta", "gaudi")}
         if not isinstance(valores, dict):
             return {}
