@@ -11,6 +11,7 @@ import pypdfium2 as pdfium
 
 from aviso_dibujo import DIBUJOS, FORMATOS, dibujar_aviso
 from aviso_personal import AvisoPersonal
+from firma_propia import FirmaPropia
 from plataforma import conservar_zona_windows
 
 
@@ -33,9 +34,11 @@ class Diseno:
     fondo: str = "oscuro"
     mostrar_razon: bool = False
     aviso_personal: AvisoPersonal | None = None
+    firma_propia: FirmaPropia | None = None
 
     def __post_init__(self):
-        disponible = self.estilo in DIBUJOS or (self.estilo == "personalizado" and self.aviso_personal is not None)
+        disponible = (self.estilo in DIBUJOS or (self.estilo == "personalizado" and self.aviso_personal is not None)
+                      or (self.estilo == "mifirma" and self.firma_propia is not None))
         if not disponible or self.formato not in FORMATOS or self.fondo not in FONDOS:
             raise ValueError("El diseño del aviso no existe.")
 

@@ -14,6 +14,7 @@ from pyhanko.pdf_utils.writer import PageObject, PdfFileWriter
 
 from aviso_cielo import EPOCA, cielo
 import aviso_formas as formas
+from firma_propia import descomponer
 from aviso_fractales import julia, mandelbrot, punto_julia, vista_mandelbrot
 
 
@@ -52,6 +53,7 @@ class Lienzo:
         self.ancho, self.alto = ancho, alto
         self.escritor = PdfFileWriter()
         self.fuentes = {}
+        self.imagenes = {}
         giros = {
             0: (ancho, alto, ""),
             90: (alto, ancho, f"0 1 -1 0 {alto} 0 cm"),
@@ -114,6 +116,30 @@ class Lienzo:
         for i, texto in enumerate(textos):
             self.texto(texto, x, y + i * alto_linea, alto_linea, fuente, tamano, color, **opciones)
 
+    def imagen(self, png, x, y, ancho, alto):
+        """Incrusta un PNG con transparencia en el recuadro dado."""
+        (pixeles_ancho, pixeles_alto), rgb, alfa = descomponer(png)
+
+        def objeto(datos, espacio, extra=None):
+            imagen = generic.StreamObject(generic.DictionaryObject({
+                generic.pdf_name("/Type"): generic.pdf_name("/XObject"),
+                generic.pdf_name("/Subtype"): generic.pdf_name("/Image"),
+                generic.pdf_name("/Width"): generic.NumberObject(pixeles_ancho),
+                generic.pdf_name("/Height"): generic.NumberObject(pixeles_alto),
+                generic.pdf_name("/ColorSpace"): generic.pdf_name(espacio),
+                generic.pdf_name("/BitsPerComponent"): generic.NumberObject(8),
+                **(extra or {}),
+            }), stream_data=datos)
+            imagen.compress()
+            return self.escritor.add_object(imagen)
+
+        mascara = objeto(alfa, "/DeviceGray")
+        nombre = f"Im{len(self.imagenes)}"
+        self.imagenes[nombre] = objeto(rgb, "/DeviceRGB", {generic.pdf_name("/SMask"): mascara})
+        self.ordenes.append(
+            f"q {_numero(ancho)} 0 0 {_numero(-alto)} {_numero(x)} {_numero(y + alto)} cm /{nombre} Do Q".encode()
+        )
+
     def pdf(self):
         for fuente in self.fuentes.values():
             fuente.prepare_write()
@@ -124,6 +150,10 @@ class Lienzo:
                 generic.pdf_name(f"/{nombre}"): fuente.as_resource() for nombre, fuente in self.fuentes.items()
             }),
         })
+        if self.imagenes:
+            recursos[generic.pdf_name("/XObject")] = generic.DictionaryObject({
+                generic.pdf_name(f"/{nombre}"): referencia for nombre, referencia in self.imagenes.items()
+            })
         self.escritor.insert_page(PageObject(
             contents=self.escritor.add_object(contenido),
             media_box=(0, 0, self.ancho_pagina, self.alto_pagina), resources=recursos,
@@ -583,6 +613,46 @@ def _sello(l, t, datos, formato, fondo, razon):
         l.lineas((t.leyenda, t.identificacion, t.momento_corto), 60, 85, 8, SANS, 6.4, tenue, limite=110, centrado=True)
 
 
+# «Mi firma»: (x, y, ancho, alto) del espacio de la firma. Los datos ocupan el resto y nunca quedan tapados.
+ZONAS_FIRMA = {
+    ("estandar", "arriba"): (6, 3, 254, 50),
+    ("estandar", "izquierda"): (4, 6, 118, 84),
+    ("franja", "izquierda"): (4, 3, 92, 34),
+    ("cuadro", "arriba"): (8, 4, 104, 52),
+}
+
+
+def zona_firma(formato, distribucion):
+    """En franja no entra la firma arriba, ni en cuadro a la izquierda: esos formatos tienen una sola distribución."""
+    distribucion = {"franja": "izquierda", "cuadro": "arriba"}.get(formato, distribucion)
+    return distribucion, ZONAS_FIRMA[formato, distribucion]
+
+
+def _mi_firma(l, t, datos, formato, fondo, razon, firma):
+    tinta, tenue = "#1F242E", "#4F5662"
+    distribucion, (zx, zy, zancho, zalto) = zona_firma(formato, firma.distribucion)
+    (pixeles_ancho, pixeles_alto), _, _ = descomponer(firma.imagen)
+    escala = min(zancho / pixeles_ancho, zalto / pixeles_alto) * firma.tamano
+    ancho, alto = pixeles_ancho * escala, pixeles_alto * escala
+    l.imagen(firma.imagen, zx + (zancho - ancho) * firma.horizontal, zy + (zalto - alto) * firma.vertical, ancho, alto)
+
+    if formato == "estandar" and distribucion == "arriba":
+        l.texto(t.nombre, 6, 55, 18, SANS_MEDIA, 15, tinta, limite=254, espaciado=-0.02)
+        detalle = (f"{t.leyenda}. {t.identificacion}", t.momento if not razon else f"{t.momento}. {razon}")
+        l.lineas(detalle, 6, 74, 9.2, SANS, 7, tenue, limite=254)
+    elif formato == "estandar":
+        l.texto(t.leyenda, 128, 12, 8, SANS_MEDIA, 7, tenue)
+        _nombre_en_dos(l, t, 128, 23, 16, 132, SANS_MEDIA, tinta, espaciado=-0.02)
+        detalle = [t.identificacion, t.momento, razon]
+        l.lineas([d for d in detalle if d], 128, 60, 9.2, SANS, 7, tenue, limite=132)
+    elif formato == "franja":
+        l.texto(t.nombre, 104, 4, 14, SANS_MEDIA, 12.5, tinta, limite=156, espaciado=-0.01)
+        l.lineas((f"{t.leyenda}. {t.identificacion}", t.momento), 104, 19, 8, SANS, 6.2, tenue, limite=156)
+    else:
+        _nombre_en_dos(l, t, 6, 62, 14, 108, SANS_MEDIA, tinta, interlineado=1.02, espaciado=-0.02)
+        l.lineas((t.leyenda, t.identificacion, t.momento_corto), 6, 92, 8, SANS, 6.4, tenue, limite=108)
+
+
 DIBUJOS = {
     "roseta": _roseta, "mosaico": _mosaico, "dial": _dial, "trazo": _trazo, "mandelbrot": _mandelbrot,
     "julia": _julia, "helecho": _helecho, "carreta": _carreta, "cielo": _cielo, "pulso": _pulso,
@@ -598,6 +668,8 @@ def dibujar_aviso(diseno, datos, rotacion=0):
     textos = Textos(datos)
     if diseno.estilo == "personalizado":
         _cadena(lienzo, textos, datos, diseno.formato, diseno.fondo, razon, diseno.aviso_personal)
+    elif diseno.estilo == "mifirma":
+        _mi_firma(lienzo, textos, datos, diseno.formato, diseno.fondo, razon, diseno.firma_propia)
     else:
         DIBUJOS[diseno.estilo](lienzo, textos, datos, diseno.formato, diseno.fondo, razon)
     if datos.muestra:
