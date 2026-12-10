@@ -50,6 +50,9 @@ from plataforma import (
 
 
 WEB = Path(__file__).with_name("web")
+# En macOS la interfaz se carga desde el disco: eSign no abre ningún puerto, ni siquiera en 127.0.0.1.
+SERVIDOR_LOCAL = not ES_MACOS
+AVISOS = "avisos.json"
 VERSION = Path(__file__).with_name("VERSION")
 LICENCIA = "https://github.com/reiterstahl/esign/blob/main/LICENSE"
 INSTALADOR = "https://github.com/reiterstahl/esign/releases/latest/download/Instalar-eSign.exe"
@@ -242,6 +245,7 @@ class Aplicacion:
         if self._aviso_personal:
             estado["avisoPersonal"] = self._aviso_personal.nombre
         estado["miFirma"] = self._firma_propia is not None
+        estado["explicarRedLocal"] = ES_MACOS and not self._aviso_visto("redLocal")
         iniciales = [self._archivo_inicial] if self._archivo_inicial is not None else []
         self._archivo_inicial = None
         if self._buzon is not None:
@@ -371,6 +375,23 @@ class Aplicacion:
     @_responder
     def aviso(self, opciones, escala):
         return {"imagen": _png(imagen_aviso(self._diseno(opciones), self._datos_vista(opciones), min(escala, 12)))}
+
+    # Avisos que se muestran una sola vez
+
+    @staticmethod
+    def _aviso_visto(clave):
+        try:
+            return json.loads((carpeta_datos() / AVISOS).read_text(encoding="utf-8")).get(clave) is True
+        except (OSError, ValueError, AttributeError):
+            return False
+
+    @_responder
+    def marcar_red_local_explicada(self):
+        try:
+            vistos = json.loads((carpeta_datos() / AVISOS).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            vistos = {}
+        guardar_json(carpeta_datos() / AVISOS, {**(vistos if isinstance(vistos, dict) else {}), "redLocal": True})
 
     # Mi firma
 
@@ -880,6 +901,12 @@ class Aplicacion:
         self._ventana.dom.document.events.drop += DOMEventHandler(self._soltar, prevent_default=True)
 
 
+def direccion_interfaz():
+    """Con file:// pywebview no arranca su servidor HTTP; con una ruta local, sí."""
+    pagina = WEB / "index.html"
+    return str(pagina) if SERVIDOR_LOCAL else pagina.resolve().as_uri()
+
+
 def main(*, version=None, comprobar_actualizaciones=None, buzon=None):
     programa = argparse.ArgumentParser(description="eSign con tarjeta o GAUDI y aviso visible.")
     programa.add_argument("archivo", type=Path, nargs="?", help="PDF para abrir al iniciar.")
@@ -889,12 +916,12 @@ def main(*, version=None, comprobar_actualizaciones=None, buzon=None):
     aplicacion = Aplicacion(args.modulo, args.archivo and args.archivo.resolve(), version=version,
                             comprobar_actualizaciones=comprobar_actualizaciones, buzon=buzon)
     ventana = webview.create_window(
-        "eSign", str(WEB / "index.html"), js_api=aplicacion, width=1280, height=860, min_size=(820, 620),
+        "eSign", direccion_interfaz(), js_api=aplicacion, width=1280, height=860, min_size=(820, 620),
         background_color="#DFE4DF",
     )
     aplicacion._conectar(ventana)
     preparar_proceso()
-    webview.start(http_server=True, debug=args.depurar, icon=icono_ventana())
+    webview.start(http_server=SERVIDOR_LOCAL, debug=args.depurar, icon=icono_ventana())
 
 
 if __name__ == "__main__":

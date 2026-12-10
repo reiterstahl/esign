@@ -5,8 +5,11 @@ Sale con código 1 si la interfaz no queda como se espera.
 """
 
 import json
+import os
 from pathlib import Path
+import subprocess
 import sys
+from urllib.parse import urlsplit
 from tempfile import mkdtemp
 import threading
 import time
@@ -35,7 +38,25 @@ ESTADO = """JSON.stringify({
   aviso: (document.getElementById("imagen-aviso").getAttribute("src") || "").startsWith("data:image"),
   estilos: document.querySelectorAll(".estilo img[src^='data:image']").length,
   error: [...document.querySelectorAll(".error:not([hidden])")].map((e) => e.textContent).join(" | "),
+  css: getComputedStyle(document.getElementById("estilos")).display,
+  fuente: document.fonts.check('600 16px "Hanken Grotesk"'),
+  direccion: location.protocol,
+  tarjeta: document.getElementById("estado-tarjeta").textContent,
 })"""
+
+
+ESTADO_RED_LOCAL = """JSON.stringify({
+  abierto: document.getElementById("red-local").open,
+  texto: document.getElementById("red-local").innerText,
+})"""
+
+
+def puertos_abiertos(propios):
+    """Puertos TCP en escucha de este proceso, sin contar los que abrió la prueba."""
+    salida = subprocess.run(["lsof", "-nP", "-a", "-p", str(os.getpid()), "-iTCP", "-sTCP:LISTEN", "-Fn"],
+                            capture_output=True, text=True).stdout
+    puertos = {int(linea.rsplit(":", 1)[1]) for linea in salida.splitlines() if linea.startswith("n")}
+    return sorted(puertos - set(propios))
 
 
 GAUDI = """ir("espera"); mostrarEsperaGaudi({ asistida: true, abierta: false, archivo: "para-gaudi-abc123.pdf",
@@ -109,7 +130,7 @@ def main():
     firma_app.webbrowser.open = abiertos.append
     aplicacion = firma_app.Aplicacion(None, documento_de_prueba(), version="1.0.0",
                                       comprobar_actualizaciones=comprobador_de_versiones("1.0.0", fuente))
-    ventana = webview.create_window("eSign", str(firma_app.WEB / "index.html"), js_api=aplicacion,
+    ventana = webview.create_window("eSign", firma_app.direccion_interfaz(), js_api=aplicacion,
                                     width=1280, height=860, min_size=(820, 620))
     aplicacion._conectar(ventana)
     resultado = {}
@@ -120,8 +141,9 @@ def main():
                 resultado["error"] = "La ventana no terminó de cargar."
                 return
             estado = esperar(lambda: (e := json.loads(ventana.evaluate_js(ESTADO) or "{}")).get("pagina")
-                             and e.get("aviso") and e.get("estilos") >= 10 and e)
+                             and e.get("aviso") and e.get("estilos") >= 10 and e.get("fuente") and e)
             resultado["estado"] = estado or json.loads(ventana.evaluate_js(ESTADO) or "{}")
+            resultado["puertos"] = puertos_abiertos([urlsplit(fuente).port])
             time.sleep(1)
             resultado["captura_clara"] = capturar(ventana, "editor-claro.png")
             ventana.evaluate_js('document.getElementById("cambiar-tema").click()')
@@ -140,7 +162,15 @@ def main():
             ventana.evaluate_js('document.getElementById("descarga-manual").click()')
             esperar(lambda: abiertos, 10)
             resultado["abiertos"] = list(abiertos)
-            ventana.evaluate_js('document.getElementById("acerca").close(); document.getElementById("requisitos").showModal()')
+            # La tarjeta se busca recién al pedirla, después de explicar el pedido de red local de macOS.
+            ventana.evaluate_js('document.getElementById("acerca").close(); document.getElementById("buscar-tarjeta").click()')
+            resultado["red_local"] = esperar(lambda: (e := json.loads(ventana.evaluate_js(ESTADO_RED_LOCAL) or "{}"))
+                                            .get("abierto") and e) or {}
+            resultado["captura_red_local"] = capturar(ventana, "red-local.png")
+            ventana.evaluate_js('document.getElementById("entendido-red-local").click()')
+            time.sleep(1)
+            resultado["avisos"] = json.loads((plataforma.carpeta_datos() / firma_app.AVISOS).read_text(encoding="utf-8"))
+            ventana.evaluate_js('document.getElementById("requisitos").showModal()')
             time.sleep(1)
             resultado["requisitos"] = aplicacion._requisitos()
             resultado["captura_requisitos"] = capturar(ventana, "requisitos.png")
@@ -149,13 +179,17 @@ def main():
         finally:
             ventana.destroy()
 
-    webview.start(revisar, http_server=True)
+    webview.start(revisar, http_server=firma_app.SERVIDOR_LOCAL)
     github.__exit__(None, None, None)
     print(json.dumps(resultado, ensure_ascii=False, indent=2))
     estado = resultado.get("estado") or {}
     correcto = (not resultado.get("error") and estado.get("pantalla") == "editor" and estado.get("sistema") == "macos"
                 and estado.get("office") is True and estado.get("pagina") and estado.get("aviso")
                 and estado.get("estilos", 0) >= 10 and not estado.get("error") and resultado.get("captura_clara")
+                and estado.get("css") == "grid" and estado.get("fuente") and estado.get("direccion") == "file:"
+                and resultado.get("puertos") == [] and "cuando elegís" in estado.get("tarjeta", "")
+                and "red local" in resultado.get("red_local", {}).get("texto", "")
+                and resultado.get("avisos", {}).get("redLocal") is True
                 and resultado.get("gaudi", {}).get("boton") and "Option + F" in resultado.get("gaudi", {}).get("pasos", "")
                 and version_ofrecida(resultado) and resultado.get("requisitos", {}).get("gaudi") is True)
     sys.exit(0 if correcto else 1)

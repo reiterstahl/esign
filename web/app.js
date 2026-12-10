@@ -9,6 +9,7 @@ const ESCALA = [0.6, 2];
 const ZOOMS = [0.5, 0.75, 1, 1.25, 1.5, 2];
 const DETALLE = 1.5; // Más píxeles que la pantalla para que las líneas finas se vean como en papel.
 let revisionGaudi;
+let explicarRedLocal = false; // macOS: la primera vez se explica el pedido de red local antes de cargar el controlador.
 let versionFirma = 0; // Cambia al guardar o quitar «Mi firma», para volver a pedir sus imágenes.
 let loteGaudi = null, firmaEnCurso = null, falloLote = null, seleccionFallida = null, claveListaLote = "";
 let accesoGaudi = false, alConectarGaudi = null, identidadGaudi = null;
@@ -463,8 +464,21 @@ async function quitarPdf() {
 
 // Tarjeta
 
+// En macOS, el controlador de la tarjeta puede pedir acceso a la red local: se explica antes de cargarlo.
+function antesDeLaTarjeta() {
+  if (!explicarRedLocal) return Promise.resolve();
+  explicarRedLocal = false;
+  const dialogo = $("red-local");
+  return new Promise((listo) => {
+    dialogo.addEventListener("close", () => { api().marcar_red_local_explicada(); listo(); }, { once: true });
+    dialogo.showModal();
+  });
+}
+
 async function buscarTarjeta() {
+  await antesDeLaTarjeta();
   $("estado-tarjeta").textContent = "Buscando la tarjeta…";
+  $("buscar-tarjeta").textContent = "Buscar de nuevo";
   $("buscar-tarjeta").hidden = true;
   const respuesta = await api().buscar_tarjeta();
   if (respuesta.error) {
@@ -1312,6 +1326,7 @@ function conectar() {
   $("guardar-aviso").addEventListener("click", guardarAviso);
   $("quitar-pdf").addEventListener("click", quitarPdf);
   $("buscar-tarjeta").addEventListener("click", buscarTarjeta);
+  $("entendido-red-local").addEventListener("click", () => $("red-local").close());
   $("revisar-tarjeta").addEventListener("click", revisarTarjeta);
   $("ir-soporte").addEventListener("click", () => api().abrir_portal("tarjeta"));
   $("pagina-anterior").addEventListener("click", () => irPagina(estado.pagina - 1));
@@ -1407,7 +1422,7 @@ function conectar() {
   $("mesa").addEventListener("wheel", ruedaEnMesa, { passive: false });
 
   document.addEventListener("keydown", (evento) => {
-    if ($("acerca").open || $("office").open || $("acceso-gaudi").open || $("mi-firma").open) return;
+    if ($("acerca").open || $("office").open || $("acceso-gaudi").open || $("mi-firma").open || $("red-local").open) return;
     // Ctrl + O en Windows y ⌘ + O en macOS.
     if ((evento.ctrlKey || evento.metaKey) && evento.key.toLowerCase() === "o") { evento.preventDefault(); abrir(); }
     if (evento.key === "Escape" && !estado.ocupado && ["tarjeta", "gaudi"].includes(estado.pantalla)) ir("editor");
@@ -1524,7 +1539,15 @@ async function iniciar() {
   if (inicial.documento) recibirDocumento(inicial);
   else ir("inicio");
   if (inicial.aviso) mostrarError("error-inicio", inicial.aviso);
-  buscarTarjeta();
+  explicarRedLocal = Boolean(inicial.explicarRedLocal);
+  // En macOS la tarjeta se busca al elegirla: cargar el controlador al abrir dispara el pedido de red local.
+  if (inicial.sistema === "macos") {
+    $("estado-tarjeta").textContent = "La tarjeta se busca cuando elegís firmar con ella.";
+    $("buscar-tarjeta").textContent = "Buscar ahora";
+    $("buscar-tarjeta").hidden = false;
+  } else {
+    buscarTarjeta();
+  }
 }
 
 if (window.pywebview?.api?.iniciar) iniciar();
