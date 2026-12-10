@@ -23,10 +23,11 @@
 
 - 💳 **Firma con tarjeta.** Detecta el lector y el certificado de firma. Solo tenés que ingresar el PIN.
 - 📱 **Firma con GAUDI.** Prepara la copia, abre el Agente GAUDI y comprueba el archivo cuando aprobás en el teléfono.
-- 🎨 **Aviso visible a tu gusto.** Hay doce diseños vectoriales en tres formatos. Los arrastrás y estirás sobre la página.
+- 🎨 **Aviso visible a tu gusto.** Hay doce diseños vectoriales en tres formatos, o podés usar la imagen de tu firma manuscrita. Los arrastrás y estirás sobre la página.
 - 🕒 **Validez en el tiempo.** Al firmar con tarjeta, el PDF guarda los sellos de tiempo del SINPE y los datos para verificar la firma años después.
 - 📄 **El original no se toca.** eSign siempre guarda una copia nueva y nunca reemplaza un archivo existente.
-- 🔄 **Se actualiza sola.** Descarga la versión nueva en segundo plano y la aplica la próxima vez que la abrís.
+- 🖱️ **Desde el Explorador.** En Windows, hacé clic derecho en uno o varios PDF y elegí **Firmar con eSign**.
+- 🔄 **Se actualiza sola.** En Windows descarga la versión nueva en segundo plano y la aplica la próxima vez que la abrís. En Mac te avisa cuando hay una.
 
 <div align="center">
 <img src="docs/img/demo.webp" width="820" alt="Demostración: el aviso se arrastra por la página, cambia de formato al estirarlo y cambia de diseño desde el panel">
@@ -211,6 +212,7 @@ Esta opción aparece en los PDF con etiquetas de accesibilidad y viene activada.
 | **Documento** | Al firmar un PDF directamente con tarjeta, eSign solicita los sellos de tiempo con huellas y consulta el estado del certificado. Para Office y para la firma móvil de PDFs, se entrega una copia al Agente GAUDI. |
 | **Confianza** | La cadena del certificado debe llegar a la [raíz nacional SHA-2](https://www.bccr.fi.cr/cr/es/firma-digital/informacion-general/certificados-de-la-autoridad-certificadora-ca.html), incluida en la aplicación, y la revocación siempre se comprueba. |
 | **Archivo de salida** | Se publica completo o no se publica. Un error a medio camino no deja un PDF incompleto. |
+| **Mi firma** | La imagen se guarda solo en tu equipo, sin metadatos. El nombre, la identificación y la fecha del aviso los escribe siempre eSign. |
 
 Antes de aceptar una copia de GAUDI, eSign comprueba que:
 
@@ -223,18 +225,20 @@ Antes de aceptar una copia de GAUDI, eSign comprueba que:
 Para una comprobación independiente, usá el [validador del Banco Central](https://www.centraldirecto.fi.cr/Sitio/FVA_ValidarDocumentoPublico/ValidarDocumentoPublico). La pantalla final tiene un botón que lo abre.
 
 <details>
-<summary><b>Qué guarda eSign en tu cuenta de Windows</b></summary>
+<summary><b>Qué guarda eSign en tu equipo</b></summary>
 <br>
 
-Los datos quedan en `%LOCALAPPDATA%\eSign`:
+Los datos quedan en tu cuenta: `%LOCALAPPDATA%\eSign` en Windows y `~/Library/Application Support/eSign` en Mac.
 
 | Archivo | Contenido |
 | --- | --- |
 | `identidad.json` | Nombre e identificación de la última firma verificada con GAUDI |
 | `preferencias.json` | Diseño del aviso, tema y forma de firmar |
-| `actualizaciones.json` | Preferencia de actualizaciones automáticas |
-| `GAUDI\` | Copias de trabajo que eSign elimina al completar la firma. Al abrir eSign se barren las solicitudes de más de 24 horas. |
-| `actualizaciones.log` | Errores al descargar actualizaciones |
+| `mi-firma.png`, `mi-firma.json` | La imagen de **Mi firma** y su ubicación en el aviso, si la cargaste |
+| `instancia.lock`, `instancia.clave` | Evitan abrir eSign dos veces. En Windows, la clave permite pasarle PDF a la ventana abierta |
+| `GAUDI\` | Copias de trabajo que eSign elimina al completar la firma. Al abrir eSign se barren las solicitudes de más de 24 horas. En Mac están en `~/eSign/GAUDI`, una carpeta que el Agente GAUDI puede ver. |
+| `actualizaciones.json` | Preferencia de actualizaciones automáticas (Windows) |
+| `actualizaciones.log` | Errores al descargar actualizaciones (Windows) |
 
 </details>
 
@@ -246,7 +250,7 @@ Los datos quedan en `%LOCALAPPDATA%\eSign`:
 
 <img src="https://img.shields.io/badge/Python%203.11-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.11"> <img src="https://img.shields.io/badge/JavaScript-F7DF1E?style=for-the-badge&logo=javascript&logoColor=black" alt="JavaScript"> <img src="https://img.shields.io/badge/HTML5-E34F26?style=for-the-badge&logo=html5&logoColor=white" alt="HTML5"> <img src="https://img.shields.io/badge/CSS-663399?style=for-the-badge&logo=css&logoColor=white" alt="CSS"> <img src="https://img.shields.io/badge/C%23-512BD4?style=for-the-badge&logo=dotnet&logoColor=white" alt="C#"> <img src="https://img.shields.io/badge/PowerShell-2E5C9A?style=for-the-badge" alt="PowerShell">
 
-<img src="https://img.shields.io/badge/pyHanko-1F5138?style=for-the-badge" alt="pyHanko"> <img src="https://img.shields.io/badge/PDFium-4285F4?style=for-the-badge&logo=googlechrome&logoColor=white" alt="PDFium"> <img src="https://img.shields.io/badge/pywebview-2A6A4A?style=for-the-badge" alt="pywebview"> <img src="https://img.shields.io/badge/WebView2-0B7A75?style=for-the-badge" alt="WebView2"> <img src="https://img.shields.io/badge/PKCS%2311-8A3B12?style=for-the-badge" alt="PKCS#11">
+<img src="https://img.shields.io/badge/pyHanko-1F5138?style=for-the-badge" alt="pyHanko"> <img src="https://img.shields.io/badge/PDFium-4285F4?style=for-the-badge&logo=googlechrome&logoColor=white" alt="PDFium"> <img src="https://img.shields.io/badge/pywebview-2A6A4A?style=for-the-badge" alt="pywebview"> <img src="https://img.shields.io/badge/WebView2-0B7A75?style=for-the-badge" alt="WebView2"> <img src="https://img.shields.io/badge/WKWebView-555555?style=for-the-badge&logo=apple&logoColor=white" alt="WKWebView"> <img src="https://img.shields.io/badge/PKCS%2311-8A3B12?style=for-the-badge" alt="PKCS#11">
 
 <img src="https://img.shields.io/badge/Velopack-5B3CC4?style=for-the-badge" alt="Velopack"> <img src="https://img.shields.io/badge/PyInstaller-3F4A54?style=for-the-badge" alt="PyInstaller"> <img src="https://img.shields.io/badge/GitHub%20Actions-2088FF?style=for-the-badge&logo=githubactions&logoColor=white" alt="GitHub Actions">
 
@@ -254,11 +258,11 @@ Los datos quedan en `%LOCALAPPDATA%\eSign`:
 
 ### Arquitectura
 
-La interfaz es una página local en WebView2. Llama a los métodos públicos de `Aplicacion`, y Python dibuja tanto las páginas como el aviso. Por eso lo que ves en pantalla es el mismo dibujo que queda en el PDF.
+La interfaz es una página local en WebView2 en Windows y en WKWebView en Mac. Llama a los métodos públicos de `Aplicacion`, y Python dibuja tanto las páginas como el aviso. Por eso lo que ves en pantalla es el mismo dibujo que queda en el PDF.
 
 ```mermaid
 flowchart TB
-    subgraph UI["Interfaz · WebView2"]
+    subgraph UI["Interfaz · WebView2 o WKWebView"]
         web["web/<br>HTML, CSS y JavaScript"]
     end
 
@@ -296,12 +300,17 @@ flowchart TB
 | [`gaudi_etiquetas.py`](gaudi_etiquetas.py) | Reconoce la etiqueta que GAUDI añade a algunos PDF etiquetados |
 | [`aviso_dibujo.py`](aviso_dibujo.py), [`aviso_formas.py`](aviso_formas.py), [`aviso_pdf.py`](aviso_pdf.py) | Diseños, geometría y ubicación del aviso |
 | [`aviso_fractales.py`](aviso_fractales.py), [`aviso_cielo.py`](aviso_cielo.py) | Conjuntos de Mandelbrot y Julia, y posición de las estrellas |
+| [`firma_propia.py`](firma_propia.py) | Limpieza, validación y guardado de la imagen de **Mi firma** |
 | [`datos/`](datos) | Estrellas y líneas de constelaciones del aviso Cielo |
-| [`inicio_firma.py`](inicio_firma.py) | Entrada del ejecutable y actualizaciones |
+| [`plataforma.py`](plataforma.py) | Diferencias entre Windows y Mac: carpetas, controladores y avisos |
+| [`inicio_firma.py`](inicio_firma.py) | Entrada del ejecutable de Windows y actualizaciones |
+| [`inicio_macos.py`](inicio_macos.py) | Entrada de la app de Mac y aviso de versión nueva |
+| [`actualizaciones.py`](actualizaciones.py) | Canal firmado de Windows y consulta de versiones para Mac |
 | [`menu_windows.py`](menu_windows.py) | **Firmar con eSign** y **Abrir con** en el Explorador |
 | [`reenvio.py`](reenvio.py) | Pasa los PDF de un segundo arranque a la ventana abierta |
 | [`web/`](web) | Interfaz, logos y fuentes |
-| [`windows/`](windows) | Lanzador, instalador y empaquetado |
+| [`windows/`](windows) | Lanzador, instalador y empaquetado de Windows |
+| [`macos/`](macos) | Lanzador, empaquetado del `.dmg` y diagnóstico de Mac |
 
 ### Abrir desde el código
 
@@ -320,6 +329,8 @@ Con el entorno listo también podés abrirla directamente. Los tres argumentos s
 ```
 
 `--modulo` indica otro controlador PKCS#11 y `--depurar` abre las herramientas de desarrollo. Sin `--modulo`, eSign busca Smart Card Middleware y SafeSign.
+
+En Mac necesitás Python 3.11 para Apple Silicon. Abrí `macos/Abrir-eSign.command` con doble clic, o desde la terminal: prepara `.venv` la primera vez y los argumentos pasan a `firma_app.py`. Sin `--modulo`, busca el controlador de Idopte que instala «Usuarios MAC».
 
 <details>
 <summary><b>Firmar desde la terminal</b></summary>
@@ -341,7 +352,7 @@ Elegí el certificado de **firma** de la tarjeta. Si la clave tiene otra etiquet
 </details>
 
 <details>
-<summary><b>Crear el instalador</b></summary>
+<summary><b>Crear los paquetes</b></summary>
 <br>
 
 Con `.venv` preparado y el SDK de .NET instalado:
@@ -352,6 +363,14 @@ Con `.venv` preparado y el SDK de .NET instalado:
 ```
 
 El primer comando crea `dist\eSign-Windows.zip`, la versión portátil. El segundo deja el instalador y los archivos del canal de actualización en `dist\velopack`.
+
+En Mac, con `.venv` preparado:
+
+```bash
+bash macos/empaquetar.sh
+```
+
+Crea `dist/eSign.app` con firma local y `dist/eSign-macOS.dmg`.
 
 </details>
 
@@ -372,10 +391,11 @@ En cada push a `main`, GitHub Actions crea el ZIP portátil y el instalador, y p
 - `releases.win.json`
 - `releases.win.json.sigstore.json`
 - el paquete `*.nupkg`
+- `eSign-macOS.dmg`, del workflow **eSign para macOS** del mismo commit
 
 El actualizador acepta el manifiesto firmado por el workflow de Windows de `main` y comprueba el SHA-256 del paquete antes de aplicarlo. Creá el release como borrador, adjuntá todos los archivos y publicalo al final. La opción **Enable release immutability** del repositorio protege las versiones nuevas una vez publicadas.
 
-El ZIP portátil es opcional y no se actualiza solo.
+El ZIP portátil es opcional y no se actualiza solo. En Mac, **Acerca de eSign** solo anuncia una versión publicada (no un borrador ni una versión previa) que traiga `eSign-macOS.dmg`.
 
 ## Licencia
 
