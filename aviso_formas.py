@@ -316,3 +316,35 @@ def pulso(huella, ancho, alto, separacion=0.42):
         altura = alto * (0.07 + 0.93 * valor / 15)
         barras.append(rectangulo_redondeado(i * paso, (alto - altura) / 2, grosor, altura, min(grosor / 2, altura / 2)))
     return barras
+
+
+def curva_suave(puntos):
+    """Curva que pasa por todos los puntos (Catmull-Rom convertida a Bézier)."""
+    trazo = [("M", *puntos[0])]
+    for i in range(len(puntos) - 1):
+        p0, p1, p2 = puntos[max(i - 1, 0)], puntos[i], puntos[i + 1]
+        p3 = puntos[min(i + 2, len(puntos) - 1)]
+        trazo.append(("C", p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6,
+                      p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6, *p2))
+    return trazo
+
+
+def hilo(huella, ancho, amplitud=0.9):
+    """Línea de firma con una ondulación mínima: un punto por cada byte de la huella."""
+    paso = ancho / (len(huella) - 1)
+    return curva_suave([(i * paso, (byte / 255 - 0.5) * 2 * amplitud) for i, byte in enumerate(huella)])
+
+
+def sello(semilla, radio, marcas=72):
+    """Anillo doble con marcas radiales cuyo largo sale de la semilla de la persona."""
+    interior = radio * 0.84
+    banda = radio - interior
+    rayas = []
+    for i in range(marcas):
+        valor = (semilla[i // 4 % len(semilla)] >> (2 * (i % 4))) & 3
+        largo = banda * (0.3 + 0.16 * valor)
+        angulo = 2 * pi * i / marcas - pi / 2
+        inicio = interior + (banda - largo) / 2
+        rayas += polilinea([(cos(angulo) * inicio, sin(angulo) * inicio),
+                            (cos(angulo) * (inicio + largo), sin(angulo) * (inicio + largo))])
+    return circulo(0, 0, radio) + circulo(0, 0, interior), rayas
