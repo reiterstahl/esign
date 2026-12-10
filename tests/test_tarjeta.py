@@ -150,6 +150,20 @@ class PruebasTarjeta(unittest.TestCase):
         self.assertEqual(evento, "abierto")
         self.assertEqual([doc["nombre"] for doc in detalle["documentos"]], ["otro.pdf"])
 
+    def test_en_macos_el_pedido_de_red_local_se_explica_una_sola_vez(self):
+        with patch.object(firma_app, "ES_MACOS", True):
+            self.assertTrue(self.app.iniciar()["explicarRedLocal"])
+            self.app.marcar_red_local_explicada()
+            self.assertFalse(self.app.iniciar()["explicarRedLocal"])
+        self.assertFalse(self.app.iniciar()["explicarRedLocal"])
+
+    def test_en_macos_la_interfaz_se_carga_desde_el_disco(self):
+        with patch.object(firma_app, "SERVIDOR_LOCAL", False):
+            direccion = firma_app.direccion_interfaz()
+        self.assertTrue(direccion.startswith("file://") and direccion.endswith("/web/index.html"))
+        with patch.object(firma_app, "SERVIDOR_LOCAL", True):
+            self.assertEqual(firma_app.direccion_interfaz(), str(firma_app.WEB / "index.html"))
+
     def test_mi_firma_se_carga_ajusta_guarda_y_queda_para_la_proxima(self):
         archivo = self.origen.with_name("firma.png")
         archivo.write_bytes(imagen_firma())
