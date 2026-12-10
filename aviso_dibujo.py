@@ -530,9 +530,63 @@ def _pulso(l, t, datos, formato, fondo, razon):
         l.texto(corta, 6, 109, 8, MONO_NEGRITA, 6.4, senal)
 
 
+def _linea(l, t, datos, formato, fondo, razon):
+    tinta, tenue = "#1F242E", "#4F5662"
+    corta = f"{datos.huella.hex()[:4]}…{datos.huella.hex()[-4:]}"
+
+    def regla(x, y, ancho):
+        l.trazo(formas.transformar(formas.hilo(datos.huella, ancho), x, y), linea=tinta, grosor=0.55, redondo=True)
+        l.trazo(formas.circulo(x + ancho, y, 1.4), relleno=tinta)
+
+    if formato == "estandar":
+        l.texto(t.nombre, 6, 12, 22, SANS_MEDIA, 19, tinta, limite=254, espaciado=-0.02)
+        regla(6, 41, 252)
+        detalle = [f"{t.leyenda}. {t.identificacion}", t.momento, razon]
+        l.lineas([d for d in detalle if d], 6, 48, 9.2, SANS, 7, tenue, limite=210)
+        l.texto(corta, 260 - l.medir(corta, MONO, 6.4), 48, 9.2, MONO, 6.4, tenue)
+    elif formato == "franja":
+        l.texto(t.nombre, 4, 2, 15, SANS_MEDIA, 13, tinta, limite=258, espaciado=-0.01)
+        regla(4, 21, 256)
+        l.texto(f"{t.leyenda}. {t.identificacion}. {t.momento_corto}", 4, 26, 8, SANS, 6.2, tenue, limite=220)
+        l.texto(corta, 262 - l.medir(corta, MONO, 5.6), 26, 8, MONO, 5.6, tenue)
+    else:
+        _nombre_en_dos(l, t, 6, 22, 16, 108, SANS_MEDIA, tinta, interlineado=1.02, espaciado=-0.02)
+        regla(6, 60, 106)
+        l.lineas((t.leyenda, t.identificacion, t.momento_corto), 6, 67, 8.4, SANS, 6.6, tenue, limite=108)
+        l.texto(corta, 6, 96, 8.4, MONO, 6, tenue)
+
+
+def _sello(l, t, datos, formato, fondo, razon):
+    tinta, tenue = "#26344A", "#4F5A6B"
+    semilla = _semilla_persona(datos, t)
+    iniciales = (t.pila[:1] + t.apellidos[:1]).upper()
+
+    def dibujar(x, y, radio, letra):
+        anillos, rayas = formas.sello(semilla, radio)
+        l.trazo(formas.transformar(anillos, x, y), linea=tinta, grosor=0.5)
+        l.trazo(formas.transformar(rayas, x, y), linea=tinta, grosor=0.45)
+        l.texto(iniciales, x, y - letra * 0.62, letra * 1.24, TITULAR, letra, tinta, espaciado=0.02, centrado=True)
+
+    if formato == "estandar":
+        dibujar(48, 48, 40, 21)
+        l.texto(t.leyenda, 102, 12, 8, SANS_MEDIA, 7, tenue)
+        _nombre_en_dos(l, t, 102, 23, 17, 156, SANS_MEDIA, tinta, espaciado=-0.02)
+        detalle = [t.identificacion, t.momento, razon]
+        l.lineas([d for d in detalle if d], 102, 61, 9.2, SANS, 7, tenue, limite=156)
+    elif formato == "franja":
+        dibujar(20, 20, 17, 9)
+        l.texto(t.nombre, 46, 4, 14, SANS_MEDIA, 13, tinta, limite=214, espaciado=-0.01)
+        l.lineas((f"{t.leyenda}. {t.identificacion}", t.momento), 46, 19, 8, SANS, 6.2, tenue, limite=214)
+    else:
+        dibujar(60, 34, 29, 15)
+        l.texto(t.nombre, 60, 70, 13, SANS_MEDIA, 11.5, tinta, limite=110, espaciado=-0.01, centrado=True)
+        l.lineas((t.leyenda, t.identificacion, t.momento_corto), 60, 85, 8, SANS, 6.4, tenue, limite=110, centrado=True)
+
+
 DIBUJOS = {
     "roseta": _roseta, "mosaico": _mosaico, "dial": _dial, "trazo": _trazo, "mandelbrot": _mandelbrot,
     "julia": _julia, "helecho": _helecho, "carreta": _carreta, "cielo": _cielo, "pulso": _pulso,
+    "linea": _linea, "sello": _sello,
 }
 
 

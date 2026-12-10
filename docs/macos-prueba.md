@@ -41,32 +41,32 @@ eSign guarda la copia firmada junto al original, con el nombre terminado en **-f
 
 ## 4. Segunda firma: con GAUDI
 
-Esta firma va sobre la copia que ya firmaste con la tarjeta, así el documento final lleva las dos.
+Esta firma va sobre este mismo PDF, el original. eSign no agrega el aviso de GAUDI a un PDF que ya tiene una firma, porque cambiaría lo que se firmó antes.
 
 1. Retirá la tarjeta del lector.
-2. En eSign, elegí **Agregar PDFs** y abrí la copia terminada en **-firmado.pdf**.
+2. En eSign, elegí **Nuevo** y después **Abrir PDFs**. Abrí este PDF, el original, no la copia terminada en **-firmado.pdf**.
 3. Arrastrá el aviso hasta el recuadro **Firma 2 · GAUDI**.
 4. En **Firmar con**, elegí **GAUDI** y continuá.
 5. Escribí tu nombre tal como aparece en el certificado, el tipo de documento y el número.
 6. Si eSign te lo pide, abrí el **Agente GAUDI** desde la barra de menús y elegí **Conectar**. También podés usar **Control + Option + C**. Continuá cuando el agente diga **Conectado (Móvil)**.
 7. eSign prepara una copia y la muestra en el Finder. En el agente, elegí **Firmar** (**Control + Option + F**), arrastrá esa copia y aprobá en tu teléfono.
-8. Guardá la copia firmada por el agente en la misma carpeta en que eSign la dejó. eSign la detecta, la comprueba y la deja junto al original.
+8. Guardá la copia firmada por el agente en la misma carpeta en que eSign la dejó. eSign la detecta, la comprueba y la deja junto al original, con el nombre terminado en **-firmado-gaudi.pdf**.
 
 ## 5. Comprobar en el BCCR
 
 1. Abrí el [validador de documentos del BCCR](https://www.centraldirecto.fi.cr/Sitio/FVA_ValidarDocumentoPublico/ValidarDocumentoPublico).
-2. Subí la copia final, la que lleva las dos firmas.
-3. Tienen que aparecer las dos firmas como válidas. Sacá una captura del resultado.
+2. Subí la copia terminada en **-firmado.pdf** y sacá una captura del resultado.
+3. Repetí con la copia terminada en **-firmado-gaudi.pdf**. Cada una tiene que mostrar su firma como válida.
 
 ## Qué enviar y qué no
 
 Enviá solo a la persona que te pidió la prueba, por un canal privado:
 
-- La copia final con las dos firmas. Si alguna firma no se completó, enviá la copia que sí se firmó.
-- La captura del validador.
+- Las dos copias firmadas. Si alguna firma no se completó, enviá la que sí se firmó.
+- Las capturas del validador.
 - Lo que te llamó la atención: pasos confusos, mensajes raros, cuánto tardó.
 
-El PDF firmado contiene tu certificado, con tu nombre y tu número de identificación. No lo publiques ni lo subas a GitHub.
+Cada PDF firmado contiene tu certificado, con tu nombre y tu número de identificación. No lo publiques ni lo subas a GitHub.
 
 Nunca envíes tu PIN, fotos de la tarjeta, códigos de tu teléfono ni la contraseña de tu Mac. Nadie te los va a pedir.
 
