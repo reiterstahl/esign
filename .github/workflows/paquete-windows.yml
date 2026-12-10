@@ -48,7 +48,15 @@ jobs:
           $mp = Join-Path $env:ProgramFiles 'Windows Defender\MpCmdRun.exe'
           & $mp -SignatureUpdate | Out-Null
           & $mp -Scan -ScanType 3 -File (Resolve-Path dist/eSign/eSign.exe).Path -DisableRemediation
-          Write-Output "MpCmdRun terminó con $LASTEXITCODE (0 = sin amenazas, 2 = amenaza encontrada)."
+          Write-Output "Resultado de MpCmdRun: $LASTEXITCODE (0 = sin amenazas, 2 = amenaza encontrada)."
+          # Comparación temporal: la 1.3.1 publicada, que Defender marcó como Bearfoos.A!ml en un equipo.
+          $nupkg = Join-Path $env:RUNNER_TEMP 'publicada.nupkg'
+          Invoke-WebRequest -UseBasicParsing -OutFile $nupkg -Uri 'https://github.com/reiterstahl/esign/releases/download/v1.3.1/Reiterstahl.eSign-1.3.1-full.nupkg'
+          $extraida = Join-Path $env:RUNNER_TEMP 'publicada'
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          [IO.Compression.ZipFile]::ExtractToDirectory($nupkg, $extraida)
+          & $mp -Scan -ScanType 3 -File (Join-Path $extraida 'lib\app\eSign.exe') -DisableRemediation
+          Write-Output "Resultado de MpCmdRun con la 1.3.1 publicada: $LASTEXITCODE"
       - name: Comprobar el ZIP portátil
         shell: powershell
         run: |
