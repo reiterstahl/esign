@@ -23,7 +23,7 @@
 
 - 💳 **Firma con tarjeta.** Detecta el lector y el certificado de firma. Solo tenés que ingresar el PIN.
 - 📱 **Firma con GAUDI.** Prepara la copia, abre el Agente GAUDI y comprueba el archivo cuando aprobás en el teléfono.
-- 🎨 **Aviso visible a tu gusto.** Hay diez diseños vectoriales en tres formatos. Los arrastrás y estirás sobre la página.
+- 🎨 **Aviso visible a tu gusto.** Hay doce diseños vectoriales en tres formatos. Los arrastrás y estirás sobre la página.
 - 🕒 **Validez en el tiempo.** Al firmar con tarjeta, el PDF guarda los sellos de tiempo del SINPE y los datos para verificar la firma años después.
 - 📄 **El original no se toca.** eSign siempre guarda una copia nueva y nunca reemplaza un archivo existente.
 - 🔄 **Se actualiza sola.** Descarga la versión nueva en segundo plano y la aplica la próxima vez que la abrís.
@@ -56,6 +56,10 @@ Cada diseño toma su forma de un dato de la firma. El texto del aviso se puede s
   <tr>
     <td width="50%"><img src="docs/img/aviso-cielo.webp" alt="Aviso Cielo en formato estándar, franja y cuadro"><br><b>Cielo</b><br>El cielo de San José en el momento de la firma, aunque sea de día. Con GAUDI usa la hora de la solicitud.</td>
     <td width="50%"><img src="docs/img/aviso-pulso.webp" alt="Aviso Pulso en formato estándar, franja y cuadro"><br><b>Pulso</b><br>Una barra por cada dígito de la huella SHA-256 del PDF. Las rojas son los ocho dígitos que el aviso escribe.</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/img/aviso-linea.webp" alt="Aviso Línea en formato estándar, franja y cuadro"><br><b>Línea</b><br>Una línea de firma discreta que ondula según la huella SHA-256 del PDF. No lleva fondo.</td>
+    <td width="50%"><img src="docs/img/aviso-sello.webp" alt="Aviso Sello en formato estándar, franja y cuadro"><br><b>Sello</b><br>Un sello fino con las iniciales. Sus marcas nacen del nombre y la identificación, y es igual en todas las firmas de una persona. No lleva fondo.</td>
   </tr>
 </table>
 
