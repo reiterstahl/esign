@@ -145,6 +145,8 @@ Es la única fase en la que participa una persona usuaria. Prueba la app termina
 
 **Cierre:** la persona probadora instala el release desde GitHub y firma con tarjeta y con GAUDI. Las dos copias pasan el validador del BCCR.
 
+**Avance** (10 de diciembre de 2026): la versión previa 1.2.0 se publicó el 8 de diciembre. La persona probadora firmó con la tarjeta en su Mac. La guía pedía la firma de GAUDI sobre la copia ya firmada, y eSign no agrega el aviso de GAUDI a un PDF firmado: se corrigió para firmar el original (#16). La versión 1.3.0 sale con el `.dmg` y la instalación en el README; falta la confirmación de GAUDI en un Mac real.
+
 ## Después de la primera versión
 
 - **Office en Mac.** Reescribir en Python la comprobación de firmas OPC que hoy hace .NET. El Agente GAUDI para Mac acepta documentos de Word.

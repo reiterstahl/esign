@@ -7,11 +7,11 @@
   </picture>
 </h1>
 
-**Firmá PDFs y documentos de Office en Windows con la firma digital de Costa Rica, con tu tarjeta o desde el teléfono con GAUDI.**
+**Firmá PDFs y documentos de Office con la firma digital de Costa Rica, con tu tarjeta o desde el teléfono con GAUDI. Para Windows y Mac.**
 
-[![Versión](https://img.shields.io/github/v/release/reiterstahl/esign?style=flat-square&label=versi%C3%B3n&color=1f5138)](https://github.com/reiterstahl/esign/releases/latest) [![Compilación](https://img.shields.io/github/actions/workflow/status/reiterstahl/esign/paquete-windows.yml?branch=main&style=flat-square&label=compilaci%C3%B3n)](https://github.com/reiterstahl/esign/actions/workflows/paquete-windows.yml) ![Windows 10 y 11 de 64 bits](https://img.shields.io/badge/Windows-10%20y%2011%20%C2%B7%2064%20bits-0078D4?style=flat-square) ![Firma PAdES B-LTA](https://img.shields.io/badge/firma-PAdES%20B--LTA-F2541B?style=flat-square) [![Licencia GPL 3.0](https://img.shields.io/badge/licencia-GPL%203.0-A42E2B?style=flat-square)](LICENSE)
+[![Versión](https://img.shields.io/github/v/release/reiterstahl/esign?style=flat-square&label=versi%C3%B3n&color=1f5138)](https://github.com/reiterstahl/esign/releases/latest) [![Compilación](https://img.shields.io/github/actions/workflow/status/reiterstahl/esign/paquete-windows.yml?branch=main&style=flat-square&label=compilaci%C3%B3n)](https://github.com/reiterstahl/esign/actions/workflows/paquete-windows.yml) ![Windows 10 y 11 de 64 bits](https://img.shields.io/badge/Windows-10%20y%2011%20%C2%B7%2064%20bits-0078D4?style=flat-square) ![macOS 15 o posterior con chip de Apple](https://img.shields.io/badge/macOS-15%2B%20%C2%B7%20chip%20de%20Apple-555555?style=flat-square) ![Firma PAdES B-LTA](https://img.shields.io/badge/firma-PAdES%20B--LTA-F2541B?style=flat-square) [![Licencia GPL 3.0](https://img.shields.io/badge/licencia-GPL%203.0-A42E2B?style=flat-square)](LICENSE)
 
-### [⬇️ Descargar eSign para Windows](https://github.com/reiterstahl/esign/releases/latest/download/Instalar-eSign.exe)
+### [⬇️ Descargar para Windows](https://github.com/reiterstahl/esign/releases/latest/download/Instalar-eSign.exe) · [⬇️ Descargar para Mac](https://github.com/reiterstahl/esign/releases/latest/download/eSign-macOS.dmg)
 
 [Instalación](#instalación) · [Avisos](#avisos-de-firma) · [Office](#firmar-documentos-de-office) · [Cómo firma](#cómo-firma) · [Seguridad](#seguridad-y-privacidad) · [Desarrollo](#desarrollo)
 
@@ -97,6 +97,18 @@ Si el instalador no encuentra un controlador compatible ni el Agente GAUDI, te o
 El instalador también agrega **Firmar con eSign** al clic derecho de los PDF en el Explorador, y eSign a **Abrir con**. En Windows 11 la entrada está en **Mostrar más opciones**. No cambia el programa con el que se abren tus PDF. Al desinstalar eSign se quitan las dos.
 
 En **Acerca de eSign** (el botón ⓘ de la barra), eSign consulta si hay una versión nueva. Podés desactivar **Instalar actualizaciones automáticamente**. eSign te seguirá avisando en ese diálogo y ofrecerá el instalador para actualizar cuando querás.
+
+### En Mac
+
+eSign para Mac necesita un Mac con chip de Apple (M1 o posterior) y macOS 15 o posterior. Por ahora firma PDF; los documentos de Office se firman solo en Windows.
+
+1. **Instalá el software oficial**: el instalador **Usuarios MAC** de [Soporte Firma Digital](https://edigital.soportefirmadigital.com/sfdj/index?lang=es). Trae el controlador de la tarjeta y el Agente GAUDI.
+2. **Descargá [`eSign-macOS.dmg`](https://github.com/reiterstahl/esign/releases/latest/download/eSign-macOS.dmg)**, abrilo y arrastrá eSign a **Aplicaciones**.
+3. **La primera vez**, macOS no deja abrirlo porque eSign no está notarizado por Apple. Abrí eSign y cerrá el aviso. Después, en **Configuración del Sistema › Privacidad y seguridad**, hacé clic en **Abrir de todos modos** y confirmá. Es un paso único.
+
+Con GAUDI, el Agente para Mac no recibe archivos de otras aplicaciones. eSign prepara una copia con el aviso y la muestra en el Finder; en el agente elegís **Firmar**, arrastrás esa copia, aprobás en el teléfono y la guardás en la misma carpeta. eSign la comprueba y deja la copia firmada junto al original.
+
+En Mac, eSign no se actualiza solo: **Acerca de eSign** avisa cuando hay una versión nueva y abre la página de descarga.
 
 ## Firmar varios PDFs
 
