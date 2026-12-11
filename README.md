@@ -99,6 +99,23 @@ El instalador también agrega **Firmar con eSign** al clic derecho de los PDF en
 
 En **Acerca de eSign** (el botón ⓘ de la barra), eSign consulta si hay una versión nueva. Podés desactivar **Instalar actualizaciones automáticamente**. eSign te seguirá avisando en ese diálogo y ofrecerá el instalador para actualizar cuando querás.
 
+### Si Microsoft Defender marca eSign
+
+En algunos equipos, Microsoft Defender marcó eSign 1.3.1 como `Trojan:Win32/Bearfoos.A!ml` y lo puso en cuarentena. **Es un falso positivo.** El `!ml` indica que lo marcó un modelo automático, no que encontró código malicioso. Le pasa a muchos programas libres sin firma de código, sobre todo a los empaquetados con PyInstaller, y cada versión nueva llega sin historial en Microsoft.
+
+- El archivo bloqueado era exactamente el que compila GitHub Actions desde el código de este repositorio, que podés revisar completo.
+- Se reportó a Microsoft como falso positivo.
+- Desde la **1.3.2**, eSign se compila de una forma que evita esa detección en las pruebas.
+
+Si te pasa:
+
+1. Descargá eSign solo desde la [página de versiones](https://github.com/reiterstahl/esign/releases) de este repositorio.
+2. En **Seguridad de Windows › Protección contra virus y amenazas › Historial de protección**, abrí la alerta de eSign y elegí **Restaurar** o **Permitir en el dispositivo**.
+3. Si tenías la versión en cuarentena, ejecutá de nuevo [`Instalar-eSign.exe`](https://github.com/reiterstahl/esign/releases/latest/download/Instalar-eSign.exe). Se conservan tus datos, tu aviso y Mi firma.
+4. Si querés ayudar, reportalo también como falso positivo en el [portal de Microsoft](https://www.microsoft.com/en-us/wdsi/filesubmission), con el nombre de la detección. Cuantos más reportes, antes se corrige.
+
+Si Defender marca una versión nueva, abrí un [issue](https://github.com/reiterstahl/esign/issues) con el nombre de la detección.
+
 ### En Mac
 
 eSign para Mac necesita un Mac con chip de Apple (M1 o posterior) y macOS 15 o posterior. Por ahora firma PDF; los documentos de Office se firman solo en Windows.
@@ -221,6 +238,8 @@ Antes de aceptar una copia de GAUDI, eSign comprueba que:
 - [x] el nombre y la identificación del certificado coincidan con los del aviso;
 - [x] tenga un sello de tiempo verificable;
 - [x] la página del aviso se vea exactamente igual que antes de firmar.
+
+Si Microsoft Defender marca eSign como amenaza, leé [qué hacer con ese falso positivo](#si-microsoft-defender-marca-esign).
 
 Para una comprobación independiente, usá el [validador del Banco Central](https://www.centraldirecto.fi.cr/Sitio/FVA_ValidarDocumentoPublico/ValidarDocumentoPublico). La pantalla final tiene un botón que lo abre.
 
