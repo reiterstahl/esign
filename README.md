@@ -355,7 +355,7 @@ Elegí el certificado de **firma** de la tarjeta. Si la clave tiene otra etiquet
 <summary><b>Crear los paquetes</b></summary>
 <br>
 
-Con `.venv` preparado y el SDK de .NET instalado:
+Con `.venv` preparado, el SDK de .NET y las herramientas de compilación de C++ de Visual Studio, que compilan el arranque de PyInstaller desde su código fuente:
 
 ```powershell
 .\windows\empaquetar.ps1
