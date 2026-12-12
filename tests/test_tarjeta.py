@@ -169,9 +169,13 @@ class PruebasTarjeta(unittest.TestCase):
         archivo.write_bytes(imagen_firma())
         self.app._ventana.create_file_dialog.return_value = (str(archivo),)
         respuesta = self.app.cargar_imagen_firma(None, {"modo": "tarjeta"}, 1)
-        self.assertEqual(set(respuesta["vistas"]), {"estandar", "franja", "cuadro"})
-        self.assertIn("vistas", self.app.ajustar_mi_firma({"distribucion": "izquierda", "tamano": 0.7}, {}, 1))
-        self.assertEqual(self.app.guardar_mi_firma(), {"guardada": True})
+        self.assertEqual(set(respuesta["fondos"]), {"estandar", "franja", "cuadro"})
+        self.assertTrue(respuesta["imagen"].startswith("data:image/png"))
+        self.assertEqual(respuesta["zonas"]["franja"], (4, 3, 92, 34))
+        fondos = self.app.fondos_mi_firma("izquierda", {"modo": "tarjeta"}, 1)
+        self.assertEqual(fondos["zonas"]["estandar"], (4, 6, 118, 84))
+        self.assertIn("error", self.app.fondos_mi_firma("abajo", {}, 1))
+        self.assertEqual(self.app.guardar_mi_firma({"distribucion": "izquierda", "tamano": 0.7}), {"guardada": True})
 
         otra = firma_app.Aplicacion(archivo=self.origen)
         otra._ventana = Mock()
@@ -186,7 +190,7 @@ class PruebasTarjeta(unittest.TestCase):
         archivo.write_bytes(imagen_firma((500, 120)))
         self.app._ventana.create_file_dialog.return_value = (str(archivo),)
         self.assertIn("800 × 200", self.app.cargar_imagen_firma(None, {}, 1)["error"])
-        self.assertIn("error", self.app.guardar_mi_firma())
+        self.assertIn("error", self.app.guardar_mi_firma({}))
 
     def test_lote_conserva_copias_si_se_pierde_la_tarjeta(self):
         otro = self.origen.with_name("otro.pdf")

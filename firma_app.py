@@ -29,11 +29,13 @@ from webview.dom import DOMEventHandler
 from actualizaciones import automaticas, avance_descarga, guardar_automaticas
 from aviso_pdf import (
     CEDULA_MUESTRA, ESTILOS, FONDOS, NOMBRE_MUESTRA, PDFIUM, ZONA, DatosAviso, Diseno, Recuadro, exportar_aviso,
-    huella_documento, imagen_aviso,
+    huella_documento, imagen_aviso, png_de_pdf,
 )
+from aviso_dibujo import FORMATOS, dibujar_fondo_mi_firma, zona_firma
 from aviso_personal import cargar_aviso_personal
 from firma_propia import (
-    BYTES_MAXIMOS, FirmaPropia, cargar_firma_propia, eliminar_firma_propia, guardar_firma_propia, preparar_imagen,
+    BYTES_MAXIMOS, DISTRIBUCIONES, FirmaPropia, cargar_firma_propia, eliminar_firma_propia, guardar_firma_propia,
+    preparar_imagen, tamano_imagen as firma_tamano,
 )
 from firma_movil import (
     TIPOS_IDENTIFICACION, FirmaMovilPendiente, IdentidadMovil, abrir_agente_gaudi, agente_gaudi_instalado,
@@ -395,13 +397,21 @@ class Aplicacion:
 
     # Mi firma
 
-    def _vistas_mi_firma(self, opciones, escala):
+    def _fondos_mi_firma(self, distribucion, opciones, escala):
+        """Vistas previas con los datos y el espacio de la firma. La imagen la pone la interfaz encima."""
         datos = self._datos_vista(opciones)
         escala = min(float(escala), 8)
-        return {
-            formato: _png(imagen_aviso(Diseno("mifirma", formato, firma_propia=self._borrador_firma), datos, escala))
-            for formato in ("estandar", "franja", "cuadro")
-        }
+        fondos, zonas = {}, {}
+        for formato in ("estandar", "franja", "cuadro"):
+            fondos[formato] = _png(png_de_pdf(dibujar_fondo_mi_firma(formato, distribucion, datos), escala))
+            zonas[formato] = zona_firma(formato, distribucion)[1]
+        return {"fondos": fondos, "zonas": zonas, "formatos": FORMATOS}
+
+    def _vista_mi_firma(self, opciones, escala):
+        firma = self._borrador_firma
+        ancho, alto = firma_tamano(firma.imagen)
+        return {"ajustes": firma.ajustes(), "imagen": _png(firma.imagen), "proporcion": [ancho, alto],
+                **self._fondos_mi_firma(firma.distribucion, opciones, escala)}
 
     @_responder
     def editar_mi_firma(self, opciones, escala):
@@ -409,7 +419,7 @@ class Aplicacion:
             self._borrador_firma = self._firma_propia
             if self._borrador_firma is None:
                 return {"ajustes": None}
-            return {"ajustes": self._borrador_firma.ajustes(), "vistas": self._vistas_mi_firma(opciones, escala)}
+            return self._vista_mi_firma(opciones, escala)
 
     @_responder
     def cargar_imagen_firma(self, ajustes, opciones, escala):
@@ -422,21 +432,20 @@ class Aplicacion:
             with Path(rutas if isinstance(rutas, str) else rutas[0]).open("rb") as archivo:
                 contenido = archivo.read(BYTES_MAXIMOS + 1)
             self._borrador_firma = FirmaPropia(preparar_imagen(contenido)).con_ajustes(ajustes or {})
-            return {"ajustes": self._borrador_firma.ajustes(), "vistas": self._vistas_mi_firma(opciones, escala)}
+            return self._vista_mi_firma(opciones, escala)
 
     @_responder
-    def ajustar_mi_firma(self, ajustes, opciones, escala):
+    def fondos_mi_firma(self, distribucion, opciones, escala):
+        if distribucion not in DISTRIBUCIONES:
+            raise ValueError("Distribución inválida.")
+        return self._fondos_mi_firma(distribucion, opciones, escala)
+
+    @_responder
+    def guardar_mi_firma(self, ajustes):
         with self._cerrojo_firma:
             if self._borrador_firma is None:
                 raise ValueError("Elegí primero la imagen de tu firma.")
             self._borrador_firma = self._borrador_firma.con_ajustes(ajustes)
-            return {"vistas": self._vistas_mi_firma(opciones, escala)}
-
-    @_responder
-    def guardar_mi_firma(self):
-        with self._cerrojo_firma:
-            if self._borrador_firma is None:
-                raise ValueError("Elegí primero la imagen de tu firma.")
             guardar_firma_propia(carpeta_datos(), self._borrador_firma)
             self._firma_propia = self._borrador_firma
             return {"guardada": True}

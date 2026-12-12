@@ -6,6 +6,7 @@ from hashlib import sha256
 from io import BytesIO
 from math import pi
 from pathlib import Path
+import zlib
 
 from fontTools.ttLib import TTFont
 from pyhanko.pdf_utils import generic
@@ -44,6 +45,13 @@ def _numero(n):
 
 def _color(hexadecimal):
     return " ".join(_numero(int(hexadecimal[i:i + 2], 16) / 255) for i in (1, 3, 5))
+
+
+@lru_cache(maxsize=4)
+def _imagen_comprimida(png):
+    """Píxeles de la imagen ya comprimidos para el PDF. Se reutilizan en cada dibujo del aviso."""
+    tamano, rgb, alfa = descomponer(png)
+    return tamano, zlib.compress(rgb, 6), zlib.compress(alfa, 6)
 
 
 class Lienzo:
@@ -118,7 +126,7 @@ class Lienzo:
 
     def imagen(self, png, x, y, ancho, alto):
         """Incrusta un PNG con transparencia en el recuadro dado."""
-        (pixeles_ancho, pixeles_alto), rgb, alfa = descomponer(png)
+        (pixeles_ancho, pixeles_alto), rgb, alfa = _imagen_comprimida(png)
 
         def objeto(datos, espacio, extra=None):
             imagen = generic.StreamObject(generic.DictionaryObject({
@@ -128,9 +136,9 @@ class Lienzo:
                 generic.pdf_name("/Height"): generic.NumberObject(pixeles_alto),
                 generic.pdf_name("/ColorSpace"): generic.pdf_name(espacio),
                 generic.pdf_name("/BitsPerComponent"): generic.NumberObject(8),
+                generic.pdf_name("/Filter"): generic.pdf_name("/FlateDecode"),
                 **(extra or {}),
-            }), stream_data=datos)
-            imagen.compress()
+            }), encoded_data=datos)
             return self.escritor.add_object(imagen)
 
         mascara = objeto(alfa, "/DeviceGray")
@@ -628,14 +636,18 @@ def zona_firma(formato, distribucion):
     return distribucion, ZONAS_FIRMA[formato, distribucion]
 
 
-def _mi_firma(l, t, datos, formato, fondo, razon, firma):
-    tinta, tenue = "#1F242E", "#4F5662"
-    distribucion, (zx, zy, zancho, zalto) = zona_firma(formato, firma.distribucion)
-    (pixeles_ancho, pixeles_alto), _, _ = descomponer(firma.imagen)
+def ubicar_firma(formato, firma, tamano_imagen):
+    """Recuadro (x, y, ancho, alto) de la imagen dentro de su espacio. La interfaz repite esta cuenta al arrastrar."""
+    _, (zx, zy, zancho, zalto) = zona_firma(formato, firma.distribucion)
+    pixeles_ancho, pixeles_alto = tamano_imagen
     escala = min(zancho / pixeles_ancho, zalto / pixeles_alto) * firma.tamano
     ancho, alto = pixeles_ancho * escala, pixeles_alto * escala
-    l.imagen(firma.imagen, zx + (zancho - ancho) * firma.horizontal, zy + (zalto - alto) * firma.vertical, ancho, alto)
+    return zx + (zancho - ancho) * firma.horizontal, zy + (zalto - alto) * firma.vertical, ancho, alto
 
+
+def _textos_mi_firma(l, t, formato, distribucion, razon):
+    tinta, tenue = "#1F242E", "#4F5662"
+    distribucion, _ = zona_firma(formato, distribucion)
     if formato == "estandar" and distribucion == "arriba":
         l.texto(t.nombre, 6, 55, 18, SANS_MEDIA, 15, tinta, limite=254, espaciado=-0.02)
         detalle = (f"{t.leyenda}. {t.identificacion}", t.momento if not razon else f"{t.momento}. {razon}")
@@ -652,6 +664,19 @@ def _mi_firma(l, t, datos, formato, fondo, razon, firma):
         _nombre_en_dos(l, t, 6, 62, 14, 108, SANS_MEDIA, tinta, interlineado=1.02, espaciado=-0.02)
         l.lineas((t.leyenda, t.identificacion, t.momento_corto), 6, 92, 8, SANS, 6.4, tenue, limite=108)
 
+
+def _mi_firma(l, t, datos, formato, fondo, razon, firma):
+    tamano, _, _ = _imagen_comprimida(firma.imagen)
+    l.imagen(firma.imagen, *ubicar_firma(formato, firma, tamano))
+    _textos_mi_firma(l, t, formato, firma.distribucion, razon)
+
+
+@lru_cache(maxsize=16)
+def dibujar_fondo_mi_firma(formato, distribucion, datos):
+    """Solo los datos de «Mi firma», sin la imagen: la vista previa pone la imagen encima para moverla sin redibujar."""
+    lienzo = Lienzo(*FORMATOS[formato])
+    _textos_mi_firma(lienzo, Textos(datos), formato, distribucion, None)
+    return lienzo.pdf()
 
 DIBUJOS = {
     "roseta": _roseta, "mosaico": _mosaico, "dial": _dial, "trazo": _trazo, "mandelbrot": _mandelbrot,

@@ -87,6 +87,33 @@ class PruebasMiFirma(unittest.TestCase):
         chica, grande = caja(tamano=0.5), caja(tamano=1)
         self.assertLess(chica[2] - chica[0], grande[2] - grande[0])
 
+    def test_la_cuenta_de_la_interfaz_coincide_con_el_pdf(self):
+        from aviso_dibujo import ubicar_firma
+        from firma_propia import tamano_imagen
+        for formato in FORMATOS:
+            firma = self.firma.con_ajustes({"distribucion": "izquierda", "tamano": 0.6, "horizontal": 0.2, "vertical": 0.9})
+            x, y, ancho, alto = ubicar_firma(formato, firma, tamano_imagen(firma.imagen))
+            with pdfium.PdfDocument(dibujar_aviso(Diseno("mifirma", formato, firma_propia=firma), datos())) as documento:
+                pagina = documento[0]
+                [objeto] = [o for o in pagina.get_objects() if o.type == pdfium.raw.FPDF_PAGEOBJ_IMAGE]
+                izquierda, abajo, derecha, arriba = objeto.get_bounds()
+                alto_pagina = pagina.get_size()[1]
+                pagina.close()
+            with self.subTest(formato):
+                for esperado, obtenido in ((x, izquierda), (ancho, derecha - izquierda), (y, alto_pagina - arriba), (alto, arriba - abajo)):
+                    self.assertAlmostEqual(esperado, obtenido, places=1)
+
+    def test_el_fondo_de_la_vista_previa_no_lleva_la_imagen(self):
+        from aviso_dibujo import dibujar_fondo_mi_firma
+        for formato in FORMATOS:
+            with pdfium.PdfDocument(dibujar_fondo_mi_firma(formato, "arriba", datos())) as documento:
+                pagina = documento[0]
+                tipos = [objeto.type for objeto in pagina.get_objects()]
+                texto = pagina.get_textpage().get_text_range()
+                pagina.close()
+            self.assertNotIn(pdfium.raw.FPDF_PAGEOBJ_IMAGE, tipos)
+            self.assertIn("Morales", texto)
+
     def test_sin_firma_cargada_el_diseno_no_existe(self):
         with self.assertRaises(ValueError):
             Diseno("mifirma")

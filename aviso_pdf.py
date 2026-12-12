@@ -120,7 +120,10 @@ class Recuadro:
 
 def imagen_aviso(diseno, datos, escala):
     """PNG con fondo transparente para mostrar en pantalla el mismo dibujo que va al PDF."""
-    contenido = dibujar_aviso(diseno, datos)
+    return png_de_pdf(dibujar_aviso(diseno, datos), escala)
+
+
+def png_de_pdf(contenido, escala):
     with PDFIUM, pdfium.PdfDocument(contenido) as documento, closing(documento[0]) as pagina:
         with closing(pagina.render(scale=escala, fill_color=(255, 255, 255, 0), maybe_alpha=True)) as mapa:
             salida = BytesIO()

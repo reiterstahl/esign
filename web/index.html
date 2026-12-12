@@ -83,9 +83,14 @@
   <button type="button" class="boton" id="cargar-imagen-firma">Elegir imagen</button>
   <div class="ajustes-firma" id="ajustes-firma" hidden>
     <div class="vistas-firma">
-      <figure class="vista-estandar"><img id="vista-firma-estandar" alt="Vista previa en formato estándar"><figcaption>Estándar</figcaption></figure>
-      <figure class="vista-cuadro"><img id="vista-firma-cuadro" alt="Vista previa en formato cuadro"><figcaption>Cuadro</figcaption></figure>
-      <figure class="vista-franja"><img id="vista-firma-franja" alt="Vista previa en formato franja"><figcaption>Franja</figcaption></figure>
+      <figure class="vista-estandar"><div class="marco-firma" data-formato="estandar"><img class="fondo-firma" alt="Vista previa en formato estándar"><button type="button" class="firma-movil" aria-label="Tu firma. Arrastrala o movela con las flechas."><img alt="" draggable="false"></button></div><figcaption>Estándar</figcaption></figure>
+      <figure class="vista-cuadro"><div class="marco-firma" data-formato="cuadro"><img class="fondo-firma" alt="Vista previa en formato cuadro"><button type="button" class="firma-movil" aria-label="Tu firma en el formato cuadro. Arrastrala o movela con las flechas."><img alt="" draggable="false"></button></div><figcaption>Cuadro</figcaption></figure>
+      <figure class="vista-franja"><div class="marco-firma" data-formato="franja"><img class="fondo-firma" alt="Vista previa en formato franja"><button type="button" class="firma-movil" aria-label="Tu firma en el formato franja. Arrastrala o movela con las flechas."><img alt="" draggable="false"></button></div><figcaption>Franja</figcaption></figure>
+    </div>
+    <p class="ayuda">Arrastrá la firma con el ratón para ubicarla. Para cambiar su tamaño, usá la barra o la rueda del ratón sobre la firma.</p>
+    <div class="tamano-firma">
+      <label for="firma-tamano">Tamaño</label>
+      <input type="range" id="firma-tamano" min="50" max="100" step="1">
     </div>
     <div class="bloque">
       <div class="etiqueta" id="etiqueta-distribucion">En el formato estándar</div>
@@ -94,11 +99,6 @@
         <button type="button" data-valor="izquierda">Firma a la izquierda</button>
       </div>
       <div class="ayuda">En franja la firma va a la izquierda, y en cuadro, arriba.</div>
-    </div>
-    <div class="deslizadores">
-      <label for="firma-tamano">Tamaño</label><input type="range" id="firma-tamano" min="50" max="100" step="1">
-      <label for="firma-horizontal">Horizontal</label><input type="range" id="firma-horizontal" min="0" max="100" step="1">
-      <label for="firma-vertical">Vertical</label><input type="range" id="firma-vertical" min="0" max="100" step="1">
     </div>
   </div>
   <div class="error" id="error-mi-firma" role="alert" hidden></div>
