@@ -6,7 +6,7 @@ import subprocess
 import sys
 from enum import IntEnum
 from pathlib import Path
-from threading import Lock
+from threading import Lock, Timer
 from urllib.parse import urlsplit
 
 import velopack
@@ -21,6 +21,10 @@ CONFIGURACION = Path(__file__).with_name("distribucion.json")
 BUSCAR = "--buscar-actualizaciones"
 COMPROBAR = "--comprobar-actualizaciones"
 CONSULTAR = "--consultar-actualizaciones"
+# Lo pide la persona desde Acerca de: descarga aunque las actualizaciones automáticas estén desactivadas.
+DESCARGAR = "--descargar-actualizacion"
+# Al abrir, la búsqueda espera: así no compite por disco y procesador con la ventana que se está abriendo.
+ESPERA_BUSQUEDA = 20
 # Lo usa GitHub Actions para comprobar que la app empaquetada verifica la firma del canal.
 VERIFICAR_CANAL = "--verificar-canal"
 
@@ -41,20 +45,52 @@ class BusquedaActualizaciones:
         self._proceso = None
         self._cerrojo = Lock()
 
-    def iniciar(self):
+    def iniciar(self, modo=COMPROBAR):
         with self._cerrojo:
             if self._proceso is None or self._proceso.poll() is not None:
-                self._proceso = subprocess.Popen([sys.executable, COMPROBAR], creationflags=SIN_CONSOLA)
+                self._proceso = subprocess.Popen([sys.executable, modo], creationflags=SIN_CONSOLA)
             return self._proceso
+
+    def iniciar_mas_tarde(self):
+        temporizador = Timer(ESPERA_BUSQUEDA, self.iniciar)
+        temporizador.daemon = True
+        temporizador.start()
 
     def comprobar(self, descargar):
         try:
-            proceso = self.iniciar() if descargar else subprocess.Popen(
-                [sys.executable, CONSULTAR], creationflags=SIN_CONSOLA,
-            )
-            return EstadoActualizacion(proceso.wait()).name.lower()
+            if not descargar:
+                proceso = subprocess.Popen([sys.executable, CONSULTAR], creationflags=SIN_CONSOLA)
+                return EstadoActualizacion(proceso.wait()).name.lower()
+            # Si ya corre la búsqueda de arranque, se espera. Con las automáticas desactivadas, esa búsqueda no
+            # descarga: entonces se lanza la descarga que pidió la persona.
+            estado = EstadoActualizacion(self.iniciar(DESCARGAR).wait())
+            if estado == EstadoActualizacion.DISPONIBLE:
+                estado = EstadoActualizacion(self.iniciar(DESCARGAR).wait())
+            return estado.name.lower()
         except (OSError, ValueError):
             return EstadoActualizacion.ERROR.name.lower()
+
+
+class ReinicioParaActualizar:
+    """«Reiniciar para instalar»: la ventana se cierra y Velopack instala la versión descargada y vuelve a abrir eSign."""
+
+    def __init__(self, fuente, datos):
+        self._fuente, self._datos = fuente, datos
+        self.pedido = False
+
+    def pendiente(self):
+        gestor = _gestor(self._fuente)
+        return gestor, (_pendiente(gestor, self._fuente, self._datos) if gestor is not None else None)
+
+    def aplicar(self):
+        gestor, pendiente = self.pendiente()
+        if pendiente is None:
+            return False
+        with instancia(self._datos, "actualizacion.lock") as disponible:
+            if not disponible:
+                return False
+            gestor.apply_updates_and_restart_with_args(pendiente, [])
+        return True
 
 
 def _gestor(fuente):
@@ -86,7 +122,7 @@ def _ruta_paquete(publicacion):
     return Path(sys.executable).parent.parent / "packages" / publicacion.nombre
 
 
-def _descargar_actualizacion(fuente, datos, version, *, descargar):
+def _descargar_actualizacion(fuente, datos, version, *, descargar, forzar=False):
     paso = "iniciar el actualizador"
     try:
         gestor = _gestor(fuente)
@@ -94,14 +130,16 @@ def _descargar_actualizacion(fuente, datos, version, *, descargar):
         if gestor is None and not remoto:
             return EstadoActualizacion.SIN_CANAL
         if not descargar:
-            if gestor is not None and automaticas() and _pendiente(gestor, fuente, datos) is not None:
+            # Una versión ya descargada se ofrece para instalar aunque las automáticas estén desactivadas.
+            if gestor is not None and _pendiente(gestor, fuente, datos) is not None:
                 return EstadoActualizacion.PREPARADA
             disponible = Publicacion.consultar(fuente, version) if remoto else gestor.check_for_updates()
             return EstadoActualizacion.DISPONIBLE if disponible else EstadoActualizacion.AL_DIA
         with instancia(datos, "actualizacion.lock") as disponible:
             if not disponible:
                 return EstadoActualizacion.EN_CURSO
-            descargar = gestor is not None and automaticas()
+            permitida = forzar or automaticas()
+            descargar = gestor is not None and permitida
             if descargar and _pendiente(gestor, fuente, datos) is not None:
                 return EstadoActualizacion.PREPARADA
             paso = "consultar el canal de actualizaciones"
@@ -109,7 +147,7 @@ def _descargar_actualizacion(fuente, datos, version, *, descargar):
             actualizacion = publicacion if remoto else gestor.check_for_updates()
             if actualizacion is None:
                 return EstadoActualizacion.AL_DIA
-            if not descargar or not automaticas():
+            if not descargar or not (forzar or automaticas()):
                 return EstadoActualizacion.DISPONIBLE
             paso = "descargar el paquete de actualización"
             if publicacion:
@@ -217,8 +255,9 @@ def iniciar():
 
     fuente = configuracion.get("actualizaciones")
     datos = carpeta_datos()
-    if argumentos in ([BUSCAR], [COMPROBAR], [CONSULTAR]):
-        estado = _descargar_actualizacion(fuente, datos, configuracion["version"], descargar=argumentos != [CONSULTAR])
+    if argumentos in ([BUSCAR], [COMPROBAR], [CONSULTAR], [DESCARGAR]):
+        estado = _descargar_actualizacion(fuente, datos, configuracion["version"], descargar=argumentos != [CONSULTAR],
+                                          forzar=argumentos == [DESCARGAR])
         return estado if argumentos != [BUSCAR] else int(estado == EstadoActualizacion.ERROR)
 
     from firma_app import main
@@ -236,7 +275,7 @@ def iniciar():
                     if disponible and (pendiente := _pendiente(gestor, fuente, datos)) is not None:
                         gestor.apply_updates_and_restart_with_args(pendiente, argumentos)
                         return 0
-                busqueda.iniciar()
+                busqueda.iniciar_mas_tarde()
         except Exception:
             # Una caída del canal no impide iniciar el firmador.
             pass
@@ -247,7 +286,17 @@ def iniciar():
             # Sin buzón, eSign funciona igual: solo no recibe PDF de otro arranque.
             _registrar(datos, "No se pudo abrir el canal entre ventanas (%s: %s).", type(error).__name__, error)
             buzon = None
-        return main(version=configuracion["version"], comprobar_actualizaciones=busqueda.comprobar, buzon=buzon)
+        reinicio = ReinicioParaActualizar(fuente, datos)
+        estado = main(version=configuracion["version"], comprobar_actualizaciones=busqueda.comprobar, buzon=buzon,
+                      reinicio=reinicio)
+        if reinicio.pedido:
+            try:
+                reinicio.aplicar()
+            except BaseException as error:
+                if isinstance(error, (KeyboardInterrupt, SystemExit)):
+                    raise
+                _registrar(datos, "No se pudo aplicar la actualización (%s: %s).", type(error).__name__, error)
+        return estado
 
 
 if __name__ == "__main__":

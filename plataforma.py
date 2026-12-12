@@ -2,11 +2,13 @@
 
 from contextlib import contextmanager
 import errno
+import json
 import os
 from pathlib import Path
 import shutil
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
 import webbrowser
 
 
@@ -181,6 +183,15 @@ def avisar(mensaje, titulo="eSign"):
                         titulo, mensaje], check=False)
     else:
         print(mensaje, file=sys.stderr)
+
+
+def guardar_json(ruta, valores):
+    """Escribe un JSON completo o no lo escribe: nunca deja un archivo a medias."""
+    ruta.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=ruta.parent, prefix=".perfil-") as carpeta:
+        temporal = Path(carpeta) / ruta.name
+        temporal.write_text(json.dumps(valores, ensure_ascii=False), encoding="utf-8")
+        temporal.replace(ruta)
 
 
 def permitir_primer_plano():

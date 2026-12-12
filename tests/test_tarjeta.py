@@ -150,6 +150,18 @@ class PruebasTarjeta(unittest.TestCase):
         self.assertEqual(evento, "abierto")
         self.assertEqual([doc["nombre"] for doc in detalle["documentos"]], ["otro.pdf"])
 
+    def test_reiniciar_para_instalar_cierra_y_pide_la_actualizacion(self):
+        self.assertIn("error", self.app.reiniciar_para_actualizar())
+        reinicio = Mock(pedido=False)
+        reinicio.pendiente.return_value = (Mock(), None)
+        self.app._reinicio = reinicio
+        self.assertIn("error", self.app.reiniciar_para_actualizar())
+        self.app._ventana.destroy.assert_not_called()
+        reinicio.pendiente.return_value = (Mock(), object())
+        self.app.reiniciar_para_actualizar()
+        self.assertTrue(reinicio.pedido)
+        self.app._ventana.destroy.assert_called_once()
+
     def test_en_macos_el_pedido_de_red_local_se_explica_una_sola_vez(self):
         with patch.object(firma_app, "ES_MACOS", True):
             self.assertTrue(self.app.iniciar()["explicarRedLocal"])

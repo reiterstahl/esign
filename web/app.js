@@ -970,8 +970,9 @@ function revisarRequisitos(requisitos) {
   if (requisitos && !requisitos.tarjeta && !requisitos.gaudi) dialogo.showModal();
 }
 
-function conectarAcerca({ version, puedeActualizar, actualizacionesAutomaticas, sistema }) {
+function conectarAcerca({ version, puedeActualizar, puedeReiniciar, actualizacionesAutomaticas, sistema }) {
   const dialogo = $("acerca"), boton = $("buscar-actualizaciones"), mensaje = $("estado-actualizacion");
+  const reiniciar = $("reiniciar-actualizacion");
   const descarga = $("descarga-manual");
   const automaticas = $("actualizaciones-automaticas");
   const progreso = $("progreso-actualizacion"), barra = $("barra-actualizacion");
@@ -979,7 +980,7 @@ function conectarAcerca({ version, puedeActualizar, actualizacionesAutomaticas, 
   const textos = {
     al_dia: "Tenés la versión más reciente.",
     disponible: "Hay una actualización disponible.",
-    preparada: "Actualización descargada. Volvé a abrir eSign para aplicarla.",
+    preparada: "Actualización descargada.",
     sin_canal: "La búsqueda de actualizaciones está disponible en la edición instalada.",
     en_curso: "Ya hay una búsqueda en curso. Probá de nuevo en unos segundos.",
     error: "No se pudo completar la búsqueda. Probá de nuevo.",
@@ -991,9 +992,14 @@ function conectarAcerca({ version, puedeActualizar, actualizacionesAutomaticas, 
     ultimoEstado = estado;
     progreso.hidden = true;
     $("abrir-acerca").classList.toggle("novedad", estado === "disponible" && sistema === "macos");
-    if (estado === "preparada" && !automaticas.checked) estado = "disponible";
-    mensaje.textContent = textos[estado] ?? textos.error;
-    descarga.hidden = !["disponible", "error", "sin_canal"].includes(estado);
+    const enWindows = sistema !== "macos";
+    mensaje.textContent = estado === "preparada" && !puedeReiniciar
+      ? `${textos.preparada} Volvé a abrir eSign para instalarla.` : textos[estado] ?? textos.error;
+    // En Windows la actualización se instala desde acá. El instalador queda para un error o la versión portátil.
+    descarga.hidden = !(["error", "sin_canal"].includes(estado) || (estado === "disponible" && !enWindows));
+    reiniciar.hidden = !(estado === "preparada" && puedeReiniciar);
+    boton.hidden = !puedeActualizar || !reiniciar.hidden;
+    boton.textContent = estado === "disponible" && enWindows ? "Descargar e instalar" : "Buscar actualizaciones";
   };
   $("version-esign").textContent = `Versión ${version}`;
   boton.hidden = !puedeActualizar;
@@ -1050,14 +1056,19 @@ function conectarAcerca({ version, puedeActualizar, actualizacionesAutomaticas, 
       boton.disabled = false;
     }
   }
-  boton.addEventListener("click", () => buscar(automaticas.checked));
+  // Con una versión disponible, el botón la descarga aunque las automáticas estén desactivadas: lo pide la persona.
+  boton.addEventListener("click", () => buscar(ultimoEstado === "disponible" || automaticas.checked));
+  reiniciar.addEventListener("click", async () => {
+    const respuesta = await conEspera(reiniciar, "Reiniciando…", () => api().reiniciar_para_actualizar());
+    if (respuesta?.error) mensaje.textContent = respuesta.error;
+  });
   automaticas.addEventListener("change", async () => {
     const habilitadas = automaticas.checked;
     automaticas.disabled = true;
     try {
       const respuesta = await api().configurar_actualizaciones(habilitadas);
       if (respuesta.error) throw new Error(respuesta.error);
-      if (!boton.disabled && ultimoEstado === "preparada") mostrarEstado(ultimoEstado);
+      if (!boton.disabled && ultimoEstado) mostrarEstado(ultimoEstado);
     } catch {
       automaticas.checked = !habilitadas;
       mensaje.textContent = "No se pudo guardar la preferencia.";

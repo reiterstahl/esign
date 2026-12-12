@@ -10,8 +10,7 @@ from time import time
 from urllib.parse import quote
 from urllib.request import Request, urlopen
 
-from firma_movil import guardar_json
-from plataforma import carpeta_datos
+from plataforma import carpeta_datos, guardar_json
 
 
 NOMBRE_MANIFIESTO = "releases.win.json"

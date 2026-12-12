@@ -19,6 +19,7 @@ from aviso_pdf import PDFIUM, ZONA, DatosAviso, Diseno, exportar_aviso, huella_d
 from firma_visible import RAIZ_NACIONAL, datos_certificado
 from firmar_pdf import definir_productor, load_certs_from_pemder, publicar_copia
 from gaudi_etiquetas import politica_gaudi
+from plataforma import guardar_json  # noqa: F401  Se usa acá y se reexporta.
 from plataforma import (
     ES_MACOS, ES_WINDOWS, SIN_CONSOLA, abrir_aplicacion, carpeta_datos, carpeta_gaudi, conservar_zona_windows,
     leer_zona_windows, mostrar_en_carpeta,
@@ -93,14 +94,6 @@ def cargar_identidad(ruta=None):
 def guardar_identidad(identidad, ruta=None):
     ruta = carpeta_datos() / "identidad.json" if ruta is None else ruta
     guardar_json(ruta, asdict(identidad))
-
-
-def guardar_json(ruta, valores):
-    ruta.parent.mkdir(parents=True, exist_ok=True)
-    with TemporaryDirectory(dir=ruta.parent, prefix=".perfil-") as carpeta:
-        temporal = Path(carpeta) / ruta.name
-        temporal.write_text(json.dumps(valores, ensure_ascii=False), encoding="utf-8")
-        temporal.replace(ruta)
 
 
 def limpiar_copias_gaudi():
