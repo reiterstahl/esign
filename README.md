@@ -97,7 +97,7 @@ Si el instalador no encuentra un controlador compatible ni el Agente GAUDI, te o
 
 El instalador también agrega **Firmar con eSign** al clic derecho de los PDF en el Explorador, y eSign a **Abrir con**. En Windows 11 la entrada está en **Mostrar más opciones**. No cambia el programa con el que se abren tus PDF. Al desinstalar eSign se quitan las dos.
 
-En **Acerca de eSign** (el botón ⓘ de la barra), eSign consulta si hay una versión nueva. Podés desactivar **Instalar actualizaciones automáticamente**. eSign te seguirá avisando en ese diálogo y ofrecerá el instalador para actualizar cuando querás.
+En **Acerca de eSign** (el botón ⓘ de la barra), eSign consulta si hay una versión nueva. Con **Descargar e instalar** la baja, y con **Reiniciar para instalar** se cierra, se actualiza y vuelve a abrirse. Si desactivás **Instalar actualizaciones automáticamente**, eSign no descarga nada por su cuenta, pero te sigue avisando en ese diálogo.
 
 ### Si Microsoft Defender marca eSign
 
@@ -258,6 +258,7 @@ Los datos quedan en tu cuenta: `%LOCALAPPDATA%\eSign` en Windows y `~/Library/Ap
 | `GAUDI\` | Copias de trabajo que eSign elimina al completar la firma. Al abrir eSign se barren las solicitudes de más de 24 horas. En Mac están en `~/eSign/GAUDI`, una carpeta que el Agente GAUDI puede ver. |
 | `actualizaciones.json` | Preferencia de actualizaciones automáticas (Windows) |
 | `actualizaciones.log` | Errores al descargar actualizaciones (Windows) |
+| `webview\` | Perfil del navegador interno (WebView2) que dibuja la interfaz. Se conserva entre arranques para que eSign abra más rápido (Windows) |
 
 </details>
 

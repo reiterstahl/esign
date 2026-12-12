@@ -64,6 +64,12 @@ $proceso = Start-Process -FilePath $exe -ArgumentList '--comprobar-actualizacion
 if ($proceso.ExitCode -ne 5 -or (Test-Path (Join-Path $instalado 'packages/Reiterstahl.eSign-1.0.1-full.nupkg'))) {
     throw 'Se descargó una actualización con las automáticas desactivadas.'
 }
+# «Descargar e instalar» en Acerca de descarga aunque las automáticas estén desactivadas, y la versión descargada se
+# ofrece para instalar.
+$proceso = Start-Process -FilePath $exe -ArgumentList '--descargar-actualizacion' -PassThru -Wait
+if ($proceso.ExitCode -ne 2) { throw "La descarga pedida no bajó la actualización ($($proceso.ExitCode))." }
+$proceso = Start-Process -FilePath $exe -ArgumentList '--consultar-actualizaciones' -PassThru -Wait
+if ($proceso.ExitCode -ne 2) { throw "Acerca de no ofreció instalar la actualización descargada ($($proceso.ExitCode))." }
 Set-Content -LiteralPath $preferencia -Value '{"automaticas":true}' -Encoding ascii
 $proceso = Start-Process -FilePath $exe -ArgumentList '--comprobar-actualizaciones' -PassThru -Wait
 if ($proceso.ExitCode -ne 2) { throw "eSign no descargó la actualización ($($proceso.ExitCode))." }

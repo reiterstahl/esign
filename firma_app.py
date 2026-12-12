@@ -46,7 +46,7 @@ from firma_office import FILTRO_OFFICE, TIPOS_OFFICE, preparar_office, verificar
 from firma_visible import RAIZ_NACIONAL, AvisoVisible, TarjetaNoDisponible, datos_certificado, detectar_tarjeta
 from firmar_pdf import firmar_con_pkcs11, load_certs_from_pemder, publicar_copia
 from plataforma import (
-    ES_MACOS, OFFICE_DISPONIBLE, SISTEMA, abrir_archivo, carpeta_datos, conservar_zona_windows,
+    ES_MACOS, ES_WINDOWS, OFFICE_DISPONIBLE, SISTEMA, abrir_archivo, carpeta_datos, conservar_zona_windows,
     controladores_pkcs11, icono_ventana, leer_zona_windows, mostrar_en_carpeta, preparar_proceso, traer_al_frente,
 )
 
@@ -152,7 +152,8 @@ def _responder(metodo):
 class Aplicacion:
     """pywebview publica los métodos sin guion bajo y llama a cada uno en su propio hilo."""
 
-    def __init__(self, modulo=None, archivo=None, *, version=None, comprobar_actualizaciones=None, buzon=None):
+    def __init__(self, modulo=None, archivo=None, *, version=None, comprobar_actualizaciones=None, buzon=None,
+                 reinicio=None):
         self._modulo = modulo
         self._archivo_inicial = archivo
         self._buzon = buzon
@@ -171,6 +172,7 @@ class Aplicacion:
         self._cerrojo_firma = Lock()
         self._version = version or VERSION.read_text(encoding="utf-8").strip()
         self._comprobar_actualizaciones = comprobar_actualizaciones
+        self._reinicio = reinicio
         self._tarjeta = None
         self._cerrojo_tarjeta = Lock()
         self._sesion = None
@@ -242,7 +244,8 @@ class Aplicacion:
         estado = {"identidad": self._identidad and asdict(self._identidad), "tipos": TIPOS_IDENTIFICACION,
                   "preferencias": self._preferencias(), "version": self._version,
                   "actualizacionesAutomaticas": automaticas(),
-                  "puedeActualizar": self._comprobar_actualizaciones is not None, "office": OFFICE_DISPONIBLE,
+                  "puedeActualizar": self._comprobar_actualizaciones is not None,
+                  "puedeReiniciar": self._reinicio is not None, "office": OFFICE_DISPONIBLE,
                   "sistema": SISTEMA, "requisitos": self._requisitos()}
         if self._aviso_personal:
             estado["avisoPersonal"] = self._aviso_personal.nombre
@@ -859,8 +862,19 @@ class Aplicacion:
 
     @_responder
     def buscar_actualizaciones(self, descargar=False):
-        estado = self._comprobar_actualizaciones(bool(descargar) and automaticas()) if self._comprobar_actualizaciones else "sin_canal"
-        return {"estado": estado}
+        # «Descargar e instalar» lo pide la persona: descarga aunque las automáticas estén desactivadas.
+        estado = self._comprobar_actualizaciones(bool(descargar)) if self._comprobar_actualizaciones else "sin_canal"
+        return {"estado": estado, "puedeReiniciar": self._reinicio is not None}
+
+    @_responder
+    def reiniciar_para_actualizar(self):
+        if self._reinicio is None or self._reinicio.pendiente()[1] is None:
+            raise ValueError("No hay una actualización descargada. Buscá de nuevo.")
+        if self._ocupado.locked():
+            raise ValueError("Esperá a que termine la operación actual.")
+        # Al cerrarse la ventana, inicio_firma pide a Velopack instalar la versión descargada y volver a abrir eSign.
+        self._reinicio.pedido = True
+        self._ventana.destroy()
 
     @_responder
     def avance_actualizacion(self):
@@ -916,21 +930,25 @@ def direccion_interfaz():
     return str(pagina) if SERVIDOR_LOCAL else pagina.resolve().as_uri()
 
 
-def main(*, version=None, comprobar_actualizaciones=None, buzon=None):
+def main(*, version=None, comprobar_actualizaciones=None, buzon=None, reinicio=None):
     programa = argparse.ArgumentParser(description="eSign con tarjeta o GAUDI y aviso visible.")
     programa.add_argument("archivo", type=Path, nargs="?", help="PDF para abrir al iniciar.")
     programa.add_argument("--modulo", type=Path, help="Ruta a un módulo PKCS#11 alternativo.")
     programa.add_argument("--depurar", action="store_true", help="Abrir las herramientas de desarrollo.")
     args = programa.parse_args()
     aplicacion = Aplicacion(args.modulo, args.archivo and args.archivo.resolve(), version=version,
-                            comprobar_actualizaciones=comprobar_actualizaciones, buzon=buzon)
+                            comprobar_actualizaciones=comprobar_actualizaciones, buzon=buzon, reinicio=reinicio)
     ventana = webview.create_window(
         "eSign", direccion_interfaz(), js_api=aplicacion, width=1280, height=860, min_size=(820, 620),
         background_color="#DFE4DF",
     )
     aplicacion._conectar(ventana)
     preparar_proceso()
-    webview.start(http_server=SERVIDOR_LOCAL, debug=args.depurar, icon=icono_ventana())
+    # En Windows, el perfil de WebView2 queda en la carpeta de datos de eSign. Por defecto pywebview crea uno nuevo en
+    # una carpeta temporal en cada arranque y lo borra al cerrar: WebView2 arrancaba siempre en frío. La interfaz es
+    # local y no usa cookies, así que el perfil no guarda nada personal.
+    perfil = {"private_mode": False, "storage_path": str(carpeta_datos() / "webview")} if ES_WINDOWS else {}
+    webview.start(http_server=SERVIDOR_LOCAL, debug=args.depurar, icon=icono_ventana(), **perfil)
 
 
 if __name__ == "__main__":
