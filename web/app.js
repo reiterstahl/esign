@@ -1208,40 +1208,55 @@ function crearEstilo(id, nombre) {
 // Mi firma: la imagen la carga la persona; los datos los escribe eSign.
 
 function conectarMiFirma(configurada) {
-  const dialogo = $("mi-firma"), abrir = $("abrir-mi-firma");
-  const deslizadores = { tamano: $("firma-tamano"), horizontal: $("firma-horizontal"), vertical: $("firma-vertical") };
-  let ajustes = null, pendiente = null, ajustando = false;
+  const dialogo = $("mi-firma"), abrir = $("abrir-mi-firma"), tamano = $("firma-tamano");
+  const marcos = [...dialogo.querySelectorAll(".marco-firma")];
+  let ajustes = null, vista = null;
   const escalaVista = () => 1.5 * puntos();
+  const entre = (valor) => Math.min(1, Math.max(0, valor));
   const marcar = (hay) => {
     abrir.textContent = hay ? "Editar mi firma" : "Cargar mi firma";
     $("quitar-mi-firma").hidden = !hay;
   };
-  const mostrar = (respuesta) => {
-    if (respuesta.ajustes) {
-      ajustes = respuesta.ajustes;
-      presionar($("distribucion-firma"), ajustes.distribucion);
-      for (const [clave, campo] of Object.entries(deslizadores)) campo.value = Math.round(ajustes[clave] * 100);
+
+  // La misma cuenta que `aviso_dibujo.ubicar_firma`: lo que se ve acá es lo que queda en el PDF.
+  function recuadro(formato) {
+    const [zx, zy, zancho, zalto] = vista.zonas[formato];
+    const [ancho, alto] = vista.proporcion;
+    const escala = Math.min(zancho / ancho, zalto / alto) * ajustes.tamano;
+    const w = ancho * escala, h = alto * escala;
+    return { x: zx + (zancho - w) * ajustes.horizontal, y: zy + (zalto - h) * ajustes.vertical, w, h, libreX: zancho - w, libreY: zalto - h };
+  }
+  function ubicar() {
+    for (const marco of marcos) {
+      const formato = marco.dataset.formato, [ancho, alto] = vista.formatos[formato], r = recuadro(formato);
+      Object.assign(marco.querySelector(".firma-movil").style, {
+        left: `${(r.x / ancho) * 100}%`, top: `${(r.y / alto) * 100}%`,
+        width: `${(r.w / ancho) * 100}%`, height: `${(r.h / alto) * 100}%`,
+      });
     }
-    for (const [formato, imagen] of Object.entries(respuesta.vistas ?? {})) $(`vista-firma-${formato}`).src = imagen;
+  }
+  function mostrarFondos(respuesta) {
+    vista = { ...vista, fondos: respuesta.fondos, zonas: respuesta.zonas, formatos: respuesta.formatos };
+    for (const marco of marcos) marco.querySelector(".fondo-firma").src = respuesta.fondos[marco.dataset.formato];
+  }
+  function mostrar(respuesta) {
+    ajustes = respuesta.ajustes ? { ...respuesta.ajustes } : null;
+    if (ajustes) {
+      vista = { imagen: respuesta.imagen, proporcion: respuesta.proporcion };
+      mostrarFondos(respuesta);
+      for (const marco of marcos) marco.querySelector(".firma-movil img").src = respuesta.imagen;
+      presionar($("distribucion-firma"), ajustes.distribucion);
+      tamano.value = Math.round(ajustes.tamano * 100);
+      ubicar();
+    }
     $("ajustes-firma").hidden = !ajustes;
     $("guardar-mi-firma").disabled = !ajustes;
     $("cargar-imagen-firma").textContent = ajustes ? "Cambiar imagen" : "Elegir imagen";
-  };
-  // Un pedido a la vez: mientras se mueve un deslizador solo cuenta la última posición.
-  async function ajustar(cambios) {
-    if (!ajustes) return;
+  }
+  function cambiar(cambios) {
     Object.assign(ajustes, cambios);
-    pendiente = { ...ajustes };
-    if (ajustando) return;
-    ajustando = true;
-    while (pendiente) {
-      const actual = pendiente;
-      pendiente = null;
-      const respuesta = await api().ajustar_mi_firma(actual, opciones(), escalaVista());
-      if (respuesta.error) mostrarError("error-mi-firma", respuesta.error);
-      else if (!pendiente) mostrar({ vistas: respuesta.vistas });
-    }
-    ajustando = false;
+    tamano.value = Math.round(ajustes.tamano * 100);
+    ubicar();
   }
   function actualizarEstilos(hay) {
     versionFirma += 1;
@@ -1260,9 +1275,46 @@ function conectarMiFirma(configurada) {
     else dibujar();
   }
 
+  // Arrastrar con el ratón, el dedo o el lápiz. La firma no sale de su espacio.
+  for (const marco of marcos) {
+    const firma = marco.querySelector(".firma-movil"), formato = marco.dataset.formato;
+    let inicio = null;
+    firma.addEventListener("pointerdown", (evento) => {
+      if (!ajustes || evento.button !== 0) return;
+      evento.preventDefault();
+      firma.setPointerCapture(evento.pointerId);
+      firma.classList.add("moviendo");
+      inicio = { x: evento.clientX, y: evento.clientY, horizontal: ajustes.horizontal, vertical: ajustes.vertical };
+    });
+    firma.addEventListener("pointermove", (evento) => {
+      if (!inicio) return;
+      const r = recuadro(formato), puntosPorPixel = vista.formatos[formato][0] / marco.clientWidth;
+      cambiar({
+        horizontal: r.libreX > 0.5 ? entre(inicio.horizontal + ((evento.clientX - inicio.x) * puntosPorPixel) / r.libreX) : ajustes.horizontal,
+        vertical: r.libreY > 0.5 ? entre(inicio.vertical + ((evento.clientY - inicio.y) * puntosPorPixel) / r.libreY) : ajustes.vertical,
+      });
+    });
+    const soltar = () => { inicio = null; firma.classList.remove("moviendo"); };
+    firma.addEventListener("pointerup", soltar);
+    firma.addEventListener("pointercancel", soltar);
+    firma.addEventListener("wheel", (evento) => {
+      if (!ajustes) return;
+      evento.preventDefault();
+      cambiar({ tamano: Math.min(1, Math.max(0.5, ajustes.tamano - evento.deltaY * 0.001)) });
+    }, { passive: false });
+    firma.addEventListener("keydown", (evento) => {
+      const paso = evento.shiftKey ? 0.2 : 0.05;
+      const flechas = { ArrowLeft: ["horizontal", -paso], ArrowRight: ["horizontal", paso], ArrowUp: ["vertical", -paso], ArrowDown: ["vertical", paso] };
+      const [clave, cambio] = flechas[evento.key] ?? [];
+      if (!clave || !ajustes) return;
+      evento.preventDefault();
+      cambiar({ [clave]: entre(ajustes[clave] + cambio) });
+    });
+  }
+  tamano.addEventListener("input", () => cambiar({ tamano: Number(tamano.value) / 100 }));
+
   marcar(configurada);
   abrir.addEventListener("click", async () => {
-    ajustes = null;
     mostrarError("error-mi-firma");
     mostrar(await api().editar_mi_firma(opciones(), escalaVista()));
     dialogo.showModal();
@@ -1272,19 +1324,21 @@ function conectarMiFirma(configurada) {
     const respuesta = await conEspera(evento.currentTarget, "Preparando la imagen…",
       () => api().cargar_imagen_firma(ajustes, opciones(), escalaVista()));
     if (respuesta.error) return mostrarError("error-mi-firma", respuesta.error);
-    if (respuesta.vistas) mostrar(respuesta);
+    if (respuesta.ajustes) mostrar(respuesta);
   });
   for (const boton of $("distribucion-firma").children) {
-    boton.addEventListener("click", () => {
+    boton.addEventListener("click", async () => {
+      if (!ajustes || ajustes.distribucion === boton.dataset.valor) return;
       presionar($("distribucion-firma"), boton.dataset.valor);
-      ajustar({ distribucion: boton.dataset.valor });
+      const respuesta = await api().fondos_mi_firma(boton.dataset.valor, opciones(), escalaVista());
+      if (respuesta.error) return mostrarError("error-mi-firma", respuesta.error);
+      ajustes.distribucion = boton.dataset.valor;
+      mostrarFondos(respuesta);
+      ubicar();
     });
   }
-  for (const [clave, campo] of Object.entries(deslizadores)) {
-    campo.addEventListener("input", () => ajustar({ [clave]: Number(campo.value) / 100 }));
-  }
   $("guardar-mi-firma").addEventListener("click", async (evento) => {
-    const respuesta = await conEspera(evento.currentTarget, "Guardando…", () => api().guardar_mi_firma());
+    const respuesta = await conEspera(evento.currentTarget, "Guardando…", () => api().guardar_mi_firma(ajustes));
     if (respuesta.error) return mostrarError("error-mi-firma", respuesta.error);
     dialogo.close();
     actualizarEstilos(true);

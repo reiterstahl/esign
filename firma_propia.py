@@ -19,7 +19,8 @@ BYTES_MAXIMOS = 15 * 1024 * 1024
 PIXELES_MAXIMOS = 40_000_000
 MINIMO = (800, 200)        # Lados de la imagen que se carga.
 MINIMO_TRAZO = (300, 80)   # Lados del trazo, después de recortar los márgenes.
-LADO_GUARDADO = 2400       # Más que esto no se nota en el aviso y solo agranda el PDF.
+LADO_GUARDADO = 1600       # Más de 200 ppp con el aviso al doble de tamaño. Más píxeles no se notan y hacen todo lento.
+LADO_ACEPTADO = 2400       # Las versiones 1.3.0 a 1.3.2 guardaban hasta 2400 px: esas firmas siguen sirviendo.
 FORMATOS_ACEPTADOS = {"PNG", "JPEG"}
 DISTRIBUCIONES = ("arriba", "izquierda")
 TAMANOS = (0.5, 1.0)
@@ -112,11 +113,11 @@ def preparar_imagen(contenido):
     trazo = rgba.crop(caja)
     if trazo.width < MINIMO_TRAZO[0] or trazo.height < MINIMO_TRAZO[1]:
         raise ImagenNoValida("La firma ocupa muy poco de la imagen. Usá una imagen donde la firma se vea más grande.")
-    trazo.thumbnail((LADO_GUARDADO, LADO_GUARDADO), Image.Resampling.LANCZOS)
+    trazo.thumbnail((LADO_GUARDADO, LADO_GUARDADO), Image.Resampling.LANCZOS, reducing_gap=3.0)
     # Sin color en lo transparente: evita bordes claros al escalar y no guarda restos del fondo.
     trazo = Image.composite(trazo, Image.new("RGBA", trazo.size, (0, 0, 0, 0)), trazo.getchannel("A"))
     salida = BytesIO()
-    trazo.save(salida, "PNG", optimize=True)
+    trazo.save(salida, "PNG", compress_level=6)
     return salida.getvalue()
 
 
@@ -127,7 +128,7 @@ def cargar_firma_propia(carpeta):
         if len(imagen) > BYTES_MAXIMOS or not isinstance(ajustes, dict) or ajustes.get("version") != 1:
             return None
         with Image.open(BytesIO(imagen)) as prueba:
-            if prueba.format != "PNG" or max(prueba.size) > LADO_GUARDADO or prueba.mode != "RGBA":
+            if prueba.format != "PNG" or max(prueba.size) > LADO_ACEPTADO or prueba.mode != "RGBA":
                 return None
         return FirmaPropia(imagen, **validar_ajustes(ajustes))
     except (OSError, ValueError, UnidentifiedImageError, Image.DecompressionBombError):
@@ -155,3 +156,8 @@ def descomponer(png):
         rgba = imagen.convert("RGBA")
     return rgba.size, rgba.convert("RGB").tobytes(), rgba.getchannel("A").tobytes()
 
+
+def tamano_imagen(png):
+    """Ancho y alto en píxeles, leídos del encabezado sin decodificar la imagen."""
+    with Image.open(BytesIO(png)) as imagen:
+        return imagen.size

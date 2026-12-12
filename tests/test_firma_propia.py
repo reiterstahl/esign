@@ -96,6 +96,16 @@ class PruebasAjustesYGuardado(unittest.TestCase):
             fp.eliminar_firma_propia(carpeta)
             self.assertEqual(list(carpeta.iterdir()), [])
 
+    def test_las_firmas_guardadas_a_2400_px_siguen_cargando(self):
+        lienzo = Image.new("RGBA", (2400, 800), (0, 0, 0, 0))
+        ImageDraw.Draw(lienzo).line([(50, 700), (2300, 100)], fill=(20, 30, 120, 255), width=20)
+        salida = BytesIO()
+        lienzo.save(salida, "PNG")
+        with TemporaryDirectory() as carpeta:
+            carpeta = Path(carpeta)
+            fp.guardar_firma_propia(carpeta, fp.FirmaPropia(salida.getvalue()))
+            self.assertIsNotNone(fp.cargar_firma_propia(carpeta))
+
     def test_una_imagen_guardada_que_no_es_png_se_ignora(self):
         with TemporaryDirectory() as carpeta:
             carpeta = Path(carpeta)
