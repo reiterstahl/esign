@@ -139,8 +139,10 @@ Procesos-Instalados | ForEach-Object { Stop-Process -Id $_.Id -Force; $_.WaitFor
 # La ventana instalada tiene que mostrar la interfaz aunque otro programa tenga el puerto fijo de pywebview.
 Get-Process -Name msedgewebview2 -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 Start-Sleep -Seconds 2
-& (Join-Path $raiz '.venv/Scripts/python.exe') (Join-Path $raiz 'windows/probar_ventana.py') $exe
-if ($LASTEXITCODE -ne 0) { throw 'La ventana instalada no mostro la interfaz con el puerto 42001 ocupado.' }
+$lectura = & (Join-Path $PSScriptRoot 'leer-ventana.ps1') -Ejecutable $exe -OcuparPuerto
+$lectura | Format-List | Out-String -Width 400 | Write-Host
+if (!$lectura.Cargada) { throw 'La ventana instalada no mostro la interfaz con el puerto 42001 ocupado.' }
+if ($lectura.Puertos) { throw "eSign no debe escuchar en ningun puerto ($($lectura.Puertos -join ', '))." }
 Write-Output 'La ventana instalada carga la interfaz desde el disco, sin abrir puertos.'
 
 if ($canalPublico -match '^https?://') {
