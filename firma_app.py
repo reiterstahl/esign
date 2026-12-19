@@ -52,8 +52,6 @@ from plataforma import (
 
 
 WEB = Path(__file__).with_name("web")
-# En macOS la interfaz se carga desde el disco: eSign no abre ningún puerto, ni siquiera en 127.0.0.1.
-SERVIDOR_LOCAL = not ES_MACOS
 AVISOS = "avisos.json"
 VERSION = Path(__file__).with_name("VERSION")
 LICENCIA = "https://github.com/reiterstahl/esign/blob/main/LICENSE"
@@ -925,9 +923,13 @@ class Aplicacion:
 
 
 def direccion_interfaz():
-    """Con file:// pywebview no arranca su servidor HTTP; con una ruta local, sí."""
-    pagina = WEB / "index.html"
-    return str(pagina) if SERVIDOR_LOCAL else pagina.resolve().as_uri()
+    """La interfaz se carga desde el disco, sin puertos.
+
+    Con una ruta común, pywebview la sirve por HTTP, y con un perfil persistente usa siempre el puerto 42001: si otro
+    programa lo tiene o Windows lo reserva, la ventana queda en «127.0.0.1 refused to connect» (eSign 1.3.4 y 1.3.5).
+    Con file:// no arranca ningún servidor.
+    """
+    return (WEB / "index.html").resolve().as_uri()
 
 
 def main(*, version=None, comprobar_actualizaciones=None, buzon=None, reinicio=None):
@@ -948,7 +950,7 @@ def main(*, version=None, comprobar_actualizaciones=None, buzon=None, reinicio=N
     # una carpeta temporal en cada arranque y lo borra al cerrar: WebView2 arrancaba siempre en frío. La interfaz es
     # local y no usa cookies, así que el perfil no guarda nada personal.
     perfil = {"private_mode": False, "storage_path": str(carpeta_datos() / "webview")} if ES_WINDOWS else {}
-    webview.start(http_server=SERVIDOR_LOCAL, debug=args.depurar, icon=icono_ventana(), **perfil)
+    webview.start(http_server=False, debug=args.depurar, icon=icono_ventana(), **perfil)
 
 
 if __name__ == "__main__":

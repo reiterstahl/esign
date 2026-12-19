@@ -179,7 +179,7 @@ def main():
         finally:
             ventana.destroy()
 
-    webview.start(revisar, http_server=firma_app.SERVIDOR_LOCAL)
+    webview.start(revisar, http_server=False)
     github.__exit__(None, None, None)
     print(json.dumps(resultado, ensure_ascii=False, indent=2))
     estado = resultado.get("estado") or {}
