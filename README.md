@@ -394,6 +394,14 @@ Crea `dist/eSign.app` con firma local y `dist/eSign-macOS.dmg`.
 
 </details>
 
+<details>
+<summary><b>Cambiar una dependencia</b></summary>
+<br>
+
+Las versiones se eligen en `requirements.in` (y PyInstaller en `requirements-empaquetar.in`). `requirements.txt` y `requirements-empaquetar.txt` son lockfiles con todas las dependencias, para Windows y Mac, y el hash de cada archivo: pip rechaza cualquier paquete que no coincida. Después de cambiar una versión, regeneralos con [uv](https://docs.astral.sh/uv/) usando el comando que figura al principio de cada uno, en ese orden. Las pruebas avisan si quedaron desactualizados.
+
+</details>
+
 ### Publicar una versión
 
 ```mermaid

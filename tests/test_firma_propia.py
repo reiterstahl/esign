@@ -58,6 +58,20 @@ class PruebasImagen(unittest.TestCase):
             with self.subTest(nombre), self.assertRaises(fp.ImagenNoValida):
                 fp.preparar_imagen(contenido)
 
+    def test_otros_formatos_no_llegan_a_su_lector(self):
+        # Un TIFF con extensión .png: Pillow no debe ni intentar leerlo como TIFF.
+        from PIL import TiffImagePlugin
+
+        original = TiffImagePlugin.TiffImageFile._open
+        abiertos = []
+        TiffImagePlugin.TiffImageFile._open = lambda archivo: abiertos.append(archivo) or original(archivo)
+        try:
+            with self.assertRaises(fp.ImagenNoValida):
+                fp.preparar_imagen(imagen(formato="TIFF"))
+        finally:
+            TiffImagePlugin.TiffImageFile._open = original
+        self.assertEqual(abiertos, [])
+
     def test_rechaza_por_el_encabezado_una_imagen_enorme(self):
         # Solo el encabezado dice 9000 × 9000: no se llega a decodificar.
         with self.assertRaises(fp.ImagenNoValida):
