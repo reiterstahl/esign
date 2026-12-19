@@ -29,7 +29,8 @@ from pyhanko.pdf_utils.generic import DictionaryObject, TextStringObject, pdf_na
 from pyhanko.pdf_utils.incremental_writer import IncrementalPdfFileWriter
 from pyhanko.pdf_utils.metadata import model as pdf_metadata
 from pyhanko.pdf_utils.misc import PdfError
-from pyhanko.sign.fields import SigFieldSpec, SigSeedSubFilter
+from pyhanko.pdf_utils.writer import copy_into_new_writer
+from pyhanko.sign.fields import SigFieldSpec, SigSeedSubFilter, enumerate_sig_fields
 from pyhanko.sign.general import SigningError
 from pyhanko.sign.pkcs11 import PKCS11Signer, PKCS11SigningContext
 from pyhanko.sign.timestamps import HTTPTimeStamper
@@ -82,6 +83,48 @@ def definir_productor(escritor):
         escritor.mark_update(info)
 
 
+def reescribir(escritor):
+    """Copia completa en una sola revisión y con todos los objetos numerados sin saltos.
+
+    Algunos programas, entre ellos PDFium al insertar el aviso, dejan huecos en la tabla de objetos. Acrobat los repara
+    al abrir el PDF y, cuando compara lo que se agregó después de la firma (datos de validación y sello), toma su propia
+    reparación por un cambio: «Document has been altered or corrupted». La norma pide que la tabla de la primera
+    revisión no tenga saltos.
+    """
+    copia = copy_into_new_writer(escritor)
+    copia.ensure_output_version(escritor.output_version)
+    return copia
+
+
+def tiene_firmas(lector):
+    """Incluye las de formatos antiguos, que pyHanko omite en embedded_signatures."""
+    return any(True for _ in enumerate_sig_fields(lector, filled_status=True))
+
+
+def _tabla_con_huecos(lector):
+    tablas = lector.xrefs
+    numeros, total = set(), 0
+    for revision in range(tablas.total_revisions):
+        total = max(total, tablas.get_xref_container_info(revision).size)
+        numeros.update(referencia.idnum for referencia in tablas.explicit_refs_in_revision(revision))
+    return any(numero not in numeros for numero in range(1, total))
+
+
+def _abrir_para_firmar(entrada):
+    escritor = IncrementalPdfFileWriter(entrada)
+    if escritor.prev.xrefs.hybrid_xrefs_present:
+        entrada.seek(0)
+        escritor = IncrementalPdfFileWriter(entrada, strict=False)
+    lector = escritor.prev
+    # Reescribir invalidaría las firmas y los permisos que ya tenga el PDF, y no conserva el cifrado.
+    if lector.encrypted or tiene_firmas(lector) or "/Perms" in lector.root or not _tabla_con_huecos(lector):
+        return escritor
+    copia = BytesIO()
+    reescribir(escritor).write(copia)
+    copia.seek(0)
+    return IncrementalPdfFileWriter(copia)
+
+
 async def firmar_pdf(origen, destino, razon, firmante, sellador, contexto, *, aviso=None, zona_windows=None):
     campo = f"Firma_{uuid4().hex}"
     metadatos = PdfSignatureMetadata(
@@ -110,10 +153,7 @@ async def firmar_pdf(origen, destino, razon, firmante, sellador, contexto, *, av
         temporal = Path(carpeta) / "documento.pdf"
         archivo = BytesIO(origen) if isinstance(origen, bytes) else origen.open("rb")
         with archivo as entrada, temporal.open("wb") as salida:
-            escritor = IncrementalPdfFileWriter(entrada)
-            if escritor.prev.xrefs.hybrid_xrefs_present:
-                entrada.seek(0)
-                escritor = IncrementalPdfFileWriter(entrada, strict=False)
+            escritor = _abrir_para_firmar(entrada)
             definir_productor(escritor)
             try:
                 await firmador.async_sign_pdf(escritor, output=salida)
