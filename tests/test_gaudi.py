@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 from io import BytesIO
 from os import utime
 from pathlib import Path
+import re
 from tempfile import TemporaryDirectory
 from time import time
 from types import SimpleNamespace
@@ -10,6 +11,8 @@ import unittest
 from unittest.mock import Mock, patch
 
 import pypdfium2 as pdfium
+from pyhanko.pdf_utils import generic
+from pyhanko.pdf_utils.incremental_writer import IncrementalPdfFileWriter
 from pyhanko.pdf_utils.reader import PdfFileReader
 
 from aviso_pdf import CEDULA_MUESTRA, NOMBRE_MUESTRA, Diseno, Recuadro
@@ -45,6 +48,39 @@ class PruebasGaudi(unittest.TestCase):
             self.assertEqual(enlace["/A"]["/N"], "/ShowHideSignatures")
             self.assertFalse(pdf.embedded_signatures)
         self.assertEqual(len(nombres), 2)
+
+    def test_la_copia_tiene_una_sola_revision_y_la_tabla_de_objetos_sin_huecos(self):
+        """Acrobat repara los huecos y después da por alterada la firma de GAUDI."""
+        carpeta = Path(self.enterContext(TemporaryDirectory()))
+        original = BytesIO()
+        with pdfium.PdfDocument.new() as pdf:
+            for _ in range(2):
+                pdf.new_page(612, 792).close()
+            pdf.save(original)
+        # Una página con /StructTreeRoot, para comprobar que las etiquetas se conservan o se quitan según la opción.
+        escritor = IncrementalPdfFileWriter(BytesIO(original.getvalue()))
+        etiquetas = escritor.add_object(generic.DictionaryObject({generic.pdf_name("/Type"): generic.pdf_name("/StructTreeRoot")}))
+        escritor.root["/StructTreeRoot"] = etiquetas
+        escritor.update_root()
+        etiquetado = BytesIO()
+        escritor.write(etiquetado)
+
+        for compatibilidad in (False, True):
+            with self.subTest(compatibilidad=compatibilidad):
+                contenido = preparar_para_gaudi(
+                    etiquetado.getvalue(), 1, Recuadro(62, 48, 266, 96), Diseno(),
+                    IdentidadMovil(NOMBRE_MUESTRA, CEDULA_MUESTRA, "Cédula"), carpeta=carpeta,
+                    compatibilidad_acrobat=compatibilidad,
+                ).contenido
+                self.assertEqual(contenido.count(b"%%EOF"), 1)
+                inicio = int(re.search(rb"startxref\s+(\d+)", contenido)[1])
+                tabla, pie = contenido[inicio:].split(b"trailer", 1)
+                tramos = re.findall(rb"(?m)^(\d+) (\d+)\s*$", tabla)
+                tamano = re.search(rb"/Size (\d+)", pie)[1]
+                self.assertEqual(tramos, [(b"0", tamano)])
+                self.assertNotIn(b"/Prev", pie)
+                raiz = PdfFileReader(BytesIO(contenido)).root
+                self.assertEqual("/StructTreeRoot" in raiz, not compatibilidad)
 
     def test_un_sello_anterior_no_cubre_la_firma_y_uno_posterior_si(self):
         carpeta = Path(self.enterContext(TemporaryDirectory()))

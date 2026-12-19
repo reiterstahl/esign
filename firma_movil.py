@@ -127,8 +127,7 @@ class RespuestaMovil:
     sello_del_documento: bool
 
 
-def _normalizar_para_acrobat(escritor):
-    # Quitar las referencias a etiquetas antes de reescribir la copia sin sus revisiones anteriores.
+def _quitar_etiquetas(escritor):
     raiz = escritor.root
     raiz.pop("/StructTreeRoot", None)
     raiz.pop("/MarkInfo", None)
@@ -141,6 +140,15 @@ def _normalizar_para_acrobat(escritor):
         if "/Annots" in pagina:
             for referencia_anotacion in pagina["/Annots"]:
                 referencia_anotacion.get_object().pop("/StructParent", None)
+
+
+def _reescribir(escritor):
+    """Copia completa en una sola revisión y con todos los objetos numerados sin saltos.
+
+    Al insertar el aviso, PDFium deja huecos en la tabla de objetos. Acrobat los repara al abrir el PDF y, cuando
+    compara lo que GAUDI agregó después de la firma (datos de validación y sello), toma su propia reparación por un
+    cambio: «Document has been altered or corrupted». La norma pide que la tabla de la primera revisión no tenga saltos.
+    """
     copia = copy_into_new_writer(escritor)
     copia.ensure_output_version(escritor.output_version)
     return copia
@@ -187,7 +195,8 @@ def preparar_para_gaudi(contenido, indice, recuadro, diseno: Diseno, identidad, 
             escritor = IncrementalPdfFileWriter(entrada, strict=False)
             definir_productor(escritor)
             if compatibilidad_acrobat:
-                escritor = _normalizar_para_acrobat(escritor)
+                _quitar_etiquetas(escritor)
+            escritor = _reescribir(escritor)
             conserva_etiquetas = "/StructTreeRoot" in escritor.root
             _enlazar_panel_de_firmas(escritor, contenido, indice, recuadro)
             escritor.write(salida)
