@@ -169,12 +169,15 @@ class PruebasTarjeta(unittest.TestCase):
             self.assertFalse(self.app.iniciar()["explicarRedLocal"])
         self.assertFalse(self.app.iniciar()["explicarRedLocal"])
 
-    def test_en_macos_la_interfaz_se_carga_desde_el_disco(self):
-        with patch.object(firma_app, "SERVIDOR_LOCAL", False):
-            direccion = firma_app.direccion_interfaz()
+    def test_la_interfaz_se_carga_desde_el_disco_sin_servidor(self):
+        direccion = firma_app.direccion_interfaz()
         self.assertTrue(direccion.startswith("file://") and direccion.endswith("/web/index.html"))
-        with patch.object(firma_app, "SERVIDOR_LOCAL", True):
-            self.assertEqual(firma_app.direccion_interfaz(), str(firma_app.WEB / "index.html"))
+        # pywebview arranca su servidor si se lo piden o si la dirección es una ruta local.
+        self.assertFalse(firma_app.webview.util.is_local_url(direccion))
+        with patch.object(firma_app.webview, "create_window"), patch.object(firma_app.webview, "start") as iniciar, \
+                patch("sys.argv", ["eSign"]), patch.object(firma_app, "preparar_proceso"):
+            firma_app.main(version="1.0.0")
+        self.assertIs(iniciar.call_args.kwargs["http_server"], False)
 
     def test_mi_firma_se_carga_ajusta_guarda_y_queda_para_la_proxima(self):
         archivo = self.origen.with_name("firma.png")

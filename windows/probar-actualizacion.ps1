@@ -136,6 +136,15 @@ if ($segundo.ExitCode -ne 0 -or $ventana.HasExited) {
 Write-Output 'El segundo arranque le pasó el PDF a la ventana abierta.'
 Procesos-Instalados | ForEach-Object { Stop-Process -Id $_.Id -Force; $_.WaitForExit() }
 
+# La ventana instalada tiene que mostrar la interfaz aunque otro programa tenga el puerto fijo de pywebview.
+Get-Process -Name msedgewebview2 -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+Start-Sleep -Seconds 2
+$lectura = & (Join-Path $PSScriptRoot 'leer-ventana.ps1') -Ejecutable $exe -OcuparPuerto
+$lectura | Format-List | Out-String -Width 400 | Write-Host
+if (!$lectura.Cargada) { throw 'La ventana instalada no mostro la interfaz con el puerto 42001 ocupado.' }
+if ($lectura.Puertos) { throw "eSign no debe escuchar en ningun puerto ($($lectura.Puertos -join ', '))." }
+Write-Output 'La ventana instalada carga la interfaz desde el disco, sin abrir puertos.'
+
 if ($canalPublico -match '^https?://') {
     $manifiesto = Join-Path $pruebas 'releases-publico.json'
     Invoke-WebRequest -UseBasicParsing -Uri ($canalPublico.TrimEnd('/') + '/releases.win.json') -OutFile $manifiesto
