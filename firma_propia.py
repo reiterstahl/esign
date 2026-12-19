@@ -68,7 +68,8 @@ def validar_ajustes(ajustes):
 
 def _abrir(contenido):
     try:
-        with Image.open(BytesIO(contenido)) as imagen:
+        # Solo se prueban PNG y JPEG: los lectores de otros formatos nunca ven el archivo.
+        with Image.open(BytesIO(contenido), formats=sorted(FORMATOS_ACEPTADOS)) as imagen:
             if imagen.format not in FORMATOS_ACEPTADOS:
                 raise ImagenNoValida("Elegí una imagen PNG o JPG.")
             # Se mira el encabezado antes de decodificar: una imagen enorme no llega a ocupar memoria.
@@ -127,7 +128,7 @@ def cargar_firma_propia(carpeta):
         ajustes = json.loads((carpeta / ARCHIVO_AJUSTES).read_text(encoding="utf-8"))
         if len(imagen) > BYTES_MAXIMOS or not isinstance(ajustes, dict) or ajustes.get("version") != 1:
             return None
-        with Image.open(BytesIO(imagen)) as prueba:
+        with Image.open(BytesIO(imagen), formats=["PNG"]) as prueba:
             if prueba.format != "PNG" or max(prueba.size) > LADO_ACEPTADO or prueba.mode != "RGBA":
                 return None
         return FirmaPropia(imagen, **validar_ajustes(ajustes))
@@ -152,12 +153,12 @@ def eliminar_firma_propia(carpeta):
 
 def descomponer(png):
     """Píxeles RGB y alfa del PNG guardado, para incrustarlos en el PDF."""
-    with Image.open(BytesIO(png)) as imagen:
+    with Image.open(BytesIO(png), formats=["PNG"]) as imagen:
         rgba = imagen.convert("RGBA")
     return rgba.size, rgba.convert("RGB").tobytes(), rgba.getchannel("A").tobytes()
 
 
 def tamano_imagen(png):
     """Ancho y alto en píxeles, leídos del encabezado sin decodificar la imagen."""
-    with Image.open(BytesIO(png)) as imagen:
+    with Image.open(BytesIO(png), formats=["PNG"]) as imagen:
         return imagen.size
