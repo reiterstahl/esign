@@ -10,18 +10,26 @@ try {
     if (!$Version) { $Version = (Get-Content -LiteralPath VERSION -Raw).Trim() }
     if ($Version -notmatch '^[0-9]+\.[0-9]+\.[0-9]+$') { throw 'VERSION debe tener el formato X.Y.Z.' }
     $python = Join-Path $raiz '.venv/Scripts/python.exe'
-    & $python -m pip install --disable-pip-version-check -r requirements.txt 'PyInstaller==6.22.3'
+    # Versiones y hashes fijos: pip rechaza cualquier paquete que no coincida con el lockfile.
+    & $python -m pip install --disable-pip-version-check --require-hashes -r requirements-empaquetar.txt
     if ($LASTEXITCODE -ne 0) { throw 'No se pudieron instalar las dependencias.' }
 
     # El arranque precompilado de PyInstaller es idéntico en miles de programas, incluido malware, y pesa en las
-    # detecciones automáticas de los antivirus (por ejemplo Bearfoos.A!ml). Se compila acá desde el código fuente.
+    # detecciones automáticas de los antivirus (por ejemplo Bearfoos.A!ml). Se compila acá desde el código fuente,
+    # con el hash del código fuente que trae el lockfile.
+    $pyinstaller = [regex]::Match((Get-Content -LiteralPath requirements-empaquetar.txt -Raw),
+        '(?ims)^pyinstaller==6\.22\.3\b.*?(?=^\S|\z)').Value
+    if (!$pyinstaller) { throw 'requirements-empaquetar.txt no fija PyInstaller 6.22.3.' }
+    $requisito = Join-Path $env:TEMP 'esign-pyinstaller.txt'
+    Set-Content -LiteralPath $requisito -Value $pyinstaller -Encoding ascii
     $env:PYINSTALLER_COMPILE_BOOTLOADER = '1'
     try {
-        & $python -m pip install --disable-pip-version-check --force-reinstall --no-deps --no-cache-dir `
-            --no-binary=PyInstaller 'PyInstaller==6.22.3'
+        & $python -m pip install --disable-pip-version-check --require-hashes --force-reinstall --no-deps --no-cache-dir `
+            --no-binary=PyInstaller -r $requisito
         if ($LASTEXITCODE -ne 0) { throw 'No se pudo compilar el arranque de PyInstaller. Hace falta el compilador de C++ de Visual Studio.' }
     } finally {
         Remove-Item Env:PYINSTALLER_COMPILE_BOOTLOADER
+        Remove-Item -LiteralPath $requisito -ErrorAction SilentlyContinue
     }
     $arranque = & $python -c "import pathlib, PyInstaller; print(pathlib.Path(PyInstaller.__file__).parent / 'bootloader' / 'Windows-64bit-intel' / 'runw.exe')"
     $huellaArranque = (Get-FileHash -LiteralPath $arranque).Hash

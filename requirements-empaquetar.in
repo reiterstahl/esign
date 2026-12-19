@@ -1,0 +1,2 @@
+-r requirements.in
+PyInstaller==6.22.3

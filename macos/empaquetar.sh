@@ -12,7 +12,7 @@ APP=dist/eSign.app
 PLIST=$APP/Contents/Info.plist
 TRABAJO=build/macos
 
-"$PYTHON" -m pip install --disable-pip-version-check --quiet -r requirements.txt 'PyInstaller==6.22.3'
+"$PYTHON" -m pip install --disable-pip-version-check --quiet --require-hashes -r requirements-empaquetar.txt
 mkdir -p "$TRABAJO"
 printf '{"version": "%s"}\n' "$VERSION" > "$TRABAJO/distribucion.json"
 rm -rf "$APP" dist/eSign dist/eSign-macOS.dmg
