@@ -136,6 +136,13 @@ if ($segundo.ExitCode -ne 0 -or $ventana.HasExited) {
 Write-Output 'El segundo arranque le pasó el PDF a la ventana abierta.'
 Procesos-Instalados | ForEach-Object { Stop-Process -Id $_.Id -Force; $_.WaitForExit() }
 
+# La ventana instalada tiene que mostrar la interfaz aunque otro programa tenga el puerto fijo de pywebview.
+Get-Process -Name msedgewebview2 -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+Start-Sleep -Seconds 2
+& (Join-Path $raiz '.venv/Scripts/python.exe') (Join-Path $raiz 'windows/probar_ventana.py') $exe
+if ($LASTEXITCODE -ne 0) { throw 'La ventana instalada no mostro la interfaz con el puerto 42001 ocupado.' }
+Write-Output 'La ventana instalada carga la interfaz desde el disco, sin abrir puertos.'
+
 if ($canalPublico -match '^https?://') {
     $manifiesto = Join-Path $pruebas 'releases-publico.json'
     Invoke-WebRequest -UseBasicParsing -Uri ($canalPublico.TrimEnd('/') + '/releases.win.json') -OutFile $manifiesto
