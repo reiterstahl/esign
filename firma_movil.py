@@ -17,7 +17,7 @@ import pypdfium2 as pdfium
 
 from aviso_pdf import PDFIUM, ZONA, DatosAviso, Diseno, exportar_aviso, huella_documento
 from firma_visible import RAIZ_NACIONAL, datos_certificado
-from firmar_pdf import definir_productor, load_certs_from_pemder, publicar_copia
+from firmar_pdf import definir_productor, load_certs_from_pemder, publicar_copia, reescribir, tiene_firmas
 from gaudi_etiquetas import politica_gaudi
 from plataforma import guardar_json  # noqa: F401  Se usa acá y se reexporta.
 from plataforma import (
@@ -27,7 +27,6 @@ from plataforma import (
 from pyhanko.pdf_utils import generic
 from pyhanko.pdf_utils.incremental_writer import IncrementalPdfFileWriter
 from pyhanko.pdf_utils.reader import PdfFileReader
-from pyhanko.pdf_utils.writer import copy_into_new_writer
 from pyhanko.sign.validation import validate_pdf_signature, validate_pdf_timestamp
 from pyhanko.sign.validation.dss import DocumentSecurityStore
 from pyhanko.sign.validation.status import SignatureCoverageLevel
@@ -142,18 +141,6 @@ def _quitar_etiquetas(escritor):
                 referencia_anotacion.get_object().pop("/StructParent", None)
 
 
-def _reescribir(escritor):
-    """Copia completa en una sola revisión y con todos los objetos numerados sin saltos.
-
-    Al insertar el aviso, PDFium deja huecos en la tabla de objetos. Acrobat los repara al abrir el PDF y, cuando
-    compara lo que GAUDI agregó después de la firma (datos de validación y sello), toma su propia reparación por un
-    cambio: «Document has been altered or corrupted». La norma pide que la tabla de la primera revisión no tenga saltos.
-    """
-    copia = copy_into_new_writer(escritor)
-    copia.ensure_output_version(escritor.output_version)
-    return copia
-
-
 def _enlazar_panel_de_firmas(escritor, contenido, indice, recuadro):
     with PDFIUM, pdfium.PdfDocument(contenido) as pdf, closing(pdf[indice]) as pagina:
         caja = recuadro.matriz_pdf(pagina).on_rect(0, 0, 1, 1)
@@ -178,7 +165,7 @@ def _enlazar_panel_de_firmas(escritor, contenido, indice, recuadro):
 
 def preparar_para_gaudi(contenido, indice, recuadro, diseno: Diseno, identidad, *, carpeta=None, origen=None,
                         compatibilidad_acrobat=False):
-    if PdfFileReader(BytesIO(contenido), strict=False).embedded_signatures:
+    if tiene_firmas(PdfFileReader(BytesIO(contenido), strict=False)):
         raise ValueError("El PDF ya tiene una firma. Agregar el aviso de GAUDI cambiaría su contenido firmado.")
     if carpeta is None:
         carpeta = carpeta_gaudi()
@@ -196,7 +183,7 @@ def preparar_para_gaudi(contenido, indice, recuadro, diseno: Diseno, identidad, 
             definir_productor(escritor)
             if compatibilidad_acrobat:
                 _quitar_etiquetas(escritor)
-            escritor = _reescribir(escritor)
+            escritor = reescribir(escritor)
             conserva_etiquetas = "/StructTreeRoot" in escritor.root
             _enlazar_panel_de_firmas(escritor, contenido, indice, recuadro)
             escritor.write(salida)

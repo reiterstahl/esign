@@ -32,6 +32,7 @@ from pyhanko_certvalidator.registry import SimpleCertificateStore
 from aviso_pdf import Diseno, Recuadro
 import firma_visible
 import firmar_pdf
+from test_tabla_con_huecos import pdf_de_prueba
 
 
 PIN = "123456"
@@ -137,17 +138,24 @@ class PruebasTokenDeSoftware(unittest.TestCase):
         tarjeta = firma_visible.detectar_tarjeta(MODULO)
         self.assertEqual(tarjeta.configuracion.cert_label, "Firma")
 
-        origen = self.carpeta / "contrato.pdf"
+        sano = BytesIO()
         with pdfium.PdfDocument.new() as pdf:
             pdf.new_page(612, 792).close()
-            pdf.save(origen)
-        destino = self.carpeta / "contrato-firmado.pdf"
+            pdf.save(sano)
+        # Con huecos en la tabla de objetos, la firma va sobre una copia reescrita.
+        for nombre, origen in (("sano", sano.getvalue()), ("con-huecos", pdf_de_prueba(con_hueco=True))):
+            with self.subTest(pdf=nombre):
+                self._firmar_y_validar(tarjeta, origen, self.carpeta / f"{nombre}-firmado.pdf")
+                firmado = (self.carpeta / f"{nombre}-firmado.pdf").read_bytes()
+                self.assertEqual(firmado.startswith(origen), nombre == "sano")
+
+    def _firmar_y_validar(self, tarjeta, origen, destino):
         aviso = firma_visible.AvisoVisible(0, Recuadro.ubicar("estandar", 40, 600, 1, (612, 792)), Diseno("roseta"))
         pasos = []
         with patch.object(firmar_pdf, "SelladorConAvance", self.sellador), \
                 patch.object(firmar_pdf, "ValidationContext", self._contexto):
             asyncio.run(firmar_pdf.firmar_con_pkcs11(
-                origen.read_bytes(), destino, "He revisado este documento", tarjeta.configuracion, PIN,
+                origen, destino, "He revisado este documento", tarjeta.configuracion, PIN,
                 [self.certificados[0]], aviso=aviso, avance=pasos.append, token=tarjeta.token,
             ))
 
