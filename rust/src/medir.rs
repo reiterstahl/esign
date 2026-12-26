@@ -78,10 +78,9 @@ fn memoria(pids: &HashSet<u32>) -> usize {
     for pid in pids {
         unsafe {
             let Ok(p) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, *pid) else { continue };
-            let mut m = PROCESS_MEMORY_COUNTERS_EX::default();
-            let tamano = size_of::<PROCESS_MEMORY_COUNTERS_EX>() as u32;
-            if GetProcessMemoryInfo(p, (&raw mut m).cast::<PROCESS_MEMORY_COUNTERS>(), tamano).is_ok() {
-                total += m.PrivateUsage;
+            let mut m = PROCESS_MEMORY_COUNTERS::default();
+            if GetProcessMemoryInfo(p, &mut m, size_of::<PROCESS_MEMORY_COUNTERS>() as u32).is_ok() {
+                total += m.PagefileUsage; // La memoria privada comprometida.
             }
             _ = CloseHandle(p);
         }

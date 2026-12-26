@@ -39,11 +39,11 @@ impl Etapas {
 
 pub fn firmar(original: Vec<u8>, tarjeta: &Tarjeta, pin: AuthPin, o: &Opciones, etapas: &mut Etapas) -> R<Vec<u8>> {
     let pdf = Pdf::abrir(original)?;
-    if pdf.tiene_huecos() {
-        return falla("El PDF tiene huecos en su tabla de objetos y el prototipo todavía no lo reescribe.");
-    }
     if tiene_firmas(&pdf)? {
         return falla("El PDF ya tiene una firma y el prototipo todavía no agrega otra.");
+    }
+    if pdf.tiene_huecos() {
+        return falla("El PDF tiene huecos en su tabla de objetos y el prototipo todavía no lo reescribe.");
     }
     etapas.marcar("leer el PDF");
 
