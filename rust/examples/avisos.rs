@@ -1,9 +1,9 @@
 //! Dibuja los avisos que pide `pruebas/avisos.py`: lee una lista JSON y deja un PDF por cada pedido.
 
+use esign_motor::R;
 use esign_motor::aviso::{
     Ajustes, AvisoPersonal, Datos, Diseno, Estilo, FirmaPropia, Formato, Momento, dibujar, preparar_imagen,
 };
-use esign_motor::{R, falla};
 use serde_json::Value;
 use std::path::Path;
 use std::sync::Arc;
@@ -42,18 +42,6 @@ fn main() -> R<()> {
             muestra: p["muestra"] == true,
         };
         let estilo = match p["estilo"].as_str().ok_or("estilo")? {
-            "roseta" => Estilo::Roseta,
-            "mosaico" => Estilo::Mosaico,
-            "dial" => Estilo::Dial,
-            "trazo" => Estilo::Trazo,
-            "mandelbrot" => Estilo::Mandelbrot,
-            "julia" => Estilo::Julia,
-            "helecho" => Estilo::Helecho,
-            "carreta" => Estilo::Carreta,
-            "cielo" => Estilo::Cielo,
-            "pulso" => Estilo::Pulso,
-            "linea" => Estilo::Linea,
-            "sello" => Estilo::Sello,
             "personalizado" => Estilo::Personal {
                 aviso: Arc::new(AvisoPersonal::leer(p["perfil"].to_string().as_bytes()).ok_or("perfil inválido")?),
                 claro: p["claro"] == true,
@@ -62,13 +50,9 @@ fn main() -> R<()> {
                 std::fs::read(carpeta.join("firma-python.png"))?,
                 p.get("ajustes").map_or(Some(Ajustes::default()), Ajustes::leer).ok_or("ajustes inválidos")?,
             )?)),
-            otro => return falla(format!("no existe {otro}")),
+            otro => Estilo::de_nombre(otro).ok_or("no existe ese diseño")?,
         };
-        let formato = match p["formato"].as_str() {
-            Some("franja") => Formato::Franja,
-            Some("cuadro") => Formato::Cuadro,
-            _ => Formato::Estandar,
-        };
+        let formato = Formato::de_nombre(&texto("formato")).ok_or("formato")?;
         let rotacion = u16::try_from(p["rotacion"].as_u64().unwrap_or(0))?;
         std::fs::write(
             carpeta.join(format!("{i}.pdf")),

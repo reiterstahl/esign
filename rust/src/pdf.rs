@@ -2,7 +2,8 @@
 
 use crate::{R, falla};
 use lopdf::xref::XrefType;
-use lopdf::{Dictionary, Document, LoadOptions, Object};
+use lopdf::{Dictionary, Document, LoadOptions, Object, ObjectId};
+use std::collections::{BTreeMap, HashMap};
 use std::io::Write;
 
 pub struct Pdf {
@@ -42,8 +43,59 @@ impl Pdf {
         Ok(self.doc.dereference(objeto)?.1)
     }
 
+    pub fn raiz(&self) -> R<ObjectId> {
+        Ok(self.doc.trailer.get(b"Root")?.as_reference()?)
+    }
+
+    /// Copia completa en una sola revisión, con los objetos en uso numerados sin saltos.
+    ///
+    /// Algunos programas dejan huecos en la tabla. Acrobat los repara al abrir y, cuando compara lo que se agregó
+    /// después de la firma, toma su propia reparación por un cambio: «Document has been altered or corrupted».
+    pub fn reescribir(&self) -> R<Vec<u8>> {
+        let mut numeros: HashMap<ObjectId, u32> = HashMap::new();
+        let mut orden: Vec<ObjectId> = Vec::new();
+        let mut pie = Dictionary::new();
+        for clave in ["Root", "Info", "ID"] {
+            if let Ok(valor) = self.doc.trailer.get(clave.as_bytes()) {
+                pie.set(clave, valor.clone());
+            }
+        }
+        let mut pie = Object::Dictionary(pie);
+        let mut visitar = |objeto: &mut Object, orden: &mut Vec<ObjectId>| {
+            cada_referencia(objeto, &mut |o| {
+                let Ok(id) = o.as_reference() else { return };
+                if !self.doc.objects.contains_key(&id) {
+                    *o = Object::Null; // Según la norma, apuntar a un objeto que no existe es apuntar a null.
+                    return;
+                }
+                let numero = *numeros.entry(id).or_insert_with(|| {
+                    orden.push(id);
+                    orden.len() as u32
+                });
+                *o = Object::Reference((numero, 0));
+            });
+        };
+        visitar(&mut pie, &mut orden);
+        let mut objetos = Vec::new();
+        let mut siguiente = 0;
+        while let Some(id) = orden.get(siguiente) {
+            let mut objeto = self.doc.objects[id].clone();
+            if let Object::Stream(s) = &mut objeto {
+                s.dict.remove(b"Length"); // Se vuelve a escribir con el flujo.
+            }
+            visitar(&mut objeto, &mut orden);
+            siguiente += 1;
+            objetos.push(Cambio { numero: siguiente as u32, generacion: 0, cuerpo: serializar(&objeto) });
+        }
+        let mut salida = nuevo(objetos, pie.as_dict()?.clone())?;
+        if self.doc.version.starts_with('2') {
+            salida[..8].copy_from_slice(b"%PDF-2.0");
+        }
+        Ok(salida)
+    }
+
     /// Agrega una revisión al final, con el mismo tipo de tabla que usa el archivo.
-    pub fn agregar(&self, mut cambios: Vec<Cambio>) -> R<Vec<u8>> {
+    fn agregar(&self, mut cambios: Vec<Cambio>, info: Option<ObjectId>) -> R<Vec<u8>> {
         let mut salida = self.bytes.clone();
         if !salida.ends_with(b"\n") {
             salida.push(b'\n');
@@ -72,6 +124,9 @@ impl Pdf {
             if let Ok(valor) = self.doc.trailer.get(clave.as_bytes()) {
                 pie.set(clave, valor.clone());
             }
+        }
+        if let Some(id) = info {
+            pie.set("Info", Object::Reference(id));
         }
         let mut nuevo = [0; 16];
         getrandom::fill(&mut nuevo).map_err(|e| e.to_string())?;
@@ -120,6 +175,123 @@ impl Pdf {
         writeln!(salida, "startxref\n{inicio}\n%%EOF")?;
         Ok(salida)
     }
+}
+
+fn cada_referencia(objeto: &mut Object, f: &mut impl FnMut(&mut Object)) {
+    match objeto {
+        Object::Reference(_) => f(objeto),
+        Object::Array(a) => a.iter_mut().for_each(|o| cada_referencia(o, f)),
+        Object::Dictionary(d) => d.iter_mut().for_each(|(_, o)| cada_referencia(o, f)),
+        Object::Stream(s) => s.dict.iter_mut().for_each(|(_, o)| cada_referencia(o, f)),
+        _ => {}
+    }
+}
+
+/// Los cambios de una revisión nueva, antes de escribirla.
+pub struct Edicion<'a> {
+    pub pdf: &'a Pdf,
+    editados: BTreeMap<ObjectId, Object>,
+    nuevos: Vec<Cambio>,
+    siguiente: u32,
+    info: Option<ObjectId>,
+}
+
+impl<'a> Edicion<'a> {
+    pub fn nueva(pdf: &'a Pdf) -> Self {
+        Self { pdf, editados: BTreeMap::new(), nuevos: Vec::new(), siguiente: pdf.siguiente(), info: None }
+    }
+
+    /// Un número para un objeto que se escribe después con `poner`.
+    pub fn reservar(&mut self) -> u32 {
+        self.siguiente += 1;
+        self.siguiente - 1
+    }
+
+    pub fn poner(&mut self, numero: u32, cuerpo: Vec<u8>) {
+        self.nuevos.push(Cambio { numero, generacion: 0, cuerpo });
+    }
+
+    pub fn agregar(&mut self, cuerpo: Vec<u8>) -> Object {
+        let numero = self.reservar();
+        self.poner(numero, cuerpo);
+        Object::Reference((numero, 0))
+    }
+
+    /// Objetos ya numerados desde `self.siguiente`, como los de un aviso. Devuelve la referencia al primero.
+    pub fn agregar_varios(&mut self, armar: impl FnOnce(u32) -> R<Vec<Cambio>>) -> R<Object> {
+        let primero = self.siguiente;
+        let cambios = armar(primero)?;
+        self.siguiente += u32::try_from(cambios.len())?;
+        self.nuevos.extend(cambios);
+        Ok(Object::Reference((primero, 0)))
+    }
+
+    /// La lista de datos del documento (/Info), para un PDF que no la trae.
+    pub fn crear_info(&mut self) -> ObjectId {
+        let id = (self.reservar(), 0);
+        self.editados.insert(id, Dictionary::new().into());
+        self.info = Some(id);
+        id
+    }
+
+    pub fn objeto(&mut self, id: ObjectId) -> R<&mut Object> {
+        if !self.editados.contains_key(&id) {
+            self.editados.insert(id, self.pdf.doc.get_object(id)?.clone());
+        }
+        Ok(self.editados.get_mut(&id).expect("recién agregado"))
+    }
+
+    /// El diccionario, para cambiarlo en la revisión nueva.
+    pub fn dicc(&mut self, id: ObjectId) -> R<&mut Dictionary> {
+        Ok(self.objeto(id)?.as_dict_mut()?)
+    }
+
+    /// Aplica un cambio al valor de una clave, esté escrito ahí mismo o en otro objeto. Si falta, parte de `vacio`.
+    pub fn cambiar(
+        &mut self,
+        id: ObjectId,
+        clave: &str,
+        vacio: Object,
+        cambio: impl FnOnce(&mut Object) -> R<()>,
+    ) -> R<()> {
+        let valor = self.dicc(id)?.get(clave.as_bytes()).cloned();
+        match valor {
+            Ok(Object::Reference(otro)) if self.pdf.doc.objects.contains_key(&otro) => cambio(self.objeto(otro)?),
+            valor => {
+                let mut valor = valor.ok().filter(|v| v.as_reference().is_err()).unwrap_or(vacio);
+                cambio(&mut valor)?;
+                self.dicc(id)?.set(clave, valor);
+                Ok(())
+            }
+        }
+    }
+
+    pub fn terminar(self) -> R<Vec<u8>> {
+        let mut cambios = self.nuevos;
+        cambios.extend(self.editados.iter().map(|(id, o)| Cambio {
+            numero: id.0,
+            generacion: id.1,
+            cuerpo: serializar(o),
+        }));
+        self.pdf.agregar(cambios, self.info)
+    }
+}
+
+pub fn real(objeto: &Object) -> Option<f64> {
+    match objeto {
+        Object::Integer(n) => Some(*n as f64),
+        Object::Real(n) => Some(*n),
+        _ => None,
+    }
+}
+
+/// Una cadena de texto: ASCII tal cual, y lo demás en UTF-16.
+pub fn texto(t: &str) -> Object {
+    if t.is_ascii() {
+        return Object::string_literal(t);
+    }
+    let bytes: Vec<u8> = [0xfeff].into_iter().chain(t.encode_utf16()).flat_map(u16::to_be_bytes).collect();
+    Object::string_literal(bytes)
 }
 
 /// Un PDF completo en una sola revisión. Los objetos se numeran desde 1 y sin saltos; `pie` lleva al menos /Root.

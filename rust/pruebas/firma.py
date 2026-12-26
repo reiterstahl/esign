@@ -2,6 +2,7 @@
 
 import asyncio
 from datetime import datetime, timedelta, timezone
+from hashlib import sha256
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from io import BytesIO
 import os
@@ -18,6 +19,7 @@ from cryptography.hazmat.primitives import hashes, serialization as ser
 from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.x509 import ocsp
 from cryptography.x509.oid import AuthorityInformationAccessOID as AIA, ExtendedKeyUsageOID as EKU, NameOID
+from PIL import ImageChops
 import pkcs11
 from pkcs11.util.rsa import encode_rsa_public_key
 import pypdfium2 as pdfium
@@ -39,6 +41,8 @@ from pyhanko_certvalidator.registry import SimpleCertificateStore, SimpleTrustMa
 
 RAIZ_REPO = Path("/src")
 sys.path[:0] = [str(RAIZ_REPO), str(RAIZ_REPO / "tests")]
+from aviso_pdf import ZONA, Diseno, Recuadro, exportar_aviso  # noqa: E402
+from firma_visible import datos_certificado  # noqa: E402
 from firmar_pdf import _tabla_con_huecos  # noqa: E402
 from test_tabla_con_huecos import pdf_de_prueba  # noqa: E402
 
@@ -175,12 +179,12 @@ persona = crear_token()
 (T / "otra.pem").write_bytes(otra_raiz.cert.public_bytes(ser.Encoding.PEM))
 
 
-def firmar(contenido, nombre, *, pin=PIN, raiz_="raiz.pem", local=True):
+def firmar(contenido, nombre, *extra, pin=PIN, raiz_="raiz.pem", local=True):
     origen, destino = T / f"{nombre}.pdf", T / f"{nombre}-firmado.pdf"
     origen.write_bytes(contenido)
     destino.unlink(missing_ok=True)
     orden = [BINARIO, origen, destino, "--modulo", MODULO, "--raiz", T / raiz_] + (["--red-local"] if local else [])
-    orden += [] if SINPE else ["--tsa", f"{BASE}/tsa"]
+    orden += ([] if SINPE else ["--tsa", f"{BASE}/tsa"]) + list(extra)
     r = subprocess.run(list(map(str, orden)), env={**os.environ, "ESIGN_PIN_DE_PRUEBA": pin}, capture_output=True, text=True,
                        timeout=60)
     return r, destino.read_bytes() if destino.exists() else None
@@ -212,7 +216,44 @@ def muestras():
 def _escribir(e):
     b = BytesIO()
     e.write(b)
-    # pyHanko saltea un número por revisión, y el prototipo todavía no acepta huecos.
+    return b.getvalue()
+
+
+def girado(rotacion, caja="[0 0 612 792]", recorte=""):
+    """Tres páginas: la del medio está rotada y recortada, y hereda el giro de su carpeta."""
+    flujo = b"0.2 0.4 0.8 rg 60 60 99 99 re f 0.9 0.5 0.1 rg 200 500 150 40 re f"
+    hoja = b"<< /Type /Page /Parent %d 0 R /MediaBox " + caja.encode() + b" " + recorte.encode() + b" /Contents 7 0 R >>"
+    objetos = [b"<< /Type /Catalog /Pages 2 0 R >>", b"<< /Type /Pages /Kids [3 0 R 4 0 R 6 0 R] /Count 3 >>", hoja % 2,
+               b"<< /Type /Pages /Parent 2 0 R /Kids [5 0 R] /Count 1 /Rotate %d >>" % rotacion, hoja % 4, hoja % 2,
+               b"<< /Length %d >>\nstream\n" % len(flujo) + flujo + b"\nendstream"]
+    pdf, tabla = b"%PDF-1.4\n", b"0000000000 65535 f \n"
+    for n, cuerpo in enumerate(objetos, 1):
+        tabla += b"%010d 00000 n \n" % len(pdf)
+        pdf += b"%d 0 obj\n" % n + cuerpo + b"\nendobj\n"
+    return pdf + b"xref\n0 8\n" + tabla + b"trailer\n<< /Size 8 /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % len(pdf)
+
+
+def certificado(pdf, permiso):
+    """Una certificación con el formato justo para que se lean sus permisos. La firma en sí no es válida."""
+    n, dic = generic.pdf_name, generic.DictionaryObject
+    e = IncrementalPdfFileWriter(BytesIO(pdf))
+    firma = e.add_object(dic({n("/Type"): n("/Sig"), n("/Reference"): generic.ArrayObject([dic({
+        n("/TransformMethod"): n("/DocMDP"), n("/TransformParams"): dic({n("/P"): generic.NumberObject(permiso)})})])}))
+    e.root["/Perms"] = dic({n("/DocMDP"): firma})
+    e.update_root()
+    return _escribir(e)
+
+
+def con_metadatos(pdf):
+    e = IncrementalPdfFileWriter(BytesIO(pdf))
+    n = generic.pdf_name
+    e.root["/Metadata"] = e.add_object(generic.StreamObject(
+        {n("/Type"): n("/Metadata"), n("/Subtype"): n("/XML")}, stream_data=b"<x:xmpmeta xmlns:x='adobe:ns:meta/'/>"))
+    e.update_root()
+    e.set_info(generic.DictionaryObject({n("/Producer"): generic.TextStringObject("Otro programa")}))
+    b = BytesIO()
+    e._update_meta = lambda: None
+    e.write(b)
     return b.getvalue()
 
 
@@ -240,45 +281,79 @@ def con_formulario(pdf):
     return _escribir(e)
 
 
-def comprobar(original, firmado):
-    assert firmado.startswith(original), "los bytes originales cambiaron"
-    lector = PdfFileReader(BytesIO(firmado))
-    assert not _tabla_con_huecos(lector), "la tabla quedó con huecos"
+def pdf_valido(contenido, firmas=1, *, estricto=True, avisos=False):
+    """Todas las firmas y sellos, solo con lo que trae el PDF y con la revocación obligatoria: así lo comprueba eSign."""
+    lector = PdfFileReader(BytesIO(contenido), strict=estricto)
     raices = [raiz.asn1, *load_certs_from_pemder([RAIZ_REPO / "certificados" / "raiz-nacional-cr.pem"])]
-    firma, = lector.embedded_regular_signatures
-    sello, = lector.embedded_timestamp_signatures
-    # Solo con lo que trae el PDF, sin red, y con la revocación obligatoria: así lo comprueba eSign.
+    assert (len(lector.embedded_regular_signatures), len(lector.embedded_timestamp_signatures)) == (firmas, firmas)
     dss, contexto = DocumentSecurityStore.read_dss(lector), {"trust_roots": raices, "revocation_mode": "require"}
-    estado = validate_pdf_signature(firma, dss.as_validation_context(contexto))
-    assert estado.bottom_line and estado.timestamp_validity.trusted, estado.pretty_print_details()
-    estado = validate_pdf_timestamp(sello, dss.as_validation_context(contexto))
-    assert estado.intact and estado.valid and estado.trusted, "sello del documento"
+    for firma in lector.embedded_regular_signatures:
+        estado = validate_pdf_signature(firma, dss.as_validation_context(contexto))
+        assert estado.bottom_line and estado.timestamp_validity.trusted, estado.pretty_print_details()
+        assert firma.signer_cert.subject.native["common_name"] == persona.nombre
+    for sello in lector.embedded_timestamp_signatures:
+        estado = validate_pdf_timestamp(sello, dss.as_validation_context(contexto))
+        assert estado.intact and estado.valid and estado.trusted, "sello del documento"
     # Y con el procedimiento de ETSI EN 319 102-1 para firmas con archivo a largo plazo.
+    firma = lector.embedded_regular_signatures[-1]
     reglas = CertValidationPolicySpec(
         trust_manager=SimpleTrustManager.build(raices), revinfo_policy=CertRevTrustPolicy(REQUIRE_REVINFO))
     lta = asyncio.run(ades_lta_validation(firma, PdfSignatureValidationSpec(SignatureValidationSpec(
         cert_validation_policy=reglas, revinfo_gathering_policy=RevocationInfoGatheringSpec(
             RevinfoOnlineFetchingRule.LOCAL_ONLY)))))
     assert lta.ades_subindic == AdESPassed.OK, lta.ades_subindic
-    assert firma.signer_cert.subject.native["common_name"] == persona.nombre
+    sello = lector.embedded_timestamp_signatures[-1]
     assert sello.compute_integrity_info() is None and sello.coverage.name.startswith("ENTIRE"), sello.coverage
-    (T / "p.pdf").write_bytes(firmado)
+    (T / "p.pdf").write_bytes(contenido)
     popp = subprocess.run(["pdfsig", "-nocert", T / "p.pdf"], capture_output=True, text=True).stdout
-    assert popp.count("Signature is Valid") == 1, popp  # Poppler no verifica sellos de documento.
+    assert popp.count("Signature is Valid") == firmas, popp  # Poppler no verifica sellos de documento.
     chequeo = subprocess.run(["qpdf", "--check", T / "p.pdf"], capture_output=True, text=True)
-    assert chequeo.returncode == 0, chequeo.stdout + chequeo.stderr
-    # La página se ve igual fuera del aviso, y el aviso aparece.
-    vistas = []
-    for b in (original, firmado):
-        doc = pdfium.PdfDocument(b)
-        doc.init_forms()
-        vistas.append(doc[0].render(scale=1).to_pil().convert("RGB"))
-    antes, despues = vistas
-    zona = (36, antes.height - 91, 277, antes.height - 35)
-    assert antes.crop(zona).tobytes() != despues.crop(zona).tobytes(), "no se ve el aviso"
-    for v in vistas:
-        v.paste((0, 0, 0), zona)
-    assert antes.tobytes() == despues.tobytes(), "cambió algo fuera del aviso"
+    # qpdf devuelve 3 si solo tiene advertencias.
+    assert chequeo.returncode in ((0, 3) if avisos else (0,)), chequeo.stdout + chequeo.stderr
+    return lector, firma
+
+
+def ver(contenido, pagina):
+    doc = pdfium.PdfDocument(contenido)
+    doc.init_forms()
+    return doc[pagina].render(scale=2).to_pil().convert("RGB")
+
+
+def comprobar(original, firmado, extra=(), firmas=1, **tolerancia):
+    lector, firma = pdf_valido(firmado, firmas, **tolerancia)
+    antes = PdfFileReader(BytesIO(original), strict=False)
+    if firmas > 1 or not _tabla_con_huecos(antes):
+        assert firmado.startswith(original), "los bytes originales cambiaron"
+    if firmas == 1:
+        assert not _tabla_con_huecos(lector), "la tabla quedó con huecos"
+        # Con metadatos XMP no se toca el productor, para que los dos sigan diciendo lo mismo.
+        previo, productor = (x.trailer["/Info"].get("/Producer") if "/Info" in x.trailer else None for x in (antes, lector))
+        assert productor == (previo if "/Metadata" in lector.root else "eSign"), f"productor {productor!r}"
+    assert "/ESIC" in lector.root["/Extensions"]
+    # La página tiene que quedar igual que si el aviso lo hubiera puesto la versión en Python.
+    p = dict(zip(extra[::2], extra[1::2]))
+    pagina, formato = int(p.get("--pagina", 1)) - 1, p.get("--formato", "estandar")
+    razon = p.get("--razon")
+    assert firma.sig_object.get("/Reason") == razon, firma.sig_object.get("/Reason")
+    datos = datos_certificado(firma.signer_cert, razon, huella=sha256(original).digest(),
+                              instante=firma.self_reported_timestamp)
+    with pdfium.PdfDocument(original) as doc:
+        medidas = doc[pagina].get_size()
+    recuadro = Recuadro.ubicar(formato, *(float(p.get(c, d)) for c, d in (("--x", 36), ("--y", 36), ("--escala", 1))), medidas)
+    (T / "con-aviso.pdf").unlink(missing_ok=True)
+    exportar_aviso(original, T / "con-aviso.pdf", pagina, recuadro,
+                   Diseno(p.get("--estilo", "roseta"), formato, mostrar_razon=razon is not None), datos)
+    esperada, obtenida = ver((T / "con-aviso.pdf").read_bytes(), pagina), ver(firmado, pagina)
+    limpia = ver(original, pagina)
+    assert obtenida.tobytes() != limpia.tobytes(), "no se ve el aviso"
+    diferencia = ImageChops.difference(esperada, obtenida).convert("L").histogram()
+    distintos = sum(diferencia[40:]) / sum(diferencia)
+    if distintos > 0.002:
+        esperada.save(SALIDA / "esperada.png"), obtenida.save(SALIDA / "obtenida.png")
+    assert distintos <= 0.002, f"el aviso no quedó como en Python: {distintos:.2%} de los píxeles"
+    for n in range(len(antes.root["/Pages"]["/Kids"])):
+        if n != pagina:
+            assert ver(original, n).tobytes() == ver(firmado, n).tobytes(), f"cambió la página {n + 1}"
 
 
 fallos = 0
@@ -294,13 +369,13 @@ def caso(nombre, funcion):
         print("✘", nombre, "→", type(e).__name__, str(e)[:900])
 
 
-def firma_buena(nombre, contenido):
+def firma_buena(nombre, contenido, *extra, firmas=1):
     def probar():
-        r, firmado = firmar(contenido, "bueno")
+        r, firmado = firmar(contenido, "bueno", *extra)
         assert r.returncode == 0, r.stderr
         SALIDA.mkdir(exist_ok=True)
         (SALIDA / f"{nombre}{'-sinpe' if SINPE else ''}.pdf").write_bytes(firmado)
-        comprobar(contenido, firmado)
+        comprobar(contenido, firmado, extra, firmas)
         if nombre == "tabla":
             print(r.stdout.split("\n\n")[-1].rstrip())
     caso(nombre, probar)
@@ -319,12 +394,35 @@ def rechazo(nombre, texto, contenido=None, *, modos=(), **opciones):
 
 
 todas = list(muestras())
+sano = todas[0][1]
 for nombre, contenido in todas[:1] if SINPE else todas:
     firma_buena(nombre, contenido)
 if not SINPE:
     modo.add("sin ocsp")
-    firma_buena("sin OCSP, con la CRL", todas[0][1])
+    firma_buena("sin OCSP, con la CRL", sano)
     modo.clear()
+
+    # El aviso: diseños, razón, tamaño, rotaciones y páginas recortadas.
+    donde = ("--pagina", "2", "--x", "70", "--y", "110")
+    recorte = "/CropBox [30 50 500 700]"
+    for giro, (estilo, formato) in zip((0, 90, 180, 270, -90), (
+            ("linea", "estandar"), ("carreta", "estandar"), ("sello", "cuadro"), ("cielo", "franja"), ("pulso", "cuadro"))):
+        firma_buena(f"página girada {giro}°", girado(giro), *donde, "--estilo", estilo, "--formato", formato)
+        firma_buena(f"girada {giro}° y recortada", girado(giro, "[-20 10 592 802]", recorte), *donde, "--estilo", estilo,
+                    "--formato", formato, "--escala", "0.8", "--razon", "Revisión y aprobación (año 2026) \\ «ok»")
+    firma_buena("aviso que no entra en la esquina", sano, "--x", "9000", "--y", "9000", "--escala", "2", "--razon", "Apruebo")
+    firma_buena("PDF con metadatos XMP", con_metadatos(sano))
+
+    # Con huecos se reescribe; con firmas anteriores se agrega otra sin tocar nada.
+    firma_buena("PDF con huecos", pdf_de_prueba(con_hueco=True, raiz=b"/Lang (es-CR) "))
+    firma_buena("PDF con huecos y formulario", con_formulario(pdf_de_prueba(con_hueco=True)))
+    primera = firmar(sano, "firmado")[1]
+    firma_buena("segunda firma", primera, "--x", "36", "--y", "200", "--estilo", "sello", firmas=2)
+    segunda = firmar(primera, "firmado2", "--y", "200")[1]
+    firma_buena("tercera firma", segunda, "--y", "320", "--estilo", "dial", firmas=3)
+    comprimido = firmar(qpdf(sano, "--object-streams=generate"), "firmado3")[1]
+    firma_buena("segunda firma sobre tabla comprimida", comprimido, "--y", "200", firmas=2)
+
     rechazo("PIN incorrecto", "PIN incorrecto", pin="999999")
     rechazo("certificado revocado", "REVOCADO", modos=["revocado"])
     rechazo("revocado en la CRL, sin OCSP", "REVOCADO", modos=["sin ocsp", "crl con la persona"])
@@ -333,9 +431,8 @@ if not SINPE:
     rechazo("raíz desconocida", "no es de confianza", raiz_="otra.pem")
     rechazo("sello de otro pedido", "otro pedido", modos=["sello ajeno"])
     rechazo("red local sin permiso", "No se encontró quién emitió", local=False)
-    rechazo("PDF con huecos", "huecos", pdf_de_prueba(con_hueco=True))
-    rechazo("PDF ya firmado", "ya tiene una firma", firmar(todas[0][1], "firmado")[1])
-    rechazo("PDF cifrado", "protegido", qpdf(todas[0][1], "--encrypt", "", "x", "256", "--"))
+    rechazo("PDF certificado que no admite cambios", "certificado", certificado(sano, 1))
+    rechazo("PDF cifrado", "protegido", qpdf(sano, "--encrypt", "", "x", "256", "--"))
     rechazo("archivo que no es PDF", "", b"hola")
 print("\nTodo bien" if not fallos else f"\n{fallos} con fallos")
 sys.exit(bool(fallos))

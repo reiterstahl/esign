@@ -3,7 +3,9 @@
 pub mod aviso;
 mod cms_pades;
 pub mod firmar;
+pub mod pagina;
 pub mod pdf;
+pub mod persona;
 pub mod pki;
 pub mod red;
 pub mod tarjeta;

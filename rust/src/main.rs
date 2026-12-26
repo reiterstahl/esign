@@ -3,6 +3,10 @@
 #[cfg(windows)]
 mod medir;
 
+use esign_motor::aviso::{Diseno, Estilo, Formato};
+use esign_motor::firmar::AvisoEnPagina;
+use esign_motor::pagina::{Pagina, Recuadro};
+use esign_motor::pdf::Pdf;
 use esign_motor::pki::Cert;
 use esign_motor::{R, RAIZ_NACIONAL, TSA_SINPE, falla, firmar, red, tarjeta};
 use std::io::{Write, stdin, stdout};
@@ -10,6 +14,7 @@ use std::path::{Path, PathBuf};
 
 const USO: &str = "Uso:
   esign-motor documento.pdf [salida.pdf]   Firma una copia con la tarjeta.
+      --estilo roseta --formato estandar --pagina 1 --x 36 --y 36 --escala 1 --razon \"texto\" --invisible
   esign-motor medir [--corridas 11] [--exe ruta\\eSign.exe]   Mide la apertura de eSign.";
 
 fn main() {
@@ -50,6 +55,16 @@ fn ejecutar(args: Vec<String>) -> R<()> {
         (None, TSA_SINPE.to_string(), vec![Cert::leer(RAIZ_NACIONAL)?], false);
     let (mut libres, mut corridas, mut exe) = (Vec::new(), 11, None);
     let mut color = None;
+    let mut p = Pedido {
+        estilo: "roseta".into(),
+        formato: "estandar".into(),
+        pagina: 1,
+        x: 36.0,
+        y: 36.0,
+        escala: 1.0,
+        razon: None,
+    };
+    let mut visible = true;
     let mut it = args.into_iter();
     while let Some(a) = it.next() {
         let mut valor = || it.next().ok_or(USO);
@@ -58,6 +73,14 @@ fn ejecutar(args: Vec<String>) -> R<()> {
             "--tsa" => tsa = valor()?,
             "--raiz" => raices.push(Cert::leer(&std::fs::read(valor()?)?)?),
             "--red-local" => local = true, // Solo para las pruebas con una autoridad propia.
+            "--estilo" => p.estilo = valor()?,
+            "--formato" => p.formato = valor()?,
+            "--pagina" => p.pagina = valor()?.parse()?,
+            "--x" => p.x = valor()?.parse()?,
+            "--y" => p.y = valor()?.parse()?,
+            "--escala" => p.escala = valor()?.parse()?,
+            "--razon" => p.razon = Some(valor()?),
+            "--invisible" => visible = false,
             "--corridas" => corridas = valor()?.parse()?,
             "--exe" => exe = Some(PathBuf::from(valor()?)),
             "--color" => color = Some(u32::from_str_radix(&valor()?, 16)?), // Para medir otro programa.
@@ -73,17 +96,31 @@ fn ejecutar(args: Vec<String>) -> R<()> {
         Some("medir") => falla(format!("La medición solo funciona en Windows ({exe:?}, {corridas}, {color:?}).")),
         Some(origen) => {
             let red = red::Red::nueva(local);
-            firmar_archivo(
-                Path::new(origen),
-                libres.get(1).map(PathBuf::from),
-                modulo,
-                &firmar::Opciones { red: &red, raices: &raices, tsa: &tsa },
-            )
+            let destino = libres.get(1).map(PathBuf::from);
+            let o = firmar::Opciones { red: &red, raices: &raices, tsa: &tsa, razon: p.razon.as_deref(), aviso: None };
+            firmar_archivo(Path::new(origen), destino, modulo, o, visible.then_some(&p))
         }
     }
 }
 
-fn firmar_archivo(origen: &Path, destino: Option<PathBuf>, modulo: Option<PathBuf>, o: &firmar::Opciones) -> R<()> {
+/// Qué aviso poner y dónde, desde la esquina superior izquierda de la página.
+struct Pedido {
+    estilo: String,
+    formato: String,
+    pagina: usize,
+    x: f64,
+    y: f64,
+    escala: f64,
+    razon: Option<String>,
+}
+
+fn firmar_archivo(
+    origen: &Path,
+    destino: Option<PathBuf>,
+    modulo: Option<PathBuf>,
+    o: firmar::Opciones,
+    pedido: Option<&Pedido>,
+) -> R<()> {
     let original = std::fs::read(origen).map_err(|e| format!("No se pudo leer {}: {e}", origen.display()))?;
     let base = origen.file_stem().unwrap_or_default().to_string_lossy();
     let destino = destino.unwrap_or_else(|| {
@@ -114,8 +151,21 @@ fn firmar_archivo(origen: &Path, destino: Option<PathBuf>, modulo: Option<PathBu
     if pin.is_empty() {
         return falla("El PIN está vacío. No se firmó nada.");
     }
-    let mut etapas = firmar::Etapas::nuevas();
-    let firmado = firmar::firmar(original, &tarjeta, cryptoki::types::AuthPin::new(pin.into()), o, &mut etapas)?;
+    let formato = pedido.map_or(Some(Formato::Estandar), |p| Formato::de_nombre(&p.formato)).ok_or(USO)?;
+    let estilo = pedido.map_or(Some(Estilo::Roseta), |p| Estilo::de_nombre(&p.estilo)).ok_or(USO)?;
+    let diseno = Diseno { estilo, formato };
+    let aviso = match pedido {
+        Some(p) => {
+            let pagina = p.pagina.checked_sub(1).ok_or("Las páginas se cuentan desde 1.")?;
+            let medidas = Pagina::leer(&Pdf::abrir(original.clone())?, pagina)?.medidas();
+            let recuadro = Recuadro::ubicar(formato, p.x, p.y, p.escala, medidas);
+            Some(AvisoEnPagina { diseno: &diseno, pagina, recuadro, mostrar_razon: p.razon.is_some() })
+        }
+        None => None,
+    };
+    let o = firmar::Opciones { aviso, ..o };
+    let mut etapas = firmar::Etapas::default();
+    let firmado = firmar::firmar(original, &tarjeta, cryptoki::types::AuthPin::new(pin.into()), &o, &mut etapas)?;
     // Nunca pisa un archivo que haya aparecido mientras tanto.
     std::fs::OpenOptions::new().write(true).create_new(true).open(&destino)?.write_all(&firmado)?;
     println!("\nListo: {}\n", destino.display());

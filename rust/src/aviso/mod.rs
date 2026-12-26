@@ -22,6 +22,15 @@ pub enum Formato {
 }
 
 impl Formato {
+    pub fn de_nombre(nombre: &str) -> Option<Self> {
+        Some(match nombre {
+            "estandar" => Self::Estandar,
+            "franja" => Self::Franja,
+            "cuadro" => Self::Cuadro,
+            _ => return None,
+        })
+    }
+
     pub fn medidas(self) -> (f64, f64) {
         match self {
             Self::Estandar => (266.0, 96.0),
@@ -47,6 +56,27 @@ pub enum Estilo {
     Sello,
     Personal { aviso: Arc<AvisoPersonal>, claro: bool },
     MiFirma(Arc<FirmaPropia>),
+}
+
+impl Estilo {
+    /// Los diseños que vienen con eSign. El personal y «Mi firma» necesitan sus propios datos.
+    pub fn de_nombre(nombre: &str) -> Option<Self> {
+        Some(match nombre {
+            "roseta" => Self::Roseta,
+            "mosaico" => Self::Mosaico,
+            "dial" => Self::Dial,
+            "trazo" => Self::Trazo,
+            "mandelbrot" => Self::Mandelbrot,
+            "julia" => Self::Julia,
+            "helecho" => Self::Helecho,
+            "carreta" => Self::Carreta,
+            "cielo" => Self::Cielo,
+            "pulso" => Self::Pulso,
+            "linea" => Self::Linea,
+            "sello" => Self::Sello,
+            _ => return None,
+        })
+    }
 }
 
 #[derive(Clone)]

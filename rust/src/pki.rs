@@ -20,6 +20,7 @@ use x509_cert::ext::pkix::name::{DistributionPointName, GeneralName};
 use x509_cert::ext::pkix::{
     AuthorityInfoAccessSyntax, BasicConstraints, CrlDistributionPoints, ExtendedKeyUsage, KeyUsage,
 };
+use x509_cert::name::Name;
 use x509_ocsp::{
     BasicOcspResponse, CertId, CertStatus, OcspRequest, OcspResponse, OcspResponseStatus, Request, TbsRequest,
 };
@@ -45,15 +46,16 @@ impl Cert {
     }
 
     pub fn comun(&self) -> String {
-        for rdn in self.c.tbs_certificate.subject.0.iter() {
-            for a in rdn.0.iter().filter(|a| a.oid == const_oid::db::rfc4519::CN) {
-                if let Ok(texto) = std::str::from_utf8(a.value.value()) {
-                    // BMPString guarda dos bytes por letra.
-                    return texto.replace('\0', "");
-                }
-            }
-        }
-        self.c.tbs_certificate.subject.to_string()
+        self.atributo(const_oid::db::rfc4519::CN).unwrap_or_else(|| self.c.tbs_certificate.subject.to_string())
+    }
+
+    /// El nombre de la autoridad que lo emitió.
+    pub fn emisor(&self) -> Option<String> {
+        atributo(&self.c.tbs_certificate.issuer, const_oid::db::rfc4519::CN)
+    }
+
+    pub fn atributo(&self, oid: ObjectIdentifier) -> Option<String> {
+        atributo(&self.c.tbs_certificate.subject, oid)
     }
 
     pub fn usos(&self) -> Option<KeyUsage> {
@@ -103,6 +105,17 @@ impl Cert {
             && emisor.usos().is_none_or(|u| u.key_cert_sign())
             && firmado_por(&self.der, &self.c.signature_algorithm, self.c.signature.raw_bytes(), emisor).is_ok()
     }
+}
+
+fn atributo(nombre: &Name, oid: ObjectIdentifier) -> Option<String> {
+    let valor = nombre.0.iter().flat_map(|rdn| rdn.0.iter()).find(|a| a.oid == oid)?;
+    let datos = valor.value.value();
+    if valor.value.tag() == Tag::BmpString {
+        let letras: Vec<u16> = datos.as_chunks().0.iter().map(|p| u16::from_be_bytes(*p)).collect();
+        return String::from_utf16(&letras).ok();
+    }
+    // Los certificados viejos usan Latin-1 donde dicen TeletexString.
+    Some(String::from_utf8(datos.to_vec()).unwrap_or_else(|_| datos.iter().map(|b| char::from(*b)).collect()))
 }
 
 fn direccion(nombre: &GeneralName) -> Option<String> {
