@@ -40,12 +40,7 @@ pub struct Copia {
 
 impl Copia {
     /// `nombre` recibe el identificador de la solicitud, para que dos copias no se confundan en la lista del agente.
-    pub fn crear(
-        base: &Path,
-        contenido: &[u8],
-        origen: Option<&Path>,
-        nombre: impl FnOnce(&str) -> String,
-    ) -> R<Self> {
+    pub fn crear(base: &Path, contenido: &[u8], origen: Option<&Path>, nombre: impl FnOnce(&str) -> String) -> R<Self> {
         let zona = origen.map(leer_zona).transpose()?.flatten();
         fs::create_dir_all(base)?;
         let id = al_azar()?;
@@ -166,9 +161,10 @@ pub fn limpiar_copias(base: &Path) {
             });
             // `file_type` no sigue enlaces: una carpeta enlazada desde otro lado no se borra.
             let es_carpeta = entrada.file_type().is_ok_and(|t| t.is_dir());
-            let vencida = entrada.metadata().and_then(|m| m.modified()).is_ok_and(|m| {
-                m.elapsed().is_ok_and(|pasado| pasado > VENCIMIENTO)
-            });
+            let vencida = entrada
+                .metadata()
+                .and_then(|m| m.modified())
+                .is_ok_and(|m| m.elapsed().is_ok_and(|pasado| pasado > VENCIMIENTO));
             if propia && es_carpeta && vencida {
                 _ = fs::remove_dir_all(entrada.path());
             }

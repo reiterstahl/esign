@@ -120,7 +120,8 @@ fn poner_en_pagina(edicion: &mut Edicion, id: ObjectId, forma: Object, matriz: [
         Ok(x) => pdf.resolver(x)?.as_dict()?.clone(),
         Err(_) => Dictionary::new(),
     };
-    let nombre = (0..).map(|n| format!("eSign{n}")).find(|n| !objetos.has(n.as_bytes())).expect("siempre hay uno libre");
+    let nombre =
+        (0..).map(|n| format!("eSign{n}")).find(|n| !objetos.has(n.as_bytes())).expect("siempre hay uno libre");
     objetos.set(nombre.as_str(), forma);
     recursos.set("XObject", objetos);
 
@@ -190,9 +191,9 @@ fn estados_abiertos(contenido: &[u8]) -> (usize, usize) {
                     b"ID" => {
                         // Una imagen dentro del contenido: sus bytes pueden parecer cualquier cosa.
                         let resto = &contenido[fin..];
-                        let final_ = resto.windows(4).position(|v| {
-                            v[0].is_ascii_whitespace() && &v[1..3] == b"EI" && delimita(v[3])
-                        });
+                        let final_ = resto
+                            .windows(4)
+                            .position(|v| v[0].is_ascii_whitespace() && &v[1..3] == b"EI" && delimita(v[3]));
                         i = final_.map_or(contenido.len(), |p| fin + p + 3);
                         continue;
                     }
@@ -261,8 +262,8 @@ pub fn verificar(preparado: &[u8], respuesta: &[u8], persona: &Persona, raices: 
         revisar(&firmado, &pdf, Etiquetas::Estrictas)
             .map_err(|e| format!("El PDF contiene cambios posteriores a la firma que eSign no pudo validar. {e}"))?;
 
-        let firma = verificar_firma(&f.cms, &f.firmado)
-            .map_err(|e| format!("No se pudo verificar la firma de GAUDI. {e}"))?;
+        let firma =
+            verificar_firma(&f.cms, &f.firmado).map_err(|e| format!("No se pudo verificar la firma de GAUDI. {e}"))?;
         let hora = match &firma.sello {
             Some(sello) => {
                 let hora = sello_valido(sello, &evidencia, raices)
@@ -334,7 +335,8 @@ impl Parte {
 
         // Lo único sin cubrir tiene que ser la propia firma, y nada más.
         let hueco = &contenido[a..b];
-        let hex = hueco.strip_prefix(b"<").and_then(|h| h.strip_suffix(b">")).ok_or("La firma deja bytes sin cubrir.")?;
+        let hex =
+            hueco.strip_prefix(b"<").and_then(|h| h.strip_suffix(b">")).ok_or("La firma deja bytes sin cubrir.")?;
         let guardado = d.get(b"Contents")?.as_str()?;
         if !hexadecimal(hex).is_some_and(|h| h == guardado) {
             return falla("La firma deja bytes sin cubrir.");
@@ -361,11 +363,9 @@ fn datos_de_validacion(pdf: &Pdf) -> R<Evidencia> {
     let mut evidencia = Evidencia::default();
     let Ok(dss) = pdf.doc.catalog()?.get(b"DSS") else { return Ok(evidencia) };
     let dss = pdf.resolver(dss)?.as_dict()?;
-    for (clave, destino) in [
-        (&b"Certs"[..], &mut evidencia.certificados),
-        (b"OCSPs", &mut evidencia.ocsp),
-        (b"CRLs", &mut evidencia.crl),
-    ] {
+    for (clave, destino) in
+        [(&b"Certs"[..], &mut evidencia.certificados), (b"OCSPs", &mut evidencia.ocsp), (b"CRLs", &mut evidencia.crl)]
+    {
         let Ok(lista) = dss.get(clave) else { continue };
         for dato in pdf.resolver(lista)?.as_array()? {
             destino.insert(pdf.resolver(dato)?.as_stream()?.get_plain_content_with_limit(DATO_MAXIMO)?);

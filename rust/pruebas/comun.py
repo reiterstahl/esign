@@ -3,12 +3,15 @@
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from io import BytesIO
+import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 from tempfile import mkdtemp
 from threading import Thread
+from time import monotonic, sleep
 from urllib.parse import unquote
 
 from asn1crypto import keys, tsp, x509
@@ -257,6 +260,34 @@ def ver(contenido, pagina):
     doc = pdfium.PdfDocument(contenido)
     doc.init_forms()
     return doc[pagina].render(scale=2).to_pil().convert("RGB")
+
+
+def con_agente(original, firmar, raiz_=raiz, espera=30):
+    """Corre el programa de consola y hace de Agente GAUDI: firma la copia que aparece y la escribe de a poco."""
+    casa, origen = Path(mkdtemp(dir=T)), T / f"con-agente{original.suffix}"
+    shutil.copyfile(original, origen)
+    for anterior in T.glob("con-agente-firmado-rust*"):
+        anterior.unlink()
+    (casa / "eSign").mkdir()
+    (casa / "eSign" / "identidad.json").write_text(json.dumps(
+        {"nombre": "Andrea Muñoz Vega", "identificacion": "1-0123-0456", "tipo": "Cédula"}))
+    (T / "raiz-agente.pem").write_bytes(raiz_.cert.public_bytes(ser.Encoding.PEM))
+    p = subprocess.Popen(["/salida/debug/esign-motor", "gaudi", origen, "--raiz", T / "raiz-agente.pem", "--red-local"],
+                         env={**os.environ, "XDG_DATA_HOME": str(casa)}, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    limite, copias = monotonic() + espera, []
+    while not copias and p.poll() is None and monotonic() < limite:
+        sleep(0.05)
+        copias = [c for c in (casa / "eSign" / "GAUDI").rglob(f"*{original.suffix}") if c.stat().st_size]
+    if copias:
+        firmado = firmar(copias[0])
+        with copias[0].open("wb") as f:
+            for i in range(0, len(firmado), len(firmado) // 3 + 1):
+                f.write(firmado[i:i + len(firmado) // 3 + 1])
+                f.flush()
+                sleep(0.4)
+    salida, errores = p.communicate(timeout=espera)
+    destino = T / f"con-agente-firmado-rust{original.suffix}"
+    return p.returncode, salida + errores, destino.read_bytes() if destino.exists() else None, list((casa / "eSign" / "GAUDI").rglob("firma-*"))
 
 
 fallos = []

@@ -10,8 +10,22 @@ use std::collections::HashSet;
 const DEL_CATALOGO: [&[u8]; 6] = [b"AcroForm", b"DSS", b"Extensions", b"Metadata", b"MarkInfo", b"Version"];
 const DEL_FORMULARIO: [&[u8]; 5] = [b"Fields", b"SigFlags", b"DA", b"DR", b"Q"];
 const DEL_CAMPO: [&[u8]; 16] = [
-    b"AP", b"Border", b"BS", b"DA", b"F", b"Ff", b"FT", b"MK", b"P", b"Rect", b"StructParent", b"Subtype", b"T",
-    b"TU", b"Type", b"V",
+    b"AP",
+    b"Border",
+    b"BS",
+    b"DA",
+    b"F",
+    b"Ff",
+    b"FT",
+    b"MK",
+    b"P",
+    b"Rect",
+    b"StructParent",
+    b"Subtype",
+    b"T",
+    b"TU",
+    b"Type",
+    b"V",
 ];
 
 #[derive(Clone, Copy, PartialEq)]
@@ -90,8 +104,7 @@ fn iguales_salvo(a: &Dictionary, b: &Dictionary, salvo: &[&[u8]]) -> bool {
     // Una clave con null es lo mismo que no tenerla.
     let contiene = |a: &Dictionary, b: &Dictionary| {
         a.iter().all(|(clave, valor)| {
-            salvo.contains(&clave.as_slice())
-                || iguales(valor, b.get(clave.as_slice()).unwrap_or(&Object::Null))
+            salvo.contains(&clave.as_slice()) || iguales(valor, b.get(clave.as_slice()).unwrap_or(&Object::Null))
         })
     };
     contiene(a, b) && contiene(b, a)
@@ -264,8 +277,10 @@ fn cambio_de_etiquetas(
     }
 
     // El árbol que va de cada página o campo a su etiqueta: una lista de pares de número y destino.
-    let (arbol, nuevo) =
-        (antes.resolver(vieja.get(b"ParentTree")?)?.as_dict()?, despues.resolver(nueva.get(b"ParentTree")?)?.as_dict()?);
+    let (arbol, nuevo) = (
+        antes.resolver(vieja.get(b"ParentTree")?)?.as_dict()?,
+        despues.resolver(nueva.get(b"ParentTree")?)?.as_dict()?,
+    );
     exigir(iguales_salvo(arbol, nuevo, &[b"Nums"]) && !arbol.has(b"Kids"), "El árbol de etiquetas es otro.")?;
     let (pares, nuevos) = (lista(antes, arbol, b"Nums")?, lista(despues, nuevo, b"Nums")?);
     exigir(pares.len() % 2 == 0 && nuevos.len() == pares.len() + 2 * elementos.len(), "Faltan o sobran etiquetas.")?;

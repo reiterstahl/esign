@@ -3,6 +3,7 @@
 from datetime import datetime, timedelta
 from io import BytesIO
 import json
+import logging
 from pathlib import Path
 import re
 import subprocess
@@ -31,6 +32,7 @@ import firma_movil
 from firma_movil import FirmaMovilPendiente, IdentidadMovil, SesionMovil, preparar_para_gaudi, verificar_respuesta_gaudi
 from firmar_pdf import _tabla_con_huecos
 
+logging.disable(logging.CRITICAL)  # pyHanko anota cada rechazo, y acá se esperan.
 n, dic, lista, num = g.pdf_name, g.DictionaryObject, g.ArrayObject, g.NumberObject
 YO = IdentidadMovil("Andrea Muñoz Vega", "1-0123-0456", "Cédula")
 # El teléfono no usa el token: su llave la guarda la autoridad.
@@ -453,4 +455,18 @@ for nombre, contenido, texto in (("PDF ya firmado", None, "ya tiene una firma"),
     if contenido is None:
         caso(f"rechaza: {nombre}", rechazar)
 verificar_todos()
+
+
+def programa(autor, codigo, texto):
+    def probar():
+        (T / "documento.pdf").write_bytes(pdf_de_prueba(con_hueco=False))
+        r, salida, firmado, copias = comun.con_agente(
+            T / "documento.pdf", lambda copia: sellar(con_evidencia(firmar(copia.read_bytes(), autor), evidencia(autor))))
+        assert r == codigo and texto in salida, salida
+        assert (firmado is not None and not copias) if codigo == 0 else firmado is None, copias
+    return probar
+
+
+caso("el programa prepara, espera, comprueba y guarda", programa(movil, 0, "Firma comprobada"))
+caso("el programa no guarda la firma de otra persona", programa(ajeno, 1, "difiere del aviso"))
 terminar()

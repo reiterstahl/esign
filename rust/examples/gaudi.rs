@@ -36,10 +36,12 @@ fn atender(p: &Value) -> R<Value> {
         if let Some(raiz) = p["raiz"].as_str() {
             raices.push(Cert::leer(&std::fs::read(raiz)?)?);
         }
-        return Ok(match verificar(&std::fs::read(texto("preparado")?)?, &std::fs::read(respuesta)?, &persona, &raices)? {
-            Respuesta::Pendiente(motivo) => json!({"pendiente": motivo}),
-            Respuesta::Firmada(f) => json!({"hora": f.hora, "sello_del_documento": f.sello_del_documento}),
-        });
+        return Ok(
+            match verificar(&std::fs::read(texto("preparado")?)?, &std::fs::read(respuesta)?, &persona, &raices)? {
+                Respuesta::Pendiente(motivo) => json!({"pendiente": motivo}),
+                Respuesta::Firmada(f) => json!({"hora": f.hora, "sello_del_documento": f.sello_del_documento}),
+            },
+        );
     }
     let n = |clave: &str| p[clave].as_f64().ok_or(format!("falta {clave}"));
     let diseno = Diseno {

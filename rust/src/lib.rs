@@ -5,6 +5,7 @@ mod cambios;
 mod cms_pades;
 pub mod firmar;
 pub mod gaudi;
+pub mod office;
 pub mod pagina;
 pub mod pdf;
 pub mod persona;
@@ -12,6 +13,8 @@ pub mod pki;
 pub mod red;
 pub mod sistema;
 pub mod tarjeta;
+pub mod xml;
+mod zip;
 
 use std::error::Error;
 use std::time::{SystemTime, UNIX_EPOCH};

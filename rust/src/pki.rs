@@ -351,7 +351,10 @@ impl<'a> Validador<'a> {
         if l.crl_extensions.iter().flatten().any(|e| e.critical) {
             return falla("La lista de revocación trae una restricción que no se reconoce.");
         }
-        self.en_fecha(l.this_update.to_unix_duration().as_secs(), l.next_update.map(|t| t.to_unix_duration().as_secs()))?;
+        self.en_fecha(
+            l.this_update.to_unix_duration().as_secs(),
+            l.next_update.map(|t| t.to_unix_duration().as_secs()),
+        )?;
         let serie = &c.c.tbs_certificate.serial_number;
         if l.revoked_certificates.iter().flatten().any(|r| r.serial_number == *serie) {
             return Err(Revocado(c.comun()).into());

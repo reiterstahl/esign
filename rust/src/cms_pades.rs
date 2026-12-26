@@ -313,7 +313,10 @@ fn resumir(algoritmo: ObjectIdentifier, datos: &[u8]) -> R<Vec<u8>> {
 /// Una GeneralizedTime en UTC, con o sin fracción de segundo.
 fn instante(hora: &Any) -> R<u64> {
     let texto = std::str::from_utf8(hora.value())?;
-    let (entero, fraccion) = texto.strip_suffix('Z').ok_or("La hora del sello no está en UTC.")?.split_at_checked(14)
+    let (entero, fraccion) = texto
+        .strip_suffix('Z')
+        .ok_or("La hora del sello no está en UTC.")?
+        .split_at_checked(14)
         .ok_or("La hora del sello está incompleta.")?;
     let con_forma = entero.bytes().all(|b| b.is_ascii_digit())
         && (fraccion.is_empty()
