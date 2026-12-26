@@ -10,6 +10,7 @@ pub mod pdf;
 pub mod persona;
 pub mod pki;
 pub mod red;
+pub mod sistema;
 pub mod tarjeta;
 
 use std::error::Error;
