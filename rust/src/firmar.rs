@@ -67,7 +67,7 @@ pub fn firmar(original: Vec<u8>, tarjeta: &Tarjeta, pin: AuthPin, o: &Opciones, 
     etapas.marcar("leer el PDF");
 
     // La cadena y la revocación se comprueban antes de usar la tarjeta.
-    let mut v = Validador { red: o.red, raices: o.raices, conocidos: Vec::new(), evidencia: Evidencia::default() };
+    let mut v = Validador::en_linea(o.red, o.raices);
     let autoridades = v.validar(&tarjeta.certificado)?;
     etapas.marcar("validar el certificado");
 

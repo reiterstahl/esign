@@ -1,8 +1,10 @@
 //! El motor de eSign: avisos visibles y firma de documentos, sin interfaz.
 
 pub mod aviso;
+mod cambios;
 mod cms_pades;
 pub mod firmar;
+pub mod gaudi;
 pub mod pagina;
 pub mod pdf;
 pub mod persona;
