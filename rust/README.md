@@ -2,8 +2,8 @@
 
 Prototipo para decidir si eSign pasa a Rust. No reemplaza a la aplicación y no se publica.
 
-- `esign-fase0.exe documento.pdf`: firma una copia con la tarjeta, en PAdES B-LTA, con un aviso mínimo.
-- `esign-fase0.exe medir`: mide cuánto tarda en abrir el eSign instalado, mirando la pantalla.
+- `esign-motor.exe documento.pdf`: firma una copia con la tarjeta, en PAdES B-LTA, con un aviso mínimo.
+- `esign-motor.exe medir`: mide cuánto tarda en abrir el eSign instalado, mirando la pantalla.
 
 Todavía no hace: GAUDI, Office, avisos vectoriales, reescribir PDF con huecos ni agregar una segunda firma. Los rechaza.
 

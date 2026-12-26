@@ -122,6 +122,29 @@ impl Pdf {
     }
 }
 
+/// Un PDF completo en una sola revisión. Los objetos se numeran desde 1 y sin saltos; `pie` lleva al menos /Root.
+pub fn nuevo(mut objetos: Vec<Cambio>, mut pie: Dictionary) -> R<Vec<u8>> {
+    objetos.sort_by_key(|o| o.numero);
+    if objetos.iter().zip(1..).any(|(o, n)| o.numero != n) {
+        return falla("La numeración del PDF tiene saltos.");
+    }
+    let mut salida = b"%PDF-1.7\n%\xe2\xe3\xcf\xd3\n".to_vec();
+    let mut tabla = format!("xref\n0 {}\n0000000000 65535 f \n", objetos.len() + 1);
+    for o in &objetos {
+        tabla.push_str(&format!("{:010} 00000 n \n", salida.len()));
+        writeln!(salida, "{} 0 obj", o.numero)?;
+        salida.extend_from_slice(&o.cuerpo);
+        salida.extend_from_slice(b"\nendobj\n");
+    }
+    let inicio = salida.len();
+    salida.extend_from_slice(tabla.as_bytes());
+    salida.extend_from_slice(b"trailer\n");
+    pie.set("Size", i64::try_from(objetos.len() + 1)?);
+    escribir(&mut salida, &Object::Dictionary(pie));
+    writeln!(salida, "\nstartxref\n{inicio}\n%%EOF")?;
+    Ok(salida)
+}
+
 pub fn serializar(objeto: &Object) -> Vec<u8> {
     let mut v = Vec::new();
     escribir(&mut v, objeto);

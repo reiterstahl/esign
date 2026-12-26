@@ -2,7 +2,7 @@
 //!
 //! No usa nada de lo que informe eSign: mira la pantalla y busca el color del botón, que no aparece antes en la ventana.
 
-use crate::{R, falla};
+use esign_motor::{R, falla};
 use std::collections::HashSet;
 use std::fmt::Write as _;
 use std::path::PathBuf;

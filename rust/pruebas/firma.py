@@ -43,7 +43,7 @@ from firmar_pdf import _tabla_con_huecos  # noqa: E402
 from test_tabla_con_huecos import pdf_de_prueba  # noqa: E402
 
 SINPE = "--sinpe" in sys.argv
-BINARIO = Path("/salida/debug/esign-fase0")
+BINARIO = Path("/salida/debug/esign-motor")
 SALIDA = Path("/salida/firmados")
 MODULO = "/usr/lib/softhsm/libsofthsm2.so"
 PIN = "123456"

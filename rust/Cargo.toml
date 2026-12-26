@@ -1,7 +1,7 @@
-# Fase 0 de eSign en Rust: prototipo para decidir, no reemplaza a la aplicación.
+# El motor de eSign en Rust. Todavía no reemplaza a la aplicación.
 [package]
-name = "esign-fase0"
-version = "0.0.1"
+name = "esign-motor"
+version = "0.1.0"
 edition = "2024"
 license = "GPL-3.0-only"
 publish = false
@@ -11,13 +11,19 @@ cms = "0.2.3"
 const-oid = { version = "0.9", features = ["db"] }
 cryptoki = "0.12"
 der = { version = "0.7", features = ["alloc", "derive", "oid", "std"] }
+flate2 = "1"
 getrandom = "0.3"
+harfrust = "0.16.2"
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png"] }
 lopdf = { version = "0.48", default-features = false }
 rpassword = "7"
 rsa = { version = "0.9", features = ["sha2"] }
 sha1 = { version = "0.10", features = ["oid"] }
 sha2 = { version = "0.10", features = ["oid"] }
+serde_json = "1"
 spki = "0.7"
+subsetter = "0.2.6"
+unicode-normalization = "0.1.26"
 ureq = { version = "3", default-features = false }
 x509-cert = "0.2.5"
 x509-ocsp = "0.2.1"
@@ -42,3 +48,11 @@ lto = "fat"
 codegen-units = 1
 strip = true
 overflow-checks = true
+
+# Las pruebas usan el binario de depuración; con las bibliotecas optimizadas tardan la mitad.
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 2
+debug = false

@@ -1,35 +1,16 @@
-//! Fase 0 de eSign en Rust: firma un PDF con la tarjeta y mide cuánto tarda en abrir la versión actual.
+//! Firma un PDF con la tarjeta desde la consola y mide cuánto tarda en abrir la versión actual.
 
-mod cms_pades;
-mod firmar;
 #[cfg(windows)]
 mod medir;
-mod pdf;
-mod pki;
-mod red;
-mod tarjeta;
 
-use pki::Cert;
-use std::error::Error;
+use esign_motor::pki::Cert;
+use esign_motor::{R, RAIZ_NACIONAL, TSA_SINPE, falla, firmar, red, tarjeta};
 use std::io::{Write, stdin, stdout};
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
 
-pub type R<T> = Result<T, Box<dyn Error>>;
-
-pub fn falla<T>(mensaje: impl Into<String>) -> R<T> {
-    Err(mensaje.into().into())
-}
-
-pub fn ahora() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
-}
-
-const RAIZ_NACIONAL: &[u8] = include_bytes!("../../certificados/raiz-nacional-cr.pem");
-const TSA_SINPE: &str = "http://tsa.sinpe.fi.cr/tsahttp/";
 const USO: &str = "Uso:
-  esign-fase0 documento.pdf [salida.pdf]   Firma una copia con la tarjeta.
-  esign-fase0 medir [--corridas 11] [--exe ruta\\eSign.exe]   Mide la apertura de eSign.";
+  esign-motor documento.pdf [salida.pdf]   Firma una copia con la tarjeta.
+  esign-motor medir [--corridas 11] [--exe ruta\\eSign.exe]   Mide la apertura de eSign.";
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -55,7 +36,7 @@ fn preguntar(texto: &str) -> String {
 
 fn menu() -> R<()> {
     println!(
-        "eSign en Rust, fase 0. Prototipo de prueba.\n\n  1. Firmar un PDF con la tarjeta\n  2. Medir cuánto tarda en abrir eSign\n"
+        "eSign en Rust, fase 1. Prototipo de prueba.\n\n  1. Firmar un PDF con la tarjeta\n  2. Medir cuánto tarda en abrir eSign\n"
     );
     match preguntar("Elegí 1 o 2:").as_str() {
         "1" => ejecutar(vec![preguntar("Arrastrá el PDF a esta ventana y presioná Enter:")]),
