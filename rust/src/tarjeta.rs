@@ -1,0 +1,125 @@
+//! La tarjeta de firma digital, por PKCS#11. El PIN se manda una sola vez y nunca se reintenta solo.
+
+use crate::pki::Cert;
+use crate::{R, falla};
+use cryptoki::context::{CInitializeArgs, CInitializeFlags, Pkcs11};
+use cryptoki::error::{Error, RvError};
+use cryptoki::mechanism::Mechanism;
+use cryptoki::object::{Attribute, AttributeType, ObjectClass};
+use cryptoki::session::UserType;
+use cryptoki::slot::Slot;
+use cryptoki::types::AuthPin;
+use std::path::{Path, PathBuf};
+
+pub struct Tarjeta {
+    contexto: Pkcs11,
+    ranura: Slot,
+    identificador: Vec<u8>,
+    pub certificado: Cert,
+}
+
+pub fn controladores() -> Vec<PathBuf> {
+    if cfg!(windows) {
+        let base = |variable: &str, defecto: &str| PathBuf::from(std::env::var_os(variable).unwrap_or(defecto.into()));
+        vec![
+            base("ProgramFiles", r"C:\Program Files").join(r"Smart Card Middleware\bin\idoPKCS.dll"),
+            base("WINDIR", r"C:\Windows").join(r"System32\aetpkss1.dll"),
+        ]
+    } else if cfg!(target_os = "macos") {
+        vec!["/Library/SCMiddleware/libidop11.dylib".into(), "/usr/local/lib/libASEP11.dylib".into()]
+    } else {
+        vec!["/usr/lib/SCMiddleware/libidop11.so".into()]
+    }
+}
+
+/// Deja cargada la DLL buscando sus dependencias en su propia carpeta y no en la del programa.
+#[cfg(windows)]
+fn precargar(ruta: &Path) -> R<()> {
+    use windows::Win32::System::LibraryLoader::{LOAD_WITH_ALTERED_SEARCH_PATH, LoadLibraryExW};
+    unsafe { LoadLibraryExW(&windows::core::HSTRING::from(ruta), None, LOAD_WITH_ALTERED_SEARCH_PATH) }
+        .map_err(|e| format!("No se pudo cargar {}: {}", ruta.display(), e.message()))?;
+    Ok(())
+}
+
+#[cfg(not(windows))]
+fn precargar(_: &Path) -> R<()> {
+    Ok(())
+}
+
+impl Tarjeta {
+    pub fn detectar(modulo: Option<PathBuf>) -> R<Self> {
+        let rutas: Vec<_> = modulo.map_or_else(controladores, |m| vec![m]).into_iter().filter(|r| r.is_file()).collect();
+        if rutas.is_empty() {
+            return falla("No se encontró el controlador de la tarjeta.");
+        }
+        let mut ultimo = "No se detectó la tarjeta de firma. Revisá que esté en el lector.".to_string();
+        for ruta in rutas {
+            match Self::buscar(&ruta) {
+                Ok(Some(tarjeta)) => return Ok(tarjeta),
+                Ok(None) => {}
+                Err(e) => ultimo = format!("{}: {e}", ruta.display()),
+            }
+        }
+        falla(ultimo)
+    }
+
+    fn buscar(ruta: &Path) -> R<Option<Self>> {
+        precargar(ruta)?;
+        let contexto = Pkcs11::new(ruta)?;
+        contexto.initialize(CInitializeArgs::new(CInitializeFlags::OS_LOCKING_OK))?;
+        let mut encontrados = Vec::new();
+        for ranura in contexto.get_slots_with_initialized_token()? {
+            let sesion = contexto.open_ro_session(ranura)?;
+            for objeto in sesion.find_objects(&[Attribute::Class(ObjectClass::CERTIFICATE)])? {
+                let (mut der, mut id) = (Vec::new(), Vec::new());
+                for a in sesion.get_attributes(objeto, &[AttributeType::Value, AttributeType::Id])? {
+                    match a {
+                        Attribute::Value(v) => der = v,
+                        Attribute::Id(v) => id = v,
+                        _ => {}
+                    }
+                }
+                let Ok(certificado) = Cert::leer(&der) else { continue };
+                // El de autenticación también está en la tarjeta: el de firma es el de no repudio.
+                if certificado.usos().is_some_and(|u| u.non_repudiation()) {
+                    encontrados.push((ranura, id, certificado));
+                }
+            }
+        }
+        if encontrados.len() > 1 {
+            return falla("Hay más de un certificado de firma. Dejá conectada solo la tarjeta que querés usar.");
+        }
+        Ok(encontrados.pop().map(|(ranura, identificador, certificado)| Self { contexto, ranura, identificador, certificado }))
+    }
+
+    pub fn aviso_de_pin(&self) -> R<Option<&'static str>> {
+        let info = self.contexto.get_token_info(self.ranura)?;
+        if info.user_pin_locked() {
+            return falla("El PIN de la tarjeta está bloqueado.");
+        }
+        Ok(if info.user_pin_final_try() {
+            Some("Queda un solo intento: si el PIN está mal, la tarjeta se bloquea.")
+        } else if info.user_pin_count_low() {
+            Some("Ya hubo un PIN incorrecto antes.")
+        } else {
+            None
+        })
+    }
+
+    /// Firma con RSA PKCS#1 v1.5 y SHA-256.
+    pub fn firmar(&self, pin: AuthPin, datos: &[u8]) -> R<Vec<u8>> {
+        let sesion = self.contexto.open_ro_session(self.ranura)?;
+        sesion.login(UserType::User, Some(&pin)).map_err(|e| match e {
+            Error::Pkcs11(RvError::PinIncorrect, _) => "PIN incorrecto. No se firmó nada.".to_string(),
+            Error::Pkcs11(RvError::PinLocked, _) => "El PIN de la tarjeta está bloqueado.".to_string(),
+            otro => otro.to_string(),
+        })?;
+        let claves = sesion.find_objects(&[Attribute::Class(ObjectClass::PRIVATE_KEY), Attribute::Id(self.identificador.clone())])?;
+        let [clave] = claves[..] else {
+            return falla(format!("Se esperaba una clave para el certificado y hay {}.", claves.len()));
+        };
+        let firma = sesion.sign(&Mechanism::Sha256RsaPkcs, clave, datos);
+        _ = sesion.logout();
+        Ok(firma?)
+    }
+}

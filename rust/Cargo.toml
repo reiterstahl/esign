@@ -1,0 +1,44 @@
+# Fase 0 de eSign en Rust: prototipo para decidir, no reemplaza a la aplicación.
+[package]
+name = "esign-fase0"
+version = "0.0.1"
+edition = "2024"
+license = "GPL-3.0-only"
+publish = false
+
+[dependencies]
+cms = "0.2.3"
+const-oid = { version = "0.9", features = ["db"] }
+cryptoki = "0.12"
+der = { version = "0.7", features = ["alloc", "derive", "oid", "std"] }
+getrandom = "0.3"
+lopdf = { version = "0.48", default-features = false }
+rpassword = "7"
+rsa = { version = "0.9", features = ["sha2"] }
+sha1 = { version = "0.10", features = ["oid"] }
+sha2 = { version = "0.10", features = ["oid"] }
+spki = "0.7"
+ureq = { version = "3", default-features = false }
+x509-cert = "0.2.5"
+x509-ocsp = "0.2.1"
+x509-tsp = "0.1"
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.101", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Dwm",
+    "Win32_Graphics_Gdi",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_LibraryLoader",
+    "Win32_System_ProcessStatus",
+    "Win32_System_Threading",
+    "Win32_UI_HiDpi",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+strip = true
+overflow-checks = true
