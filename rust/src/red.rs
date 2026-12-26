@@ -17,8 +17,15 @@ pub fn es_publica(ip: IpAddr) -> bool {
     match ip {
         IpAddr::V4(ip) => {
             let [a, b, c, _] = ip.octets();
-            !(ip.is_private() || ip.is_loopback() || ip.is_link_local() || ip.is_multicast() || ip.is_documentation()
-                || a == 0 || a >= 240 || (a == 100 && b & 0xc0 == 64) || (a == 198 && b & 0xfe == 18)
+            !(ip.is_private()
+                || ip.is_loopback()
+                || ip.is_link_local()
+                || ip.is_multicast()
+                || ip.is_documentation()
+                || a == 0
+                || a >= 240
+                || (a == 100 && b & 0xc0 == 64)
+                || (a == 198 && b & 0xfe == 18)
                 || (a == 192 && b == 0 && c == 0))
         }
         IpAddr::V6(ip) => match ip.to_ipv4_mapped() {
@@ -47,7 +54,8 @@ pub struct Red(ureq::Agent);
 
 impl Red {
     pub fn nueva(permitir_local: bool) -> Self {
-        let config = Config::builder().timeout_global(Some(Duration::from_secs(15))).max_redirects(3).proxy(None).build();
+        let config =
+            Config::builder().timeout_global(Some(Duration::from_secs(15))).max_redirects(3).proxy(None).build();
         Self(if permitir_local {
             ureq::Agent::new_with_config(config)
         } else {
@@ -61,7 +69,11 @@ impl Red {
     }
 
     pub fn enviar(&self, url: &str, tipo: &str, datos: &[u8]) -> R<Vec<u8>> {
-        let mut r = self.0.post(codificar(url)?).header("Content-Type", tipo).send(datos)
+        let mut r = self
+            .0
+            .post(codificar(url)?)
+            .header("Content-Type", tipo)
+            .send(datos)
             .map_err(|e| format!("Sin respuesta de {url}: {e}"))?;
         Ok(r.body_mut().with_config().limit(LIMITE).read_to_vec()?)
     }
@@ -81,8 +93,22 @@ mod pruebas {
 
     #[test]
     fn solo_direcciones_publicas() {
-        for ip in ["127.0.0.1", "10.0.0.1", "192.168.1.1", "169.254.169.254", "100.100.1.1", "0.0.0.0", "::1", "fe80::1",
-                   "fc00::1", "::ffff:10.0.0.1", "224.0.0.1", "2002:7f00:1::", "198.18.0.1", "255.255.255.255"] {
+        for ip in [
+            "127.0.0.1",
+            "10.0.0.1",
+            "192.168.1.1",
+            "169.254.169.254",
+            "100.100.1.1",
+            "0.0.0.0",
+            "::1",
+            "fe80::1",
+            "fc00::1",
+            "::ffff:10.0.0.1",
+            "224.0.0.1",
+            "2002:7f00:1::",
+            "198.18.0.1",
+            "255.255.255.255",
+        ] {
             assert!(!es_publica(ip.parse().unwrap()), "{ip}");
         }
         for ip in ["8.8.8.8", "201.194.0.1", "2606:4700::1111"] {

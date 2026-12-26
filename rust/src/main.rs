@@ -54,7 +54,9 @@ fn preguntar(texto: &str) -> String {
 }
 
 fn menu() -> R<()> {
-    println!("eSign en Rust, fase 0. Prototipo de prueba.\n\n  1. Firmar un PDF con la tarjeta\n  2. Medir cuánto tarda en abrir eSign\n");
+    println!(
+        "eSign en Rust, fase 0. Prototipo de prueba.\n\n  1. Firmar un PDF con la tarjeta\n  2. Medir cuánto tarda en abrir eSign\n"
+    );
     match preguntar("Elegí 1 o 2:").as_str() {
         "1" => ejecutar(vec![preguntar("Arrastrá el PDF a esta ventana y presioná Enter:")]),
         "2" => ejecutar(vec!["medir".into()]),
@@ -63,8 +65,10 @@ fn menu() -> R<()> {
 }
 
 fn ejecutar(args: Vec<String>) -> R<()> {
-    let (mut modulo, mut tsa, mut raices, mut local) = (None, TSA_SINPE.to_string(), vec![Cert::leer(RAIZ_NACIONAL)?], false);
+    let (mut modulo, mut tsa, mut raices, mut local) =
+        (None, TSA_SINPE.to_string(), vec![Cert::leer(RAIZ_NACIONAL)?], false);
     let (mut libres, mut corridas, mut exe) = (Vec::new(), 11, None);
+    let mut color = None;
     let mut it = args.into_iter();
     while let Some(a) = it.next() {
         let mut valor = || it.next().ok_or(USO);
@@ -75,6 +79,7 @@ fn ejecutar(args: Vec<String>) -> R<()> {
             "--red-local" => local = true, // Solo para las pruebas con una autoridad propia.
             "--corridas" => corridas = valor()?.parse()?,
             "--exe" => exe = Some(PathBuf::from(valor()?)),
+            "--color" => color = Some(u32::from_str_radix(&valor()?, 16)?), // Para medir otro programa.
             _ if a.starts_with("--") => return falla(USO),
             _ => libres.push(a),
         }
@@ -82,12 +87,17 @@ fn ejecutar(args: Vec<String>) -> R<()> {
     match libres.first().map(String::as_str) {
         None => falla(USO),
         #[cfg(windows)]
-        Some("medir") => medir::medir(exe, corridas),
+        Some("medir") => medir::medir(exe, corridas, color),
         #[cfg(not(windows))]
-        Some("medir") => falla(format!("La medición solo funciona en Windows ({exe:?}, {corridas}).")),
+        Some("medir") => falla(format!("La medición solo funciona en Windows ({exe:?}, {corridas}, {color:?}).")),
         Some(origen) => {
             let red = red::Red::nueva(local);
-            firmar_archivo(Path::new(origen), libres.get(1).map(PathBuf::from), modulo, &firmar::Opciones { red: &red, raices: &raices, tsa: &tsa })
+            firmar_archivo(
+                Path::new(origen),
+                libres.get(1).map(PathBuf::from),
+                modulo,
+                &firmar::Opciones { red: &red, raices: &raices, tsa: &tsa },
+            )
         }
     }
 }
@@ -96,8 +106,16 @@ fn firmar_archivo(origen: &Path, destino: Option<PathBuf>, modulo: Option<PathBu
     let original = std::fs::read(origen).map_err(|e| format!("No se pudo leer {}: {e}", origen.display()))?;
     let base = origen.file_stem().unwrap_or_default().to_string_lossy();
     let destino = destino.unwrap_or_else(|| {
-        (1..).map(|n| origen.with_file_name(if n == 1 { format!("{base}-firmado-rust.pdf") } else { format!("{base}-firmado-rust-{n}.pdf") }))
-            .find(|r| !r.exists()).expect("siempre hay un nombre libre")
+        (1..)
+            .map(|n| {
+                origen.with_file_name(if n == 1 {
+                    format!("{base}-firmado-rust.pdf")
+                } else {
+                    format!("{base}-firmado-rust-{n}.pdf")
+                })
+            })
+            .find(|r| !r.exists())
+            .expect("siempre hay un nombre libre")
     });
     if destino.exists() {
         return falla("El archivo de salida ya existe.");

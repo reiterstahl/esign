@@ -17,8 +17,12 @@ use x509_cert::Certificate;
 use x509_cert::crl::CertificateList;
 use x509_cert::ext::Extensions;
 use x509_cert::ext::pkix::name::{DistributionPointName, GeneralName};
-use x509_cert::ext::pkix::{AuthorityInfoAccessSyntax, BasicConstraints, CrlDistributionPoints, ExtendedKeyUsage, KeyUsage};
-use x509_ocsp::{BasicOcspResponse, CertId, CertStatus, OcspRequest, OcspResponse, OcspResponseStatus, Request, TbsRequest};
+use x509_cert::ext::pkix::{
+    AuthorityInfoAccessSyntax, BasicConstraints, CrlDistributionPoints, ExtendedKeyUsage, KeyUsage,
+};
+use x509_ocsp::{
+    BasicOcspResponse, CertId, CertStatus, OcspRequest, OcspResponse, OcspResponseStatus, Request, TbsRequest,
+};
 
 /// Diferencia de reloj que se perdona, en segundos.
 const TOLERANCIA: u64 = 300;
@@ -135,17 +139,26 @@ fn firmado_por(der: &[u8], algoritmo: &AlgorithmIdentifierOwned, firma: &[u8], e
 }
 
 /// RSA PKCS#1 v1.5 con SHA-2. SHA-1 no se acepta. `resumen` hace falta cuando el algoritmo dice solo «RSA».
-pub fn verificar(clave: &RsaPublicKey, algoritmo: ObjectIdentifier, resumen: Option<ObjectIdentifier>, datos: &[u8], firma: &[u8]) -> R<()> {
+pub fn verificar(
+    clave: &RsaPublicKey,
+    algoritmo: ObjectIdentifier,
+    resumen: Option<ObjectIdentifier>,
+    datos: &[u8],
+    firma: &[u8],
+) -> R<()> {
     let firma = pkcs1v15::Signature::try_from(firma).map_err(|e| e.to_string())?;
     let clave = clave.clone();
     let resumen = if algoritmo == rfc5912::RSA_ENCRYPTION { resumen } else { None };
     let ok = match (algoritmo, resumen) {
-        (rfc5912::SHA_256_WITH_RSA_ENCRYPTION, _) | (_, Some(rfc5912::ID_SHA_256)) =>
-            pkcs1v15::VerifyingKey::<Sha256>::new(clave).verify(datos, &firma),
-        (rfc5912::SHA_384_WITH_RSA_ENCRYPTION, _) | (_, Some(rfc5912::ID_SHA_384)) =>
-            pkcs1v15::VerifyingKey::<Sha384>::new(clave).verify(datos, &firma),
-        (rfc5912::SHA_512_WITH_RSA_ENCRYPTION, _) | (_, Some(rfc5912::ID_SHA_512)) =>
-            pkcs1v15::VerifyingKey::<Sha512>::new(clave).verify(datos, &firma),
+        (rfc5912::SHA_256_WITH_RSA_ENCRYPTION, _) | (_, Some(rfc5912::ID_SHA_256)) => {
+            pkcs1v15::VerifyingKey::<Sha256>::new(clave).verify(datos, &firma)
+        }
+        (rfc5912::SHA_384_WITH_RSA_ENCRYPTION, _) | (_, Some(rfc5912::ID_SHA_384)) => {
+            pkcs1v15::VerifyingKey::<Sha384>::new(clave).verify(datos, &firma)
+        }
+        (rfc5912::SHA_512_WITH_RSA_ENCRYPTION, _) | (_, Some(rfc5912::ID_SHA_512)) => {
+            pkcs1v15::VerifyingKey::<Sha512>::new(clave).verify(datos, &firma)
+        }
         _ => return falla(format!("Algoritmo de firma no admitido: {algoritmo}")),
     };
     Ok(ok.map_err(|_| "La firma no coincide con el certificado.")?)
@@ -171,6 +184,10 @@ impl Validador<'_> {
     pub fn validar(&mut self, hoja: &Cert) -> R<Vec<Cert>> {
         let mut cadena = vec![hoja.clone()];
         while !self.raices.iter().any(|r| r.der == cadena[cadena.len() - 1].der) {
+            let ultimo = &cadena[cadena.len() - 1].c.tbs_certificate;
+            if ultimo.issuer == ultimo.subject {
+                return falla(format!("«{}» no es de confianza.", cadena[cadena.len() - 1].comun()));
+            }
             if cadena.len() > 6 {
                 return falla("La cadena de certificados es demasiado larga.");
             }
@@ -181,8 +198,10 @@ impl Validador<'_> {
             c.vigente()?;
             self.evidencia.certificados.insert(c.der.clone());
             // `i` autoridades intermedias quedan por debajo de esta, sin contar la hoja.
-            if i > 0 && let Ok(Some((_, b))) = c.c.tbs_certificate.get::<BasicConstraints>()
-                && b.path_len_constraint.is_some_and(|max| usize::from(max) < i - 1) {
+            if i > 0
+                && let Ok(Some((_, b))) = c.c.tbs_certificate.get::<BasicConstraints>()
+                && b.path_len_constraint.is_some_and(|max| usize::from(max) < i - 1)
+            {
                 return falla(format!("«{}» no puede tener tantas autoridades debajo.", c.comun()));
             }
         }
@@ -197,7 +216,9 @@ impl Validador<'_> {
             return Ok(e.clone());
         }
         for url in c.accesos(rfc5280::ID_AD_CA_ISSUERS) {
-            if let Ok(e) = self.red.bajar(&url).and_then(|d| Cert::leer(&d)) && c.emitido_por(&e) {
+            if let Ok(e) = self.red.bajar(&url).and_then(|d| Cert::leer(&d))
+                && c.emitido_por(&e)
+            {
                 self.conocidos.push(e.clone());
                 return Ok(e);
             }
@@ -260,14 +281,17 @@ impl Validador<'_> {
         };
         let pedido = OcspRequest {
             tbs_request: TbsRequest {
-                version: Default::default(), requestor_name: None, request_extensions: None,
+                version: Default::default(),
+                requestor_name: None,
+                request_extensions: None,
                 request_list: vec![Request { req_cert: id.clone(), single_request_extensions: None }],
             },
             optional_signature: None,
         };
         let datos = self.red.enviar(url, "application/ocsp-request", &pedido.to_der()?)?;
         let respuesta = OcspResponse::from_der(&datos)?;
-        let (OcspResponseStatus::Successful, Some(cuerpo)) = (respuesta.response_status, respuesta.response_bytes) else {
+        let (OcspResponseStatus::Successful, Some(cuerpo)) = (respuesta.response_status, respuesta.response_bytes)
+        else {
             return falla(format!("El servicio OCSP contestó {:?}.", respuesta.response_status));
         };
         let crudo = cuerpo.response.as_bytes();
@@ -289,11 +313,21 @@ impl Validador<'_> {
             }
             self.evidencia.certificados.insert(d.der);
         }
-        let estado = basica.tbs_response_data.responses.iter()
-            .find(|r| r.cert_id.serial_number == id.serial_number && r.cert_id.issuer_key_hash == id.issuer_key_hash
-                && r.cert_id.issuer_name_hash == id.issuer_name_hash && r.cert_id.hash_algorithm.oid == id.hash_algorithm.oid)
+        let estado = basica
+            .tbs_response_data
+            .responses
+            .iter()
+            .find(|r| {
+                r.cert_id.serial_number == id.serial_number
+                    && r.cert_id.issuer_key_hash == id.issuer_key_hash
+                    && r.cert_id.issuer_name_hash == id.issuer_name_hash
+                    && r.cert_id.hash_algorithm.oid == id.hash_algorithm.oid
+            })
             .ok_or("La respuesta OCSP es de otro certificado.")?;
-        en_fecha(estado.this_update.0.to_unix_duration().as_secs(), estado.next_update.as_ref().map(|t| t.0.to_unix_duration().as_secs()))?;
+        en_fecha(
+            estado.this_update.0.to_unix_duration().as_secs(),
+            estado.next_update.as_ref().map(|t| t.0.to_unix_duration().as_secs()),
+        )?;
         match &estado.cert_status {
             CertStatus::Good(_) => {}
             CertStatus::Revoked(_) => return falla(format!("El certificado «{}» está REVOCADO.", c.comun())),

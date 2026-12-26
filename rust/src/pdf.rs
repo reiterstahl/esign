@@ -52,7 +52,7 @@ impl Pdf {
         let mut entradas = Vec::new();
         for c in &cambios {
             entradas.push((c.numero, c.generacion, salida.len()));
-            write!(salida, "{} {} obj\n", c.numero, c.generacion)?;
+            writeln!(salida, "{} {} obj", c.numero, c.generacion)?;
             salida.extend_from_slice(&c.cuerpo);
             salida.extend_from_slice(b"\nendobj\n");
         }
@@ -76,7 +76,8 @@ impl Pdf {
         let mut nuevo = [0; 16];
         getrandom::fill(&mut nuevo).map_err(|e| e.to_string())?;
         let nuevo = Object::string_literal(nuevo.to_vec());
-        let original = self.doc.trailer.get(b"ID").ok().and_then(|id| self.resolver(id).ok()?.as_array().ok()?.first().cloned());
+        let original =
+            self.doc.trailer.get(b"ID").ok().and_then(|id| self.resolver(id).ok()?.as_array().ok()?.first().cloned());
         pie.set("ID", vec![original.unwrap_or_else(|| nuevo.clone()), nuevo]);
 
         // Tramos de números seguidos.
@@ -101,22 +102,22 @@ impl Pdf {
             pie.set("Type", Object::Name(b"XRef".to_vec()));
             pie.set("W", vec![Object::from(1), Object::from(4), Object::from(2)]);
             pie.set("Index", indice);
-            write!(salida, "{} 0 obj\n", tamano - 1)?;
+            writeln!(salida, "{} 0 obj", tamano - 1)?;
             salida.extend_from_slice(&flujo(pie, &datos));
             salida.extend_from_slice(b"\nendobj\n");
         } else {
             salida.extend_from_slice(b"xref\n");
             for t in &tramos {
-                write!(salida, "{} {}\n", t[0].0, t.len())?;
+                writeln!(salida, "{} {}", t[0].0, t.len())?;
                 for (_, generacion, posicion) in t {
-                    write!(salida, "{posicion:010} {generacion:05} n \n")?;
+                    writeln!(salida, "{posicion:010} {generacion:05} n ")?;
                 }
             }
             salida.extend_from_slice(b"trailer\n");
             escribir(&mut salida, &Object::Dictionary(pie));
             salida.push(b'\n');
         }
-        write!(salida, "startxref\n{inicio}\n%%EOF\n")?;
+        writeln!(salida, "startxref\n{inicio}\n%%EOF")?;
         Ok(salida)
     }
 }

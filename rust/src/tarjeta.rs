@@ -48,7 +48,8 @@ fn precargar(_: &Path) -> R<()> {
 
 impl Tarjeta {
     pub fn detectar(modulo: Option<PathBuf>) -> R<Self> {
-        let rutas: Vec<_> = modulo.map_or_else(controladores, |m| vec![m]).into_iter().filter(|r| r.is_file()).collect();
+        let rutas: Vec<_> =
+            modulo.map_or_else(controladores, |m| vec![m]).into_iter().filter(|r| r.is_file()).collect();
         if rutas.is_empty() {
             return falla("No se encontró el controlador de la tarjeta.");
         }
@@ -89,7 +90,12 @@ impl Tarjeta {
         if encontrados.len() > 1 {
             return falla("Hay más de un certificado de firma. Dejá conectada solo la tarjeta que querés usar.");
         }
-        Ok(encontrados.pop().map(|(ranura, identificador, certificado)| Self { contexto, ranura, identificador, certificado }))
+        Ok(encontrados.pop().map(|(ranura, identificador, certificado)| Self {
+            contexto,
+            ranura,
+            identificador,
+            certificado,
+        }))
     }
 
     pub fn aviso_de_pin(&self) -> R<Option<&'static str>> {
@@ -114,7 +120,8 @@ impl Tarjeta {
             Error::Pkcs11(RvError::PinLocked, _) => "El PIN de la tarjeta está bloqueado.".to_string(),
             otro => otro.to_string(),
         })?;
-        let claves = sesion.find_objects(&[Attribute::Class(ObjectClass::PRIVATE_KEY), Attribute::Id(self.identificador.clone())])?;
+        let claves = sesion
+            .find_objects(&[Attribute::Class(ObjectClass::PRIVATE_KEY), Attribute::Id(self.identificador.clone())])?;
         let [clave] = claves[..] else {
             return falla(format!("Se esperaba una clave para el certificado y hay {}.", claves.len()));
         };

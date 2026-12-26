@@ -5,15 +5,19 @@ use crate::red::Red;
 use crate::{R, falla};
 use cms::cert::{CertificateChoices, IssuerAndSerialNumber};
 use cms::content_info::{CmsVersion, ContentInfo};
-use cms::signed_data::{CertificateSet, EncapsulatedContentInfo, SignedData, SignerIdentifier, SignerInfo, SignerInfos};
+use cms::signed_data::{
+    CertificateSet, EncapsulatedContentInfo, SignedData, SignerIdentifier, SignerInfo, SignerInfos,
+};
 use const_oid::ObjectIdentifier;
 use const_oid::db::{rfc5911, rfc5912};
 use der::asn1::{Int, OctetString, SetOfVec};
-use der::{Any, Decode, Encode, Tag};
+use der::{Any, Decode, Encode, Sequence, Tag, Tagged};
 use sha2::{Digest, Sha256, Sha384, Sha512};
 use spki::AlgorithmIdentifierOwned;
 use x509_cert::attr::{Attribute, Attributes};
-use x509_tsp::{MessageImprint, TimeStampReq, TimeStampResp, TspVersion, TstInfo};
+use x509_cert::ext::Extensions;
+use x509_cert::ext::pkix::name::GeneralName;
+use x509_tsp::{Accuracy, MessageImprint, TimeStampReq, TimeStampResp, TspVersion};
 
 const FIRMA_CERTIFICADO_V2: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.2.840.113549.1.9.16.2.47");
 const SELLO_DE_FIRMA: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.2.840.113549.1.9.16.2.14");
@@ -72,8 +76,26 @@ pub struct Sello {
     pub der: Vec<u8>,
     pub autoridad: Cert,
     pub otros: Vec<Cert>,
-    /// Segundos desde 1970.
-    pub hora: u64,
+}
+
+/// Como `x509_tsp::TstInfo`, que rechaza las horas con fracción de segundo que permite la RFC 3161.
+#[derive(Sequence)]
+struct TstInfo {
+    version: TspVersion,
+    politica: ObjectIdentifier,
+    message_imprint: MessageImprint,
+    serie: Int,
+    hora: Any,
+    #[asn1(optional = "true")]
+    precision: Option<Accuracy>,
+    #[asn1(default = "Default::default")]
+    ordenados: bool,
+    #[asn1(optional = "true")]
+    nonce: Option<Int>,
+    #[asn1(context_specific = "0", tag_mode = "EXPLICIT", optional = "true")]
+    tsa: Option<GeneralName>,
+    #[asn1(context_specific = "1", tag_mode = "IMPLICIT", optional = "true")]
+    extensiones: Option<Extensions>,
 }
 
 pub fn pedir_sello(red: &Red, url: &str, datos: &[u8]) -> R<Sello> {
@@ -84,7 +106,10 @@ pub fn pedir_sello(red: &Red, url: &str, datos: &[u8]) -> R<Sello> {
     let resumen = Sha256::digest(datos);
     let pedido = TimeStampReq {
         version: TspVersion::V1,
-        message_imprint: MessageImprint { hash_algorithm: sha256(), hashed_message: OctetString::new(resumen.to_vec())? },
+        message_imprint: MessageImprint {
+            hash_algorithm: sha256(),
+            hashed_message: OctetString::new(resumen.to_vec())?,
+        },
         req_policy: None,
         nonce: Some(Int::new(&nonce)?),
         cert_req: true,
@@ -107,6 +132,7 @@ pub fn pedir_sello(red: &Red, url: &str, datos: &[u8]) -> R<Sello> {
     if info.message_imprint.hashed_message.as_bytes() != resumen.as_slice()
         || info.message_imprint.hash_algorithm.oid != rfc5912::ID_SHA_256
         || info.nonce.as_ref().map(|n| n.as_bytes()) != Some(&nonce[..])
+        || info.hora.tag() != Tag::GeneralizedTime
     {
         return falla("El sello de tiempo es de otro pedido.");
     }
@@ -118,8 +144,11 @@ pub fn pedir_sello(red: &Red, url: &str, datos: &[u8]) -> R<Sello> {
         }
     }
     let [quien] = firmado.signer_infos.0.as_slice() else { return falla("El sello debe tener una sola firma.") };
-    let SignerIdentifier::IssuerAndSerialNumber(id) = &quien.sid else { return falla("Sello con un firmante no admitido.") };
-    let posicion = certificados.iter()
+    let SignerIdentifier::IssuerAndSerialNumber(id) = &quien.sid else {
+        return falla("Sello con un firmante no admitido.");
+    };
+    let posicion = certificados
+        .iter()
         .position(|c| c.c.tbs_certificate.serial_number == id.serial_number && c.c.tbs_certificate.issuer == id.issuer)
         .ok_or("El sello no incluye el certificado de quien lo emitió.")?;
     let autoridad = certificados.swap_remove(posicion);
@@ -137,6 +166,12 @@ pub fn pedir_sello(red: &Red, url: &str, datos: &[u8]) -> R<Sello> {
     if octetos(declarado.ok_or("El sello no trae su resumen.")?)? != esperado {
         return falla("El contenido del sello no coincide con su firma.");
     }
-    verificar(&autoridad.clave()?, quien.signature_algorithm.oid, Some(quien.digest_alg.oid), &atributos.to_der()?, quien.signature.as_bytes())?;
-    Ok(Sello { der: token.to_der()?, autoridad, otros: certificados, hora: info.gen_time.to_unix_duration().as_secs() })
+    verificar(
+        &autoridad.clave()?,
+        quien.signature_algorithm.oid,
+        Some(quien.digest_alg.oid),
+        &atributos.to_der()?,
+        quien.signature.as_bytes(),
+    )?;
+    Ok(Sello { der: token.to_der()?, autoridad, otros: certificados })
 }

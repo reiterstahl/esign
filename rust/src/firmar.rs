@@ -190,7 +190,11 @@ fn preparar(pdf: &Pdf, prefijo: &str, espacio: usize, quien: Option<&str>) -> R<
     let mut bytes = pdf.agregar(cambios)?;
     // Se busca solo en lo recién agregado: el original puede contener el mismo texto.
     let buscar = |que: &str, desde: usize| {
-        bytes[desde..].windows(que.len()).position(|v| v == que.as_bytes()).map(|p| p + desde).ok_or("No se encontró la firma.")
+        bytes[desde..]
+            .windows(que.len())
+            .position(|v| v == que.as_bytes())
+            .map(|p| p + desde)
+            .ok_or("No se encontró la firma.")
     };
     let inicio = buscar(&format!("\n{numero_firma} 0 obj\n"), pdf.bytes.len().saturating_sub(1))?;
     let rango = buscar(RANGO, inicio)? + RANGO.len();
@@ -245,10 +249,13 @@ fn esquina(pdf: &Pdf, pagina: ObjectId) -> R<[f64; 2]> {
 fn apariencia(quien: &str) -> Vec<u8> {
     let texto = |t: &str| -> Vec<u8> {
         // WinAnsi coincide con Latin-1 en las letras del español.
-        t.chars().map(|c| u8::try_from(u32::from(c)).unwrap_or(b'?')).flat_map(|b| match b {
-            b'(' | b')' | b'\\' => vec![b'\\', b],
-            _ => vec![b],
-        }).collect()
+        t.chars()
+            .map(|c| u8::try_from(u32::from(c)).unwrap_or(b'?'))
+            .flat_map(|b| match b {
+                b'(' | b')' | b'\\' => vec![b'\\', b],
+                _ => vec![b],
+            })
+            .collect()
     };
     let mut c = b"0.95 0.97 0.95 rg 0 0 240 54 re f 0.12 0.32 0.22 RG 0.5 0.5 239 53 re S 0.1 0.15 0.12 rg BT /F 9 Tf 8 36 Td (".to_vec();
     c.extend(texto(&quien.chars().take(44).collect::<String>()));
@@ -257,9 +264,15 @@ fn apariencia(quien: &str) -> Vec<u8> {
     c.extend_from_slice(b", hora de Costa Rica) Tj 0 -11 Td (Prototipo de eSign en Rust, fase 0) Tj ET");
     let nombre = |n: &str| Object::Name(n.as_bytes().to_vec());
     let fuente = Dictionary::from_iter([
-        ("Type", nombre("Font")), ("Subtype", nombre("Type1")), ("BaseFont", nombre("Helvetica")), ("Encoding", nombre("WinAnsiEncoding")),
+        ("Type", nombre("Font")),
+        ("Subtype", nombre("Type1")),
+        ("BaseFont", nombre("Helvetica")),
+        ("Encoding", nombre("WinAnsiEncoding")),
     ]);
-    let recursos = Dictionary::from_iter([("Font", Object::Dictionary(Dictionary::from_iter([("F", Object::Dictionary(fuente))])))]);
+    let recursos = Dictionary::from_iter([(
+        "Font",
+        Object::Dictionary(Dictionary::from_iter([("F", Object::Dictionary(fuente))])),
+    )]);
     let mut d = Dictionary::new();
     d.set("Type", nombre("XObject"));
     d.set("Subtype", nombre("Form"));
@@ -295,5 +308,9 @@ fn agregar_evidencia(pdf: &Pdf, evidencia: &Evidencia) -> R<Vec<u8>> {
 pub fn fecha(segundos: u64, legible: bool) -> String {
     let d = der::DateTime::from_unix_duration(std::time::Duration::from_secs(segundos)).expect("fecha fuera de rango");
     let (a, m, dia, h, min, s) = (d.year(), d.month(), d.day(), d.hour(), d.minutes(), d.seconds());
-    if legible { format!("{dia:02}/{m:02}/{a} {h:02}:{min:02}") } else { format!("{a:04}{m:02}{dia:02}{h:02}{min:02}{s:02}") }
+    if legible {
+        format!("{dia:02}/{m:02}/{a} {h:02}:{min:02}")
+    } else {
+        format!("{a:04}{m:02}{dia:02}{h:02}{min:02}{s:02}")
+    }
 }
