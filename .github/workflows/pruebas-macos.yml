@@ -11,6 +11,9 @@ on:
       escenas:
         description: Qué probar con la ventana
         default: tarjeta gaudi inicio mac
+      mac:
+        description: En qué macOS
+        default: macos-latest
 
 permissions:
   contents: read
@@ -22,7 +25,7 @@ env:
 
 jobs:
   pruebas:
-    runs-on: macos-latest
+    runs-on: ${{ inputs.mac || 'macos-latest' }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -47,6 +50,11 @@ jobs:
           TMPDIR: /tmp
           ESCENAS: ${{ inputs.escenas || 'tarjeta gaudi inicio mac' }}
         run: python -W ignore rust/pruebas/usar.py $ESCENAS
+      - name: Diagnóstico temporal, con el controlador siempre cargado
+        if: ${{ failure() }}
+        env:
+          TMPDIR: /tmp
+        run: DYLD_INSERT_LIBRARIES=/opt/homebrew/lib/softhsm/libsofthsm2.so python -W ignore rust/pruebas/usar.py tarjeta
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ always() }}
         with:
