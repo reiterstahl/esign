@@ -5,7 +5,7 @@ set -uo pipefail
 programa=$(realpath -e "$1") || exit 1
 cd "$(dirname "$0")"
 salida=$(realpath -m ../target/ventana); mkdir -p "$salida"
-read -ra escenas <<<"${ESCENAS:-inicio editor pagina temas rechazos lote gaudi firma office}"
+read -ra escenas <<<"${ESCENAS:-inicio editor pagina temas rechazos lote gaudi firma office instalada}"
 una() {
   timeout -k 5 75 docker run --rm --init --memory=1500m --cpus=2 --user "$(id -u):$(id -g)" -e HOME=/tmp/casa \
     -e WINEDEBUG=-all -v "$programa:/programa:ro" -v "$salida:/salida" -v "$PWD:/pruebas:ro" pidi-probar \

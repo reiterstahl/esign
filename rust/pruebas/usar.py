@@ -12,6 +12,7 @@ from time import monotonic, sleep
 from PIL import Image
 import pypdfium2_raw
 
+import comun
 from comun import BASE, MODULO, PIN, T, caso, modo, pdf_de_prueba, raiz, terminar
 
 FOTOS = Path("/salida/ventana")
@@ -45,6 +46,9 @@ def esperar(que, condicion, limite=20):
 
 def foto(nombre):
     subprocess.run(["import", "-window", "root", FOTOS / f"usar-{nombre}.png"], env=ENTORNO, capture_output=True)
+    # La captura le quita el teclado a la ventana.
+    if ventana := x("search", "--name", "^eSign"):
+        x("windowfocus", ventana)
 
 
 def clic(donde, espera=0.35):
@@ -137,7 +141,7 @@ def con_tarjeta():
             pdf = firmado(origen)
             sleep(1.5)
             foto("tarjeta-lista")
-        comprobar(origen.read_bytes(), pdf, ("--x", "24", "--y", "24"))
+        comprobar(origen.read_bytes(), pdf, ("--x", "28", "--y", "668"))
 
     def lote():
         origenes = [documento(f"{n}.pdf") for n in ("uno", "dos", "tres")]

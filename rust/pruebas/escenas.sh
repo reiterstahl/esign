@@ -103,6 +103,20 @@ office() {
   con_pdf; clic 983 60; en_dialogo 'Z:\tmp\p\carta.docx' 1.5; foto office-elegido
 }
 
+# Como lo deja Velopack: el primer proceso se queda con la ventana y los demás le pasan su PDF.
+instalada() {
+  mkdir -p eSign/current; cp esign.exe eSign/current/eSign.exe; cp pdfium.dll eSign/current/; : > eSign/Update.exe
+  for n in uno dos tres; do hacer_pdf $n.pdf 1; done
+  (wine eSign/current/eSign.exe uno.pdf 2>/tmp/p/errores.txt &); espera_titulo 'eSign · uno.pdf'
+  for n in dos tres; do
+    timeout 20 wine eSign/current/eSign.exe $n.pdf 2>>/tmp/p/errores.txt; echo "el de $n.pdf terminó con $?"
+  done
+  sleep 1.5; foto instalada-lote
+  [ "$(titulo)" = 'eSign · uno.pdf' ] || echo "FALLA: cambió de documento: $(titulo)"
+  wine reg query 'HKCU\Software\Classes\SystemFileAssociations\.pdf\shell\eSign.Firmar\command' /ve | tr -d '\r' | grep eSign.exe \
+    || echo "FALLA: no quedó el clic derecho"
+}
+
 "$1"
 [ -s /tmp/p/errores.txt ] && { echo "FALLA: errores al correr"; tail -5 /tmp/p/errores.txt; }
 echo LISTO

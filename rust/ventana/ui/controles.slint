@@ -143,6 +143,11 @@ export component Casilla inherits Pulsable {
     }
 }
 
+// Dónde queda el cursor cuando eSign le pone los guiones a lo que se escribió.
+export global Escritura {
+    pure callback cursor(string, int) -> int;
+}
+
 export component Campo inherits Rectangle {
     in-out property <string> texto <=> entrada.text;
     in property <string> nombre;
@@ -167,7 +172,17 @@ export component Campo inherits Rectangle {
         color: Tema.texto; font-size: root.secreto ? 18px : 15px;
         selection-background-color: Tema.foco; selection-foreground-color: white;
         accessible-role: text-input; accessible-label: root.nombre;
-        edited => { root.editado(self.text); }
+        property <string> escrito;
+        property <int> lugar;
+        edited => {
+            self.escrito = self.text;
+            self.lugar = self.cursor-position-byte-offset;
+            root.editado(self.text);
+            if (self.text != self.escrito) {
+                self.lugar = Escritura.cursor(self.escrito, self.lugar);
+                self.set-selection-offsets(self.lugar, self.lugar);
+            }
+        }
         accepted => { root.aceptado(); }
     }
 }

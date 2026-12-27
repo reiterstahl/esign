@@ -15,6 +15,18 @@ pub fn cedula(texto: &str) -> String {
         .join("-")
 }
 
+/// Dónde queda el cursor después de poner los guiones: detrás de los mismos dígitos que tenía antes.
+pub fn cursor(antes: &str, posicion: usize) -> usize {
+    let digitos = |t: &str| t.bytes().filter(u8::is_ascii_digit).count();
+    let despues = cedula(antes);
+    let quitados = digitos(antes) - digitos(&despues);
+    let faltan = digitos(antes.get(..posicion).unwrap_or(antes)).saturating_sub(quitados);
+    if faltan == 0 {
+        return 0;
+    }
+    despues.bytes().enumerate().filter(|(_, b)| b.is_ascii_digit()).nth(faltan - 1).map_or(despues.len(), |(i, _)| i + 1)
+}
+
 /// `contrato-firmado.pdf`, o con un número si ese ya existe.
 pub fn nombre_libre(origen: &Path, sufijo: &str) -> PathBuf {
     let base = origen.file_stem().unwrap_or_default().to_string_lossy();
@@ -46,6 +58,27 @@ mod pruebas {
         ] {
             assert_eq!(cedula(texto), esperado, "{texto}");
         }
+    }
+
+    #[test]
+    fn escribir_y_corregir_la_cedula() {
+        // Lo mismo que hace el campo con cada tecla.
+        let escribir = |inicio: &str, posicion: usize, teclas: &str| {
+            let (mut texto, mut lugar) = (inicio.to_string(), posicion);
+            for t in teclas.chars() {
+                texto.insert(lugar, t);
+                (texto, lugar) = (cedula(&texto), cursor(&texto, lugar + 1));
+            }
+            (texto, lugar)
+        };
+        assert_eq!(escribir("", 0, "101230456"), ("1-0123-0456".into(), 11));
+        assert_eq!(escribir("", 0, "1-0123-0456"), ("1-0123-0456".into(), 11));
+        assert_eq!(escribir("1-0123-456", 7, "0"), ("1-0123-0456".into(), 8));
+        assert_eq!(escribir("-0123-0456", 0, "1"), ("1-0123-0456".into(), 1));
+        assert_eq!(escribir("1-013-0456", 4, "2"), ("1-0123-0456".into(), 5));
+        // Al pegar una con el cero adicional se quita ese cero.
+        assert_eq!((cedula("0101230456"), cursor("0101230456", 10)), ("1-0123-0456".into(), 11));
+        assert_eq!(cursor("", 0), 0);
     }
 
     #[test]

@@ -4,11 +4,11 @@ use crate::con_gaudi::{self, LoteGaudi, Sesion};
 use crate::con_office::{self, Office};
 use crate::con_tarjeta::{self, Fallo, Leida};
 use crate::dialogos;
-use crate::formularios::nombre_libre;
+use crate::formularios::{self, nombre_libre};
 use crate::dibujante::{Dibujante, Lugar};
 use crate::instancia;
 use crate::guardado::{Preferencias, TIPOS, cargar_persona};
-use crate::interfaz::{Dialogo, Estado, Miniatura, Muestra, Pantalla, PasoDeFirma, Resultado, Tema, Ventana};
+use crate::interfaz::{Dialogo, Escritura, Estado, Miniatura, Muestra, Pantalla, PasoDeFirma, Resultado, Tema, Ventana};
 use crate::lugar::{self, Lugares, ajustar, siguiente_zoom};
 use crate::mi_firma::{self, Edicion};
 use crate::pdfium::Mapa;
@@ -889,6 +889,7 @@ impl App {
             if resultado.is_ok() && app.pie == 3 {
                 app.firmada = true;
                 app.pagina_pedida.clear();
+                app.pedir_miniatura(app.pagina);
                 app.mostrar();
             }
         });
@@ -1183,6 +1184,7 @@ fn conectar(v: &Ventana) {
     e.on_ir_a_soporte(|| con_app(|a| a.abrir_afuera(Some(SOPORTE.into()))));
 
     e.set_tipos(ModelRc::new(VecModel::from_iter(TIPOS.map(SharedString::from))));
+    v.global::<Escritura>().on_cursor(|antes, lugar| formularios::cursor(&antes, lugar as usize) as i32);
     e.on_gaudi_editado(|| con_app(App::persona_editada));
     e.on_gaudi_elegir_tipo(|i| con_app(move |a| { a.gaudi_tipo = i as usize; a.persona_editada() }));
     e.on_alternar_acrobat(|| con_app(|a| { a.gaudi_acrobat = !a.gaudi_acrobat; a.mostrar() }));
@@ -1218,7 +1220,8 @@ fn conectar(v: &Ventana) {
     e.on_nuevo(|| con_app(App::nuevo));
     e.on_salir(|| _ = slint::quit_event_loop());
 
-    e.set_version(env!("CARGO_PKG_VERSION").into());
+    let previa = if env!("CARGO_PKG_VERSION_MAJOR") == "0" { " · vista previa" } else { "" };
+    e.set_version(format!("{}{previa}", env!("CARGO_PKG_VERSION")).into());
     e.on_cerrar_dialogo(|| con_app(App::cerrar_dialogo));
     e.on_abrir_acerca(|| con_app(|a| a.abrir_dialogo(Dialogo::Acerca)));
     mi_firma::conectar(&e);
