@@ -1469,7 +1469,7 @@ checksum = "95ed5e28ad74ffc073f621053b6e5e3e71a105add6990d4a060a455a52a53057"
 
 [[package]]
 name = "esign"
-version = "2.0.1"
+version = "2.1.0"
 dependencies = [
  "base64 0.22.1",
  "embed-resource",
@@ -1503,6 +1503,7 @@ dependencies = [
  "getrandom 0.3.4",
  "harfrust 0.16.2",
  "image",
+ "libloading",
  "lopdf",
  "roxmltree",
  "rpassword",

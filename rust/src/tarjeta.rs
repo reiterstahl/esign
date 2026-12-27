@@ -113,8 +113,14 @@ fn precargar(ruta: &Path) -> R<()> {
     Ok(())
 }
 
-#[cfg(not(windows))]
-fn precargar(_: &Path) -> R<()> {
+/// Deja cargado el controlador hasta que se cierre eSign. Al terminar un hilo, el sistema llama a la limpieza que el
+/// controlador le dejó registrada: si ya no está en memoria, eSign se cierra solo.
+#[cfg(unix)]
+fn precargar(ruta: &Path) -> R<()> {
+    use libloading::os::unix::{Library, RTLD_LOCAL, RTLD_NOW};
+    let biblioteca = unsafe { Library::open(Some(ruta), RTLD_NOW | RTLD_LOCAL) }
+        .map_err(|e| format!("No se pudo cargar {}: {e}", ruta.display()))?;
+    std::mem::forget(biblioteca);
     Ok(())
 }
 

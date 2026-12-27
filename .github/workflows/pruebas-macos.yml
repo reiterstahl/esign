@@ -50,11 +50,6 @@ jobs:
           TMPDIR: /tmp
           ESCENAS: ${{ inputs.escenas || 'tarjeta gaudi inicio mac' }}
         run: python -W ignore rust/pruebas/usar.py $ESCENAS
-      - name: Diagnóstico temporal, con el controlador siempre cargado
-        if: ${{ failure() }}
-        env:
-          TMPDIR: /tmp
-        run: DYLD_INSERT_LIBRARIES=/opt/homebrew/lib/softhsm/libsofthsm2.so python -W ignore rust/pruebas/usar.py tarjeta
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ always() }}
         with:

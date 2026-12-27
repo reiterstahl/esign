@@ -1,6 +1,6 @@
 # Prueba de eSign en Mac
 
-Gracias por probar eSign en tu Mac. Vas a instalar la app, firmar este mismo documento con tu tarjeta y con GAUDI, y comprobar las firmas en el validador del BCCR. Te va a tomar unos 20 minutos.
+Gracias por probar eSign en tu Mac. Es la versión 2.1.0, escrita de nuevo para abrir más rápido. Vas a instalar la app, firmar este mismo documento con tu tarjeta y con GAUDI, y comprobar las firmas en el validador del BCCR. Te va a tomar unos 20 minutos.
 
 ## Antes de empezar
 
@@ -10,11 +10,11 @@ Gracias por probar eSign en tu Mac. Vas a instalar la app, firmar este mismo doc
 - **Tu teléfono con GAUDI** activado, para la segunda firma.
 - **Este PDF guardado en tu Mac**, por ejemplo en Documentos.
 
-## 1. Descargar e instalar
+## 1. Instalar
 
-1. Abrí la página de la versión de prueba: [github.com/reiterstahl/esign/releases/tag/v1.2.0](https://github.com/reiterstahl/esign/releases/tag/v1.2.0).
-2. En **Assets**, descargá **eSign-macOS.dmg**.
-3. Abrí el archivo descargado y arrastrá **eSign** a la carpeta **Aplicaciones**.
+1. Guardá en tu Mac el archivo **eSign-macOS.dmg** que recibiste junto con esta guía.
+2. Si eSign está abierto, cerralo.
+3. Abrí **eSign-macOS.dmg** y arrastrá **eSign** a la carpeta **Aplicaciones**. Si ya lo tenías, elegí **Reemplazar**: tus datos se conservan.
 
 ## 2. Abrir eSign la primera vez
 
@@ -27,6 +27,8 @@ eSign no está notarizado por Apple, así que la primera vez macOS pide tu permi
 
 El botón **Abrir de todos modos** aparece durante cerca de una hora después del primer intento. Si no lo ves, volvé a abrir eSign y repetí desde el paso 2.
 
+Para confirmar que es la versión de prueba, elegí **Acerca de eSign**, el botón con una **i** arriba a la derecha. Tiene que decir **Versión 2.1.0**.
+
 Si eSign muestra **Falta el software de Firma Digital**, instalá **Usuarios MAC** y volvé a abrirlo.
 
 ## 3. Primera firma: con la tarjeta
@@ -35,7 +37,8 @@ Si eSign muestra **Falta el software de Firma Digital**, instalá **Usuarios MAC
 2. En eSign, elegí **Abrir PDFs** y abrí este documento.
 3. Elegí un aviso en **Elegí tu aviso**. Arrastralo hasta el recuadro **Firma 1 · Tarjeta**, en la última página. Para agrandarlo o achicarlo, estiralo desde la esquina.
 4. En **Firmar con**, elegí **Tarjeta** y luego **Continuar con la tarjeta**.
-5. Revisá que aparezcan tu nombre y tu identificación. Escribí el PIN y elegí **Firmar PDF**.
+5. La primera vez, eSign explica un permiso antes de buscar la tarjeta. Elegí **Entendido**. Si macOS pregunta si eSign puede buscar dispositivos en tu red local, podés elegir **No permitir**. Anotá si esa pregunta apareció y en qué momento.
+6. Revisá que aparezcan tu nombre y tu identificación. Escribí el PIN y elegí **Firmar PDF**.
 
 eSign guarda la copia firmada junto al original, con el nombre terminado en **-firmado.pdf**.
 
@@ -64,7 +67,8 @@ Enviá solo a la persona que te pidió la prueba, por un canal privado:
 
 - Las dos copias firmadas. Si alguna firma no se completó, enviá la que sí se firmó.
 - Las capturas del validador.
-- Lo que te llamó la atención: pasos confusos, mensajes raros, cuánto tardó.
+- Si macOS preguntó por la red local, en qué momento, y si la tarjeta funcionó con **No permitir**.
+- Lo que te llamó la atención: pasos confusos, mensajes raros, cuánto tardó en abrir.
 
 Cada PDF firmado contiene tu certificado, con tu nombre y tu número de identificación. No lo publiques ni lo subas a GitHub.
 
@@ -73,7 +77,7 @@ Nunca envíes tu PIN, fotos de la tarjeta, códigos de tu teléfono ni la contra
 ## Si algo falla
 
 1. Sacá una captura del mensaje de error.
-2. Descargá **diagnostico.sh** de la misma página de la versión de prueba, en **Assets**.
+2. Guardá en Descargas el archivo **diagnostico.sh**, que recibiste junto con esta guía.
 3. Abrí la app **Terminal**, escribí `bash ~/Downloads/diagnostico.sh` y presioná Enter.
 
 El diagnóstico solo lee: no instala ni cambia nada, y no abre la tarjeta. Deja el informe **eSign-diagnostico.txt** en el Escritorio, sin tu nombre de cuenta ni tu carpeta personal. Revisalo y envialo junto con la captura.
