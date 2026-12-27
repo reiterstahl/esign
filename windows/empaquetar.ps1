@@ -18,6 +18,12 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'No se pudo compilar eSign.' }
     }
 
+    # También se comprueba con -SinCompilar, antes de copiar nada a dist.
+    $contenido = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes((Resolve-Path rust/target/release/esign.exe).Path))
+    if ($contenido.Contains('ESIGN_PRUEBA_') -or $contenido.Contains('canal-de-prueba.txt')) {
+        throw 'No se puede distribuir una compilación de pruebas.'
+    }
+
     $destino = Join-Path $raiz 'dist/eSign'
     if (Test-Path -LiteralPath $destino) { Remove-Item -LiteralPath $destino -Recurse -Force }
     New-Item -ItemType Directory -Path $destino -Force | Out-Null

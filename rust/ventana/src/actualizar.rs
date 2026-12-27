@@ -215,8 +215,7 @@ mod instalada {
         gestor: UpdateManager,
         datos: PathBuf,
         paquetes: PathBuf,
-        /// Una carpeta en lugar del canal público, para probar el cambio de versión antes de publicar. Quien puede escribir
-        /// ese archivo, que está junto a eSign.exe, también puede cambiar el programa.
+        #[cfg(feature = "pruebas")]
         prueba: Option<PathBuf>,
     }
 
@@ -225,20 +224,26 @@ mod instalada {
         pub fn abrir(datos: &Path) -> Option<Self> {
             let ejecutable = instancia::instalada()?;
             let raiz = ejecutable.parent()?.parent()?;
+            let opciones = HttpOptions { TimeoutMilliseconds: 300_000, ..Default::default() };
+            let fuente: Box<dyn sources::UpdateSource> =
+                Box::new(sources::HttpSource::new_with_options(PUBLICO, opciones));
+            // El canal local sin firma solo existe en el ejecutable de pruebas de Windows.
+            #[cfg(feature = "pruebas")]
             let prueba = std::fs::read_to_string(ejecutable.with_file_name("canal-de-prueba.txt"))
                 .ok()
                 .map(|t| PathBuf::from(t.trim()))
                 .filter(|r| r.is_dir());
-            let opciones = HttpOptions { TimeoutMilliseconds: 300_000, ..Default::default() };
+            #[cfg(feature = "pruebas")]
             let fuente: Box<dyn sources::UpdateSource> = match &prueba {
                 Some(ruta) => Box::new(sources::FileSource::new(ruta)),
-                None => Box::new(sources::HttpSource::new_with_options(PUBLICO, opciones)),
+                None => fuente,
             };
             let gestor = UpdateManager::new_boxed(fuente, None, None).ok()?;
             (!gestor.get_is_portable()).then(|| Self {
                 gestor,
                 datos: datos.into(),
                 paquetes: raiz.join("packages"),
+                #[cfg(feature = "pruebas")]
                 prueba,
             })
         }
@@ -248,32 +253,38 @@ mod instalada {
         }
 
         fn consultar(&self) -> R<Option<Publicacion>> {
-            let publicacion = match &self.prueba {
-                Some(ruta) => Publicacion::leer(&std::fs::read(ruta.join(MANIFIESTO))?, b"")?,
-                None => {
-                    let config = ureq::config::Config::builder()
-                        .https_only(true)
-                        .timeout_global(Some(Duration::from_secs(20)))
-                        .build();
-                    let agente = ureq::Agent::new_with_config(config);
-                    let bajar = |nombre: &str| -> R<Vec<u8>> {
-                        let mut r = agente.get(format!("{PUBLICO}/{nombre}")).call()?;
-                        Ok(r.body_mut().with_config().limit(LIMITE).read_to_vec()?)
-                    };
-                    Publicacion::verificar(&bajar(MANIFIESTO)?, &bajar(FIRMA)?)?
-                }
-            };
+            let publicacion = self.publicacion()?;
             Ok(es_mas_nueva(&publicacion.version, &self.version())?.then_some(publicacion))
+        }
+
+        fn publicacion(&self) -> R<Publicacion> {
+            #[cfg(feature = "pruebas")]
+            if let Some(ruta) = &self.prueba {
+                return Publicacion::leer(&std::fs::read(ruta.join(MANIFIESTO))?, b"");
+            }
+            let config =
+                ureq::config::Config::builder().https_only(true).timeout_global(Some(Duration::from_secs(20))).build();
+            let agente = ureq::Agent::new_with_config(config);
+            let bajar = |nombre: &str| -> R<Vec<u8>> {
+                let mut r = agente.get(format!("{PUBLICO}/{nombre}")).call()?;
+                Ok(r.body_mut().with_config().limit(LIMITE).read_to_vec()?)
+            };
+            Publicacion::verificar(&bajar(MANIFIESTO)?, &bajar(FIRMA)?)
         }
 
         /// La versión descargada que falta instalar. Lo que haya en la carpeta no alcanza: tiene que ser lo que se firmó.
         fn pendiente(&self) -> Option<VelopackAsset> {
             let pendiente = self.gestor.get_update_pending_restart()?;
-            if self.prueba.is_some() {
-                return Some(pendiente);
-            }
-            let p = Publicacion::recuperar(&self.datos).ok()?;
-            (pendiente.FileName == p.nombre && p.coincide(&self.paquetes.join(&p.nombre))).then(|| activo(&p))
+            let publicacion = Publicacion::recuperar(&self.datos);
+            #[cfg(feature = "pruebas")]
+            let publicacion = if self.prueba.is_some() { self.publicacion() } else { publicacion };
+            let p = publicacion.ok()?;
+            (pendiente.PackageId == PAQUETE
+                && pendiente.Version == p.version
+                && pendiente.FileName == p.nombre
+                && es_mas_nueva(&p.version, &self.version()).ok()?
+                && p.coincide(&self.paquetes.join(&p.nombre)))
+            .then(|| activo(&p))
         }
 
         pub fn buscar(&self, modo: Modo, avance: impl Fn(u8) + Send + 'static) -> Estado {
@@ -321,8 +332,8 @@ mod instalada {
 
         /// Si hay una versión descargada, termina este proceso, la instala y vuelve a abrir eSign con los mismos archivos.
         pub fn instalar(&self, archivos: &[PathBuf]) {
-            let Some(pendiente) = self.pendiente() else { return };
             let Ok(Some(_cerrojo)) = instancia::tomar(&self.datos, "actualizacion.lock") else { return };
+            let Some(pendiente) = self.pendiente() else { return };
             if let Err(e) = self.gestor.apply_updates_and_restart_with_args(&pendiente, archivos) {
                 registrar(&self.datos, &format!("No se pudo instalar la actualización: {e}"));
             }
