@@ -31,6 +31,8 @@ pub struct Leida {
     pub persona: Persona,
     pub emisor: String,
     certificado: Vec<u8>,
+    /// Lo que la tarjeta dice de los intentos de PIN que quedan.
+    aviso_pin: &'static str,
 }
 
 /// Un error listo para mostrar.
@@ -76,6 +78,7 @@ pub fn leer() -> Result<Leida, Fallo> {
             persona: Persona::del_certificado(&t.certificado)?,
             emisor: cadena(&t.certificado).pop().unwrap_or_default(),
             certificado: t.certificado.der.clone(),
+            aviso_pin: t.aviso_de_pin()?.unwrap_or_default(),
         })
     };
     leida().map_err(|e| Fallo::de(e.as_ref()))
@@ -197,6 +200,7 @@ impl App {
             if let Some(l) = &self.tarjeta {
                 e.set_tarjeta_nombre(l.persona.nombre.as_str().into());
                 e.set_tarjeta_identificacion(format!("{} {}", l.persona.tipo, l.persona.identificacion).into());
+                e.set_aviso_pin(l.aviso_pin.into());
                 e.set_tarjeta_emisor(format!("Certificado de {}", l.emisor).into());
             }
             let (archivo, carpeta) = match &self.destino {
@@ -281,8 +285,13 @@ impl App {
         match fallo {
             // Si no se llegó a firmar nada, se vuelve al PIN para corregir.
             Some((_, 0, f)) if !lote || f.motivo.is_some() || f.actualizar => {
+                let pin = f.motivo == Some(Motivo::Pin);
                 self.fallo_tarjeta = Some(f);
                 self.ir(Pantalla::Tarjeta);
+                if pin {
+                    // Leer de nuevo no usa el PIN, y dice si queda un solo intento.
+                    self.buscar_tarjeta();
+                }
             }
             Some((archivo, _, f)) => self.lote_terminado(Some(f.mensaje), Some(archivo)),
             None if lote => self.lote_terminado(None, None),

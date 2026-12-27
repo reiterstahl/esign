@@ -65,8 +65,26 @@ fn al_usar(e: Error) -> Box<dyn std::error::Error> {
     Problema::nuevo(motivo, mensaje)
 }
 
+/// El controlador, abierto. Al terminar se cierra: si no, el mismo proceso no puede volver a usarlo ni ver otra tarjeta.
+struct Controlador(Pkcs11);
+
+impl Controlador {
+    fn abrir(ruta: &Path) -> R<Self> {
+        precargar(ruta)?;
+        let contexto = Pkcs11::new(ruta)?;
+        contexto.initialize(CInitializeArgs::new(CInitializeFlags::OS_LOCKING_OK))?;
+        Ok(Self(contexto))
+    }
+}
+
+impl Drop for Controlador {
+    fn drop(&mut self) {
+        _ = self.0.clone().finalize();
+    }
+}
+
 pub struct Tarjeta {
-    contexto: Pkcs11,
+    contexto: Controlador,
     ranura: Slot,
     identificador: Vec<u8>,
     pub certificado: Cert,
@@ -112,19 +130,26 @@ impl Tarjeta {
             match Self::buscar(&ruta) {
                 Ok(Some(tarjeta)) => return Ok(tarjeta),
                 Ok(None) => {}
-                Err(e) => ultimo = format!("{}: {e}", ruta.display()),
+                Err(e) => {
+                    ultimo = match e.downcast_ref::<Error>() {
+                        Some(e) => {
+                            let detalle = if let Error::Pkcs11(codigo, _) = e { format!("{codigo:?}") } else { e.to_string() };
+                            let controlador = ruta.file_name().unwrap_or_default().display();
+                            format!("No se pudo leer la tarjeta. Revisá el lector y volvé a intentar. ({controlador}: {detalle})")
+                        }
+                        None => e.to_string(),
+                    }
+                }
             }
         }
         Err(Problema::nuevo(Motivo::SinTarjeta, ultimo))
     }
 
     fn buscar(ruta: &Path) -> R<Option<Self>> {
-        precargar(ruta)?;
-        let contexto = Pkcs11::new(ruta)?;
-        contexto.initialize(CInitializeArgs::new(CInitializeFlags::OS_LOCKING_OK))?;
+        let contexto = Controlador::abrir(ruta)?;
         let mut encontrados = Vec::new();
-        for ranura in contexto.get_slots_with_initialized_token()? {
-            let sesion = contexto.open_ro_session(ranura)?;
+        for ranura in contexto.0.get_slots_with_initialized_token()? {
+            let sesion = contexto.0.open_ro_session(ranura)?;
             for objeto in sesion.find_objects(&[Attribute::Class(ObjectClass::CERTIFICATE)])? {
                 let (mut der, mut id) = (Vec::new(), Vec::new());
                 for a in sesion.get_attributes(objeto, &[AttributeType::Value, AttributeType::Id])? {
@@ -153,7 +178,7 @@ impl Tarjeta {
     }
 
     pub fn aviso_de_pin(&self) -> R<Option<&'static str>> {
-        let info = self.contexto.get_token_info(self.ranura)?;
+        let info = self.contexto.0.get_token_info(self.ranura)?;
         if info.user_pin_locked() {
             return falla("El PIN de la tarjeta está bloqueado.");
         }
@@ -168,7 +193,7 @@ impl Tarjeta {
 
     /// Firma con RSA PKCS#1 v1.5 y SHA-256.
     pub fn firmar(&self, pin: AuthPin, datos: &[u8]) -> R<Vec<u8>> {
-        let sesion = self.contexto.open_ro_session(self.ranura).map_err(al_usar)?;
+        let sesion = self.contexto.0.open_ro_session(self.ranura).map_err(al_usar)?;
         sesion.login(UserType::User, Some(&pin)).map_err(al_usar)?;
         let plantilla = [Attribute::Class(ObjectClass::PRIVATE_KEY), Attribute::Id(self.identificador.clone())];
         let claves = sesion.find_objects(&plantilla).map_err(al_usar)?;

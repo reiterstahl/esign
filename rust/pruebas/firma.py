@@ -139,45 +139,50 @@ def rechazo(nombre, texto, contenido=None, *, modos=(), **opciones):
     caso(f"rechaza: {nombre}", probar)
 
 
-todas = list(muestras())
-sano = todas[0][1]
-for nombre, contenido in todas[:1] if SINPE else todas:
-    firma_buena(nombre, contenido)
-if not SINPE:
-    modo.add("sin ocsp")
-    firma_buena("sin OCSP, con la CRL", sano)
-    modo.clear()
+def principal():
+    todas = list(muestras())
+    sano = todas[0][1]
+    for nombre, contenido in todas[:1] if SINPE else todas:
+        firma_buena(nombre, contenido)
+    if not SINPE:
+        modo.add("sin ocsp")
+        firma_buena("sin OCSP, con la CRL", sano)
+        modo.clear()
 
-    # El aviso: diseños, razón, tamaño, rotaciones y páginas recortadas.
-    donde = ("--pagina", "2", "--x", "70", "--y", "110")
-    recorte = "/CropBox [30 50 500 700]"
-    for giro, (estilo, formato) in zip((0, 90, 180, 270, -90), (
-            ("linea", "estandar"), ("carreta", "estandar"), ("sello", "cuadro"), ("cielo", "franja"), ("pulso", "cuadro"))):
-        firma_buena(f"página girada {giro}°", girado(giro), *donde, "--estilo", estilo, "--formato", formato)
-        firma_buena(f"girada {giro}° y recortada", girado(giro, "[-20 10 592 802]", recorte), *donde, "--estilo", estilo,
-                    "--formato", formato, "--escala", "0.8", "--razon", "Revisión y aprobación (año 2026) \\ «ok»")
-    firma_buena("aviso que no entra en la esquina", sano, "--x", "9000", "--y", "9000", "--escala", "2", "--razon", "Apruebo")
-    firma_buena("PDF con metadatos XMP", con_metadatos(sano))
+        # El aviso: diseños, razón, tamaño, rotaciones y páginas recortadas.
+        donde = ("--pagina", "2", "--x", "70", "--y", "110")
+        recorte = "/CropBox [30 50 500 700]"
+        for giro, (estilo, formato) in zip((0, 90, 180, 270, -90), (
+                ("linea", "estandar"), ("carreta", "estandar"), ("sello", "cuadro"), ("cielo", "franja"), ("pulso", "cuadro"))):
+            firma_buena(f"página girada {giro}°", girado(giro), *donde, "--estilo", estilo, "--formato", formato)
+            firma_buena(f"girada {giro}° y recortada", girado(giro, "[-20 10 592 802]", recorte), *donde, "--estilo", estilo,
+                        "--formato", formato, "--escala", "0.8", "--razon", "Revisión y aprobación (año 2026) \\ «ok»")
+        firma_buena("aviso que no entra en la esquina", sano, "--x", "9000", "--y", "9000", "--escala", "2", "--razon", "Apruebo")
+        firma_buena("PDF con metadatos XMP", con_metadatos(sano))
 
-    # Con huecos se reescribe; con firmas anteriores se agrega otra sin tocar nada.
-    firma_buena("PDF con huecos", pdf_de_prueba(con_hueco=True, raiz=b"/Lang (es-CR) "))
-    firma_buena("PDF con huecos y formulario", con_formulario(pdf_de_prueba(con_hueco=True)))
-    primera = firmar(sano, "firmado")[1]
-    firma_buena("segunda firma", primera, "--x", "36", "--y", "200", "--estilo", "sello", firmas=2)
-    segunda = firmar(primera, "firmado2", "--y", "200")[1]
-    firma_buena("tercera firma", segunda, "--y", "320", "--estilo", "dial", firmas=3)
-    comprimido = firmar(qpdf(sano, "--object-streams=generate"), "firmado3")[1]
-    firma_buena("segunda firma sobre tabla comprimida", comprimido, "--y", "200", firmas=2)
+        # Con huecos se reescribe; con firmas anteriores se agrega otra sin tocar nada.
+        firma_buena("PDF con huecos", pdf_de_prueba(con_hueco=True, raiz=b"/Lang (es-CR) "))
+        firma_buena("PDF con huecos y formulario", con_formulario(pdf_de_prueba(con_hueco=True)))
+        primera = firmar(sano, "firmado")[1]
+        firma_buena("segunda firma", primera, "--x", "36", "--y", "200", "--estilo", "sello", firmas=2)
+        segunda = firmar(primera, "firmado2", "--y", "200")[1]
+        firma_buena("tercera firma", segunda, "--y", "320", "--estilo", "dial", firmas=3)
+        comprimido = firmar(qpdf(sano, "--object-streams=generate"), "firmado3")[1]
+        firma_buena("segunda firma sobre tabla comprimida", comprimido, "--y", "200", firmas=2)
 
-    rechazo("PIN incorrecto", "PIN es incorrecto", pin="999999")
-    rechazo("certificado revocado", "REVOCADO", modos=["revocado"])
-    rechazo("revocado en la CRL, sin OCSP", "REVOCADO", modos=["sin ocsp", "crl con la persona"])
-    rechazo("autoridad revocada", "REVOCADO", modos=["emisora revocada"])
-    rechazo("OCSP firmado por otro, y revocado en la CRL", "REVOCADO", modos=["ocsp impostor", "crl con la persona"])
-    rechazo("raíz desconocida", "no es de confianza", raiz_="otra.pem")
-    rechazo("sello de otro pedido", "otro pedido", modos=["sello ajeno"])
-    rechazo("red local sin permiso", "No se encontró quién emitió", local=False)
-    rechazo("PDF certificado que no admite cambios", "certificado", certificado(sano, 1))
-    rechazo("PDF cifrado", "protegido", qpdf(sano, "--encrypt", "", "x", "256", "--"))
-    rechazo("archivo que no es PDF", "", b"hola")
-terminar()
+        rechazo("PIN incorrecto", "PIN es incorrecto", pin="999999")
+        rechazo("certificado revocado", "REVOCADO", modos=["revocado"])
+        rechazo("revocado en la CRL, sin OCSP", "REVOCADO", modos=["sin ocsp", "crl con la persona"])
+        rechazo("autoridad revocada", "REVOCADO", modos=["emisora revocada"])
+        rechazo("OCSP firmado por otro, y revocado en la CRL", "REVOCADO", modos=["ocsp impostor", "crl con la persona"])
+        rechazo("raíz desconocida", "no es de confianza", raiz_="otra.pem")
+        rechazo("sello de otro pedido", "otro pedido", modos=["sello ajeno"])
+        rechazo("red local sin permiso", "No se encontró quién emitió", local=False)
+        rechazo("PDF certificado que no admite cambios", "certificado", certificado(sano, 1))
+        rechazo("PDF cifrado", "protegido", qpdf(sano, "--encrypt", "", "x", "256", "--"))
+        rechazo("archivo que no es PDF", "", b"hola")
+    terminar()
+
+
+if __name__ == "__main__":
+    principal()

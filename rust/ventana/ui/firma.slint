@@ -105,6 +105,7 @@ export component Con-tarjeta inherits Rectangle {
                     editado => { Estado.pin-editado(); }
                     aceptado => { Estado.firmar-con-tarjeta(); }
                 }
+                if Estado.aviso-pin != "": Ayuda { text: Estado.aviso-pin; }
                 if Estado.error-tarjeta != "": Aviso-error { texto: Estado.error-tarjeta; }
                 if Estado.revisar-tarjeta: Boton {
                     texto: "Volver a detectar tarjeta"; activo: !Estado.ocupado; pulsado => { Estado.volver-a-detectar(); }

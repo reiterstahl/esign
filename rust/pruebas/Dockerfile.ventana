@@ -1,0 +1,4 @@
+# Lo mismo, más una pantalla de mentira donde usar la ventana.
+FROM esign-motor-pruebas
+RUN apt-get update && apt-get install -y --no-install-recommends xvfb xdotool imagemagick libx11-6 libx11-xcb1 libxcursor1 \
+  libxi6 libxrandr2 libxkbcommon0 libxkbcommon-x11-0 libfontconfig1 && rm -rf /var/lib/apt/lists/*

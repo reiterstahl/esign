@@ -28,6 +28,12 @@ pub fn red() -> Red {
     Red::nueva(de_prueba("TSA").is_some())
 }
 
+/// Lo que «elige» la persona donde no hay diálogos del sistema.
+#[cfg(not(any(windows, target_os = "macos")))]
+pub fn elegido() -> Option<PathBuf> {
+    de_prueba("ELEGIDO").map(PathBuf::from)
+}
+
 pub fn raices() -> R<Vec<Cert>> {
     Ok(vec![match de_prueba("RAIZ") {
         Some(ruta) => Cert::leer(&std::fs::read(ruta)?)?,

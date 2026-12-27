@@ -442,31 +442,36 @@ def verificar_todos():
     print(f"  verificar tarda {sorted(r['ms'] for r in respuestas)[len(respuestas) // 2]:.0f} ms en Rust (sin optimizar)")
 
 
-preparar_todos()
-for nombre, contenido, texto in (("PDF ya firmado", None, "ya tiene una firma"),
-                                 ("PDF certificado", certificado(pdf_de_prueba(con_hueco=False), 2), "")):
-    def rechazar():
-        try:
-            preparado(contenido or firmar(pdf_de_prueba(con_hueco=False)))
-        except AssertionError as e:
-            assert texto in str(e), e
-        else:
-            raise AssertionError("lo preparó igual")
-    if contenido is None:
-        caso(f"rechaza: {nombre}", rechazar)
-verificar_todos()
+def principal():
+    preparar_todos()
+    for nombre, contenido, texto in (("PDF ya firmado", None, "ya tiene una firma"),
+                                     ("PDF certificado", certificado(pdf_de_prueba(con_hueco=False), 2), "")):
+        def rechazar():
+            try:
+                preparado(contenido or firmar(pdf_de_prueba(con_hueco=False)))
+            except AssertionError as e:
+                assert texto in str(e), e
+            else:
+                raise AssertionError("lo preparó igual")
+        if contenido is None:
+            caso(f"rechaza: {nombre}", rechazar)
+    verificar_todos()
 
 
-def programa(autor, codigo, texto):
-    def probar():
-        (T / "documento.pdf").write_bytes(pdf_de_prueba(con_hueco=False))
-        r, salida, firmado, copias = comun.con_agente(
-            T / "documento.pdf", lambda copia: sellar(con_evidencia(firmar(copia.read_bytes(), autor), evidencia(autor))))
-        assert r == codigo and texto in salida, salida
-        assert (firmado is not None and not copias) if codigo == 0 else firmado is None, copias
-    return probar
+    def programa(autor, codigo, texto):
+        def probar():
+            (T / "documento.pdf").write_bytes(pdf_de_prueba(con_hueco=False))
+            r, salida, firmado, copias = comun.con_agente(
+                T / "documento.pdf", lambda copia: sellar(con_evidencia(firmar(copia.read_bytes(), autor), evidencia(autor))))
+            assert r == codigo and texto in salida, salida
+            assert (firmado is not None and not copias) if codigo == 0 else firmado is None, copias
+        return probar
 
 
-caso("el programa prepara, espera, comprueba y guarda", programa(movil, 0, "Firma comprobada"))
-caso("el programa no guarda la firma de otra persona", programa(ajeno, 1, "difiere del aviso"))
-terminar()
+    caso("el programa prepara, espera, comprueba y guarda", programa(movil, 0, "Firma comprobada"))
+    caso("el programa no guarda la firma de otra persona", programa(ajeno, 1, "difiere del aviso"))
+    terminar()
+
+
+if __name__ == "__main__":
+    principal()

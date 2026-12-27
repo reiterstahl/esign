@@ -32,6 +32,17 @@ pub fn guardar(v: &slint::Window, filtro: Filtro, propuesta: &Path) -> Option<Pa
     dialogo(v, filtro, propuesta.parent()).set_file_name(nombre).save_file()
 }
 
+/// Un aviso del sistema, para cuando no hay ventana.
+#[cfg(any(windows, target_os = "macos"))]
+pub fn avisar(mensaje: &str) {
+    rfd::MessageDialog::new().set_title("eSign").set_description(mensaje).show();
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
+pub fn avisar(mensaje: &str) {
+    eprintln!("{mensaje}");
+}
+
 // Linux solo se usa para compilar y probar las cuentas.
 #[cfg(not(any(windows, target_os = "macos")))]
 pub fn abrir_varios(_: &slint::Window, _: Filtro, _: Option<&Path>) -> Vec<PathBuf> {
@@ -40,7 +51,7 @@ pub fn abrir_varios(_: &slint::Window, _: Filtro, _: Option<&Path>) -> Vec<PathB
 
 #[cfg(not(any(windows, target_os = "macos")))]
 pub fn abrir_uno(_: &slint::Window, _: Filtro, _: Option<&Path>) -> Option<PathBuf> {
-    None
+    crate::mundo::elegido()
 }
 
 #[cfg(not(any(windows, target_os = "macos")))]

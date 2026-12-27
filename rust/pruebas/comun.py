@@ -88,6 +88,7 @@ otra_raiz = Autoridad("OTRA RAIZ", ca=True)
 
 # Lo que cada caso de error cambia en el servidor.
 modo = set()
+pedidos = set()
 registro = SimpleCertificateStore()
 registro.register(politica.asn1)  # El sellador ya agrega su propio certificado.
 sellador = DummyTimeStamper(tsa_cert=tsa.asn1, certs_to_embed=registro, tsa_key=keys.PrivateKeyInfo.load(
@@ -124,6 +125,7 @@ def responder(ruta, cuerpo):
 
 
 def atender(self):
+    pedidos.add(self.path)
     cuerpo = self.rfile.read(int(self.headers.get("Content-Length", 0)))
     datos = responder(unquote(self.path), cuerpo)
     self.send_response(200 if datos is not None else 404)

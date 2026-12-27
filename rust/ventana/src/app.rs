@@ -6,6 +6,7 @@ use crate::con_tarjeta::{self, Fallo, Leida};
 use crate::dialogos;
 use crate::formularios::nombre_libre;
 use crate::dibujante::{Dibujante, Lugar};
+use crate::instancia;
 use crate::guardado::{Preferencias, TIPOS, cargar_persona};
 use crate::interfaz::{Dialogo, Estado, Miniatura, Muestra, Pantalla, PasoDeFirma, Resultado, Tema, Ventana};
 use crate::lugar::{self, Lugares, ajustar, siguiente_zoom};
@@ -22,7 +23,7 @@ use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 const NOMBRE_MUESTRA: &str = "Andrea Morales Vega";
 const CEDULA_MUESTRA: &str = "0-0000-0000";
@@ -164,6 +165,8 @@ pub struct App {
     /// Lo que dice el botón de continuar mientras se espera.
     espera: Option<&'static str>,
     pub archivos: Vec<Archivo>,
+    recibidos: Vec<PathBuf>,
+    desde: Instant,
     pub documento: Option<Documento>,
     /// Lo que sigue cuando termine de abrirse el documento que se pidió.
     pub al_abrir: Option<AlAbrir>,
@@ -538,6 +541,42 @@ impl App {
 
     pub fn puede_agregar(&self) -> bool {
         !self.ocupado && self.pie != 1 && self.lote_gaudi.is_none() && self.dialogo == Dialogo::Ninguno
+    }
+
+    /// Archivos que mandó otro proceso. El Explorador abre uno por archivo, así que se juntan los que llegan seguidos.
+    fn recibir(&mut self, rutas: Vec<PathBuf>) {
+        self.ver(|v, _| {
+            v.window().set_minimized(false);
+            v.window().with_winit_window(|w| w.focus_window())
+        });
+        self.recibidos.extend(rutas);
+        self.entregar_luego();
+    }
+
+    fn entregar_luego(&mut self) {
+        const JUNTAR: Duration = Duration::from_millis(400);
+        let cuantos = self.recibidos.len();
+        if cuantos == 0 {
+            return;
+        }
+        slint::Timer::single_shot(JUNTAR, move || {
+            con_app(move |a| {
+                // Si llegaron más, ya hay otra espera en camino.
+                if a.recibidos.len() != cuantos {
+                    return;
+                }
+                if !a.puede_agregar() {
+                    return a.entregar_luego();
+                }
+                let rutas = std::mem::take(&mut a.recibidos);
+                // Al abrir varios juntos se queda a la vista el primero.
+                let primero = a.documento.as_ref().map(|d| d.archivo).filter(|_| a.desde.elapsed() < Duration::from_secs(5));
+                a.agregar(rutas);
+                if let Some(i) = primero.filter(|i| a.archivos.get(*i).is_some_and(|f| !f.quitado)) {
+                    a.activar(i);
+                }
+            })
+        });
     }
 
     pub fn agregar(&mut self, rutas: Vec<PathBuf>) {
@@ -1234,8 +1273,12 @@ fn biblioteca() -> PathBuf {
     std::env::current_exe().unwrap_or_default().with_file_name(nombre)
 }
 
-pub fn ejecutar(archivos: Vec<PathBuf>) -> Result<(), slint::PlatformError> {
-    let carpeta = sistema::carpeta_datos();
+/// `unica` dice que esta es la ventana que recibe los archivos de los demás procesos.
+pub fn ejecutar(carpeta: PathBuf, archivos: Vec<PathBuf>, unica: bool) -> Result<(), slint::PlatformError> {
+    // Se empieza a escuchar cuanto antes; lo que llegue espera a que la ventana esté lista.
+    if unica && let Err(e) = instancia::escuchar(&carpeta, |rutas| en_la_ventana(move |a| a.recibir(rutas))) {
+        eprintln!("eSign no va a recibir archivos de otras ventanas: {e}");
+    }
     let dibujante = Dibujante::nuevo(biblioteca());
     let ventana = Ventana::new()?;
     let personal = std::fs::read(carpeta.join("aviso-personal.json")).ok().and_then(|c| AvisoPersonal::leer(&c));
@@ -1272,6 +1315,8 @@ pub fn ejecutar(archivos: Vec<PathBuf>) -> Result<(), slint::PlatformError> {
         ocupado: false,
         espera: None,
         archivos: Vec::new(),
+        recibidos: Vec::new(),
+        desde: Instant::now(),
         documento: None,
         al_abrir: None,
         pagina: 0,

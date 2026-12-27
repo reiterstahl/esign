@@ -14,8 +14,8 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 const ID: &str = "mifirma";
-/// Las vistas del diálogo son más grandes que el aviso.
-const AMPLIADA: f64 = 1.23;
+/// Ancho del marco de cada formato en `dialogos.slint`.
+const MARCOS: [f64; 3] = [319.0, 319.0, 160.0];
 
 /// Lo que se está editando. No toca la firma guardada hasta que la persona elige Guardar.
 #[derive(Default)]
@@ -58,7 +58,8 @@ impl App {
         let fondo = Arc::new(firma.sin_trazo());
         for (i, formato) in FORMATOS.into_iter().enumerate() {
             let diseno = Diseno { estilo: Estilo::MiFirma(fondo.clone()), formato };
-            let escala = AMPLIADA * self.densidad();
+            // Un pelo menos, para que al redondear hacia arriba no sobre un píxel y haya que achicar el texto.
+            let escala = (MARCOS[i] * self.densidad() - 0.01) / formato.medidas().0;
             self.pedir_aviso(Lugar::Firma(i), diseno, self.datos_de_muestra(), escala, move |app, fondo| {
                 if let Some(v) = app.edicion.vistas.row_data(i) {
                     app.edicion.vistas.set_row_data(i, VistaFirma { fondo, ..v });

@@ -309,15 +309,20 @@ def firmado_antes(ruta):
     return ruta if leer_paquete(ruta).firmas else None
 
 
-caso("forma canónica igual que lxml", canonicas)
-documentos()
+def principal():
+    caso("forma canónica igual que lxml", canonicas)
+    documentos()
 
 
-def programa():
-    r, salida, firmado, copias = comun.con_agente(T / "x.xlsx", lambda copia: firmar(copia).read_bytes())
-    assert r == 0 and "Firma comprobada" in salida and firmado and not copias, salida
+    def programa():
+        r, salida, firmado, copias = comun.con_agente(T / "x.xlsx", lambda copia: firmar(copia).read_bytes())
+        assert r == 0 and "Firma comprobada" in salida and firmado and not copias, salida
 
 
-caso("el programa firma un Excel de punta a punta", programa)
-java.stdin.close()
-terminar()
+    caso("el programa firma un Excel de punta a punta", programa)
+    java.stdin.close()
+    terminar()
+
+
+if __name__ == "__main__":
+    principal()

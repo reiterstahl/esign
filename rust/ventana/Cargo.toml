@@ -22,6 +22,13 @@ slint = { version = "1.19", default-features = false, features = [
 [target.'cfg(any(windows, target_os = "macos"))'.dependencies]
 rfd = { version = "0.18", default-features = false }
 
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.101", features = [
+    "Win32_Foundation", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_IO", "Win32_System_Pipes",
+    "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging",
+] }
+windows-registry = "0.101"
+
 [build-dependencies]
 embed-resource = "3"
 slint-build = "1.19"
