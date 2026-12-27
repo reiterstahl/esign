@@ -253,6 +253,7 @@ Los datos quedan en tu cuenta: `%LOCALAPPDATA%\eSign` en Windows y `~/Library/Ap
 | --- | --- |
 | `identidad.json` | Nombre e identificación de la última firma verificada con GAUDI |
 | `preferencias.json` | Diseño del aviso, tema y forma de firmar |
+| `recientes.json` | Los últimos 30 documentos firmados que muestra la pantalla de inicio: ruta, fecha y método. Se borra o se apaga desde esa pantalla. (Windows) |
 | `mi-firma.png`, `mi-firma.json` | La imagen de **Mi firma** y su ubicación en el aviso, si la cargaste |
 | `instancia.lock`, `actualizacion.lock` | Evitan abrir eSign dos veces o actualizarlo dos veces a la vez |
 | `GAUDI\` | Copias de trabajo que eSign elimina al completar la firma. Al abrir eSign se barren las solicitudes de más de 24 horas. En Mac están en `~/eSign/GAUDI`, una carpeta que el Agente GAUDI puede ver. |

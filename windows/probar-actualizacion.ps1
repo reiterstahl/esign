@@ -38,6 +38,8 @@ function Orden($argumento, $esperado, $que) {
     Write-Output "OK: $que."
 }
 function Empaquetar($version) {
+    # El canal de verdad anuncia una sola versión.
+    Get-ChildItem -LiteralPath $canal | Remove-Item -Recurse -Force
     & $vpk pack --packId Reiterstahl.eSign --packTitle eSign --packVersion $version --packDir $Aplicacion --mainExe eSign.exe `
         --runtime win10-x64 --icon windows/firma.ico --outputDir $canal
     if ($LASTEXITCODE -ne 0) { throw "No se pudo empaquetar la $version." }

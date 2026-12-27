@@ -33,7 +33,7 @@ jobs:
       - name: Probar el motor y la ventana
         shell: powershell
         run: |
-          cargo test --manifest-path rust/Cargo.toml --locked --workspace --lib --config 'profile.dev.package."*".opt-level=0'
+          cargo test --manifest-path rust/Cargo.toml --locked --workspace --lib --config 'profile.dev.package.\"*\".opt-level=0'
           if ($LASTEXITCODE -ne 0) { throw 'Fallaron las pruebas.' }
 
   empaquetar:

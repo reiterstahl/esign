@@ -7,7 +7,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
-from time import monotonic, sleep
+from time import monotonic, sleep, time
 
 from PIL import Image
 import pypdfium2_raw
@@ -288,5 +288,71 @@ def con_acerca():
     caso("portátil", lambda: otros(None))
 
 
-{"tarjeta": con_tarjeta, "gaudi": con_gaudi, "office": con_office, "acerca": con_acerca}[sys.argv[1]]()
+# --- Lo último que firmaste ---
+
+def con_inicio():
+    ARCHIVO = CASA / "eSign" / "recientes.json"
+    abiertos = T / "abiertos.txt"
+    (T / "bin").mkdir()
+    (T / "bin" / "xdg-open").write_text(f'#!/bin/sh\necho "$1" >> {abiertos}\n')
+    (T / "bin" / "xdg-open").chmod(0o755)
+    con_visor = {"PATH": f"{T / 'bin'}:{os.environ['PATH']}"}
+
+    def preparar(cuantos):
+        origen = documento("Contrato de alquiler-firmado.pdf")
+        ahora = int(time())
+        nombres = [origen.name, "Informe de avance de diciembre con un nombre larguísimo que no entra en la fila-firmado.pdf",
+                   "Planilla de tiempos-firmado.xlsx"] + [f"Anexo {i}-firmado.pdf" for i in range(4, 40)]
+        lista = [{"ruta": str(origen.with_name(n)), "cuando": ahora - i * 40_000, "metodo": "gaudi" if i % 3 else "tarjeta"}
+                 for i, n in enumerate(nombres[:cuantos])]
+        ARCHIVO.parent.mkdir(parents=True, exist_ok=True)
+        ARCHIVO.write_text(json.dumps({"guardar": True, "documentos": lista}))
+        abiertos.write_text("")
+        return origen
+
+    def vacio():
+        documento("nota.pdf")
+        for tema in ("claro", "oscuro"):
+            (CASA / "eSign").mkdir(parents=True, exist_ok=True)
+            (CASA / "eSign" / "preferencias.json").write_text(json.dumps({"tema": tema}))
+            with Ventana():
+                foto(f"inicio-vacio-{tema}")
+
+    def lista():
+        origen = preparar(30)
+        for tema in ("oscuro", "claro"):
+            (CASA / "eSign" / "preferencias.json").write_text(json.dumps({"tema": tema}))
+            with Ventana(**con_visor) as v:
+                foto(f"inicio-lista-{tema}")
+                x("windowsize", v.id, 820, 620)
+                sleep(0.6)
+                foto(f"inicio-chica-{tema}")
+                x("windowsize", v.id, 1280, 860)
+                sleep(0.6)
+                clic((700, 196), 0.8)
+                esperar("abrir el primero", lambda: abiertos.read_text().strip() == str(origen))
+                abiertos.write_text("")
+                clic((700, 264), 0.8)
+                foto(f"inicio-no-esta-{tema}")
+                assert not abiertos.read_text(), "abrió uno que ya no está"
+                for _ in range(24):
+                    tecla("Tab")
+                foto(f"inicio-teclado-{tema}")
+
+    def anotado():
+        origen = documento("contrato.pdf")
+        with Ventana(origen):
+            clic(CONTINUAR, 1.5)
+            escribir(PIN)
+            tecla("Return")
+            firmado(origen)
+            uno, = esperar("la anotación", lambda: ARCHIVO.exists() and json.loads(ARCHIVO.read_text())["documentos"])
+            assert uno["metodo"] == "tarjeta" and uno["ruta"].endswith("contrato-firmado.pdf"), uno
+
+    caso("pantalla vacía", vacio)
+    caso("abre los recientes y avisa si uno ya no está", lista)
+    caso("anota lo que se firma", anotado)
+
+
+{"inicio": con_inicio, "tarjeta": con_tarjeta, "gaudi": con_gaudi, "office": con_office, "acerca": con_acerca}[sys.argv[1]]()
 terminar()

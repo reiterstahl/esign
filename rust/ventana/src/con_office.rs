@@ -1,5 +1,6 @@
 //! Firmar documentos de Word, Excel y PowerPoint, por medio del Agente GAUDI.
 
+use crate::recientes::Metodo;
 use crate::app::{App, con_app, en_la_ventana, partes};
 use crate::dialogos;
 use crate::formularios::nombre_libre;
@@ -242,6 +243,7 @@ impl App {
                 }
                 .into();
                 self.persona = Some(s.persona.clone());
+                self.anotar_firmado(&destino, Metodo::Gaudi);
                 self.office.firmado = Some(destino);
                 self.error_dialogo.clear();
                 if let Ok(s) = Arc::try_unwrap(s) {

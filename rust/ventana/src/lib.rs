@@ -16,6 +16,7 @@ pub mod menu;
 pub mod mi_firma;
 pub mod mundo;
 pub mod pdfium;
+pub mod recientes;
 
 mod interfaz {
     #![allow(clippy::all)]

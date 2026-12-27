@@ -5,6 +5,8 @@ export enum Dialogo { ninguno, acerca, acceso-gaudi, mi-firma, office }
 // 0 listo, 1 en curso, 2 pendiente, 3 requiere revisión.
 export struct PasoDeFirma { nombre: string, detalle: string, situacion: int }
 export struct Resultado { archivo: string, carpeta: string }
+// Un documento firmado hace poco.
+export struct Reciente { nombre: string, carpeta: string, cuando: string, metodo: string }
 export struct VistaFirma { fondo: image, x: float, y: float, ancho: float, alto: float }
 export struct Miniatura { imagen: image, alto: length, lista: bool }
 export struct Muestra { nombre: string, imagen: image }
@@ -20,6 +22,12 @@ export global Estado {
     in property <string> estado-tarjeta: "Buscando la tarjeta…";
     in property <bool> puede-buscar-tarjeta;
     in property <string> error-inicio;
+    in property <[Reciente]> recientes;
+    in property <bool> guardar-recientes: true;
+    callback abrir-reciente(int);
+    callback mostrar-reciente(int);
+    callback borrar-recientes();
+    callback alternar-recientes();
 
     // Documento
     in property <string> documento;

@@ -13,6 +13,7 @@ use crate::interfaz::{Dialogo, Escritura, Estado, Miniatura, Muestra, Pantalla, 
 use crate::lugar::{self, Lugares, ajustar, siguiente_zoom};
 use crate::mi_firma::{self, Edicion};
 use crate::pdfium::Mapa;
+use crate::recientes::{self, Recientes};
 use esign_motor::aviso::{AvisoPersonal, Datos, Diseno, Estilo, FirmaPropia, Formato, Momento, dibujar};
 use esign_motor::pagina::Recuadro;
 use esign_motor::persona::Persona;
@@ -183,7 +184,7 @@ pub struct App {
     pagina_lista: bool,
     /// Posición del aviso cuando empezó el arrastre.
     toma: Option<lugar::Lugar>,
-    error: String,
+    pub error: String,
     nota: String,
 
     pub tarjeta: Option<Leida>,
@@ -221,6 +222,7 @@ pub struct App {
     pub edicion: Edicion,
     pub office: Office,
     pub acerca: Acerca,
+    pub recientes: Recientes,
     /// Se pidió cerrar para instalar la versión descargada.
     pub reiniciar: bool,
 
@@ -385,6 +387,7 @@ impl App {
             e.set_error_gaudi(self.error_gaudi.as_str().into());
         });
         self.mostrar_acerca();
+        self.mostrar_recientes();
         self.mostrar_lote();
         self.mostrar_pasos();
         self.mostrar_tarjeta();
@@ -1229,6 +1232,7 @@ fn conectar(v: &Ventana) {
     e.set_version(format!("{}{previa}", env!("CARGO_PKG_VERSION")).into());
     e.on_cerrar_dialogo(|| con_app(App::cerrar_dialogo));
     acerca::conectar(&e);
+    recientes::conectar(&e);
     mi_firma::conectar(&e);
     con_office::conectar(&e);
     e.on_ver_licencia(|| con_app(|a| a.abrir_afuera(Some(LICENCIA.into()))));
@@ -1305,6 +1309,7 @@ pub fn ejecutar(
         estilos.push(("mifirma".into(), "Mi firma".into()));
     }
     let mut preferencias = Preferencias::cargar(&carpeta);
+    let recientes = Recientes::cargar(&carpeta);
     if !estilos.iter().any(|(id, _)| *id == preferencias.estilo) {
         preferencias.estilo = Preferencias::default().estilo;
     }
@@ -1375,6 +1380,7 @@ pub fn ejecutar(
         edicion: Edicion::default(),
         office: Office::default(),
         acerca,
+        recientes,
         reiniciar: false,
         muestras,
         miniaturas,

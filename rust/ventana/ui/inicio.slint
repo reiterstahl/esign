@@ -1,64 +1,146 @@
 import { Tema } from "tema.slint";
-import { Boton, Enlace, Aviso-error } from "controles.slint";
-import { Estado } from "estado.slint";
+import { Aviso-error, Ayuda, Boton, Casilla, Enlace, Icono, Pulsable, Titulo } from "controles.slint";
+import { Estado, Reciente } from "estado.slint";
 
-export component Inicio inherits Rectangle {
+component Abrir inherits Rectangle {
     public function enfocar() { abrir.enfocar(); }
+    background: Tema.campo;
     VerticalLayout {
-        alignment: center; padding: 32px; padding-left: 20px; padding-right: 20px;
+        padding: 44px; padding-top: 52px; padding-bottom: 24px; spacing: 18px;
+        Text {
+            text: "Abrí tus PDFs para firmarlos"; color: Tema.sobre-campo; font-family: Tema.fuerte;
+            font-size: 44px; letter-spacing: -1.3px; wrap: word-wrap; accessible-role: text;
+        }
+        Text {
+            text: "Soltalos sobre esta ventana o elegilos de tu equipo."; color: Tema.sobre-campo; font-size: 18px; wrap: word-wrap;
+        }
         HorizontalLayout {
-            alignment: center;
-            VerticalLayout {
-                width: 640px; spacing: 20px;
-                // La hoja es papel: queda clara también con el tema oscuro.
-                Rectangle {
-                    min-height: 460px; background: white;
-                    drop-shadow-offset-y: 12px; drop-shadow-blur: 36px; drop-shadow-color: #14211a50;
-                    VerticalLayout {
-                        padding: 52px; padding-bottom: 44px; spacing: 44px; alignment: space-between;
-                        VerticalLayout {
-                            spacing: 16px;
-                            Text {
-                                text: "Abrí tus PDFs para firmarlos"; color: #1c2620; font-family: Tema.fuerte;
-                                font-size: 44px; letter-spacing: -1.3px; wrap: word-wrap;
-                                accessible-role: text;
-                            }
-                            Text {
-                                text: "Soltá los archivos sobre esta ventana o elegilos de tu equipo.";
-                                color: #4a584f; font-size: 18px; wrap: word-wrap;
-                            }
-                            HorizontalLayout {
-                                alignment: start; padding-top: 8px;
-                                abrir := Boton {
-                                    texto: "Abrir PDFs"; principal: true; relleno: 28px; activo: !Estado.ocupado;
-                                    background: self.encima ? #2a6a4a : #1f5138;
-                                    pulsado => { Estado.abrir(); }
-                                }
-                            }
-                            if Estado.error-inicio != "": Aviso-error { texto: Estado.error-inicio; }
-                        }
-                        HorizontalLayout {
-                            alignment: start;
-                            Image { source: Estado.aviso-inicio; width: 319px; height: 115px; }
-                        }
-                    }
-                }
-                HorizontalLayout {
-                    spacing: 10px; alignment: start; min-height: 36px;
-                    VerticalLayout {
-                        alignment: center;
-                        Path {
-                            width: 20px; height: 16px; viewbox-width: 20; viewbox-height: 16;
-                            commands: "M1 1H19V15H1ZM5 5.5H9V9.5H5Z"; stroke: Tema.tenue; stroke-width: 2px;
-                        }
-                    }
-                    Text {
-                        text: Estado.estado-tarjeta; color: Tema.tenue; vertical-alignment: center; wrap: word-wrap;
-                        max-width: 440px; accessible-live-region: polite;
-                    }
-                    if Estado.puede-buscar-tarjeta: Enlace { texto: "Buscar de nuevo"; pulsado => { Estado.buscar-tarjeta(); } }
+            alignment: start; padding-top: 12px;
+            abrir := Pulsable {
+                nombre: "Abrir PDFs"; activo: !Estado.ocupado; color-foco: Tema.sobre-campo;
+                height: 50px; min-width: letras.preferred-width + 56px; border-radius: 10px; opacity: self.activo ? 1 : 0.45;
+                background: self.encima ? Tema.sobre-campo.mix(Tema.campo, 88%) : Tema.sobre-campo;
+                pulsado => { Estado.abrir(); }
+                letras := Text {
+                    text: "Abrir PDFs"; color: Tema.campo; font-family: Tema.fuerte; font-size: 17px;
+                    width: 100%; height: 100%; horizontal-alignment: center; vertical-alignment: center;
                 }
             }
         }
+        if Estado.error-inicio != "": Aviso-error { texto: Estado.error-inicio; }
+        Rectangle { vertical-stretch: 1; }
+        HorizontalLayout {
+            spacing: 10px;
+            VerticalLayout {
+                alignment: start; padding-top: 3px;
+                Path {
+                    width: 20px; height: 16px; viewbox-width: 20; viewbox-height: 16;
+                    commands: "M1 1H19V15H1ZM5 5.5H9V9.5H5Z"; stroke: Tema.sobre-campo; stroke-width: 2px;
+                }
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                Text { text: Estado.estado-tarjeta; color: Tema.sobre-campo; wrap: word-wrap; accessible-live-region: polite; }
+                if Estado.puede-buscar-tarjeta: HorizontalLayout {
+                    alignment: start;
+                    Enlace {
+                        texto: "Buscar de nuevo"; alineado: left; tinta: Tema.sobre-campo; tinta-viva: Tema.sobre-campo;
+                        color-foco: Tema.sobre-campo; pulsado => { Estado.buscar-tarjeta(); }
+                    }
+                }
+            }
+        }
+    }
+}
+
+component Fila inherits Rectangle {
+    in property <Reciente> dato;
+    in property <bool> ultima;
+    // En una ventana chica, la fecha y el método pasan debajo del nombre.
+    in property <bool> angosta;
+    callback abrir();
+    callback mostrar();
+    callback enfocada();
+    height: 68px;
+    if !root.ultima: Rectangle { y: root.height - 1px; height: 1px; background: Tema.linea; }
+    HorizontalLayout {
+        x: 0px; width: root.width;
+        spacing: 4px; padding-right: 7px;
+        Pulsable {
+            horizontal-stretch: 1; height: 60px; y: 4px; border-radius: 8px; radio-foco: 4px;
+            nombre: "Abrir " + root.dato.nombre + ", firmado con " + root.dato.metodo + ", " + root.dato.cuando;
+            background: self.encima ? Tema.hundido : transparent;
+            pulsado => { root.abrir(); }
+            changed con-foco => { if (self.con-foco) { root.enfocada(); } }
+            HorizontalLayout {
+                padding-left: 12px; padding-right: 12px; spacing: 18px;
+                VerticalLayout {
+                    horizontal-stretch: 1; alignment: center; spacing: 1px;
+                    Text { text: root.dato.nombre; color: Tema.texto; font-family: Tema.media; font-size: 16px; overflow: elide; }
+                    Text { text: root.angosta ? root.dato.cuando + " · " + root.dato.metodo : root.dato.carpeta; color: Tema.tenue; font-size: 13.5px; overflow: elide; }
+                }
+                if !root.angosta: Text { width: 132px; text: root.dato.cuando; color: Tema.tenue; font-size: 14.5px; vertical-alignment: center; }
+                if !root.angosta: Text { width: 52px; text: root.dato.metodo; color: Tema.tenue; font-size: 14.5px; vertical-alignment: center; }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            Icono {
+                nombre: "Mostrar en su carpeta " + root.dato.nombre;
+                trazo: "M2 4H7L9 6H16V14.5H2Z"; pulsado => { root.mostrar(); }
+                changed con-foco => { if (self.con-foco) { root.enfocada(); } }
+            }
+        }
+    }
+}
+
+component Ultimos inherits Rectangle {
+    property <bool> hay: Estado.recientes.length > 0;
+    background: Tema.panel;
+    VerticalLayout {
+        padding: 36px; padding-top: 54px; padding-bottom: 20px; spacing: 14px;
+        HorizontalLayout { padding-left: 12px; Titulo { text: root.hay ? "Lo último que firmaste" : "Tu aviso de firma"; } }
+        if root.hay: zona := Flickable {
+            vertical-stretch: 1; min-height: 80px; content-width: self.width; content-height: filas.preferred-height;
+            filas := VerticalLayout {
+                width: zona.width; alignment: start;
+                for d[i] in Estado.recientes: Fila {
+                    dato: d; angosta: zona.width < 560px; ultima: i == Estado.recientes.length - 1;
+                    abrir => { Estado.abrir-reciente(i); }
+                    mostrar => { Estado.mostrar-reciente(i); }
+                    // Con el teclado, la lista acompaña a la fila.
+                    enfocada => {
+                        if (self.y + zona.content-y < 0px) { zona.content-y = -self.y; }
+                        else if (self.y + self.height + zona.content-y > zona.height) { zona.content-y = zona.height - self.y - self.height; }
+                    }
+                }
+            }
+        }
+        if !root.hay: VerticalLayout {
+            vertical-stretch: 1; alignment: start; spacing: 22px; padding-left: 12px;
+            HorizontalLayout { alignment: start; Image { source: Estado.aviso-inicio; width: 319px; height: 115px; } }
+            Ayuda {
+                text: Estado.guardar-recientes ? "Cuando firmés un documento, va a aparecer acá para volver a abrirlo."
+                    : "La lista de documentos firmados está apagada.";
+            }
+        }
+        HorizontalLayout {
+            padding-left: 12px; spacing: 16px; alignment: space-between;
+            Casilla {
+                texto: "Guardar esta lista, solo en mi equipo"; marcada: Estado.guardar-recientes;
+                pulsado => { Estado.alternar-recientes(); }
+            }
+            if root.hay: Enlace { texto: "Borrar la lista"; pulsado => { Estado.borrar-recientes(); } }
+        }
+    }
+}
+
+export component Inicio inherits Rectangle {
+    public function enfocar() { abrir.enfocar(); }
+    HorizontalLayout {
+        // Con su lugar fijo, el ancho del panel no depende de sí mismo.
+        x: 0px; width: root.width;
+        abrir := Abrir { width: clamp(root.width * 0.33, 330px, 480px); }
+        Ultimos { horizontal-stretch: 1; }
     }
 }

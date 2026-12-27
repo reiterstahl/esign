@@ -1,5 +1,6 @@
 //! Firmar PDF con el teléfono, por medio del Agente GAUDI.
 
+use crate::recientes::{Metodo, fecha_local};
 use crate::app::{App, Hecho, con_app, en_la_ventana, partes};
 use crate::dialogos;
 use crate::formularios::{cedula, nombre_libre};
@@ -99,21 +100,9 @@ fn revisar_carpeta(s: &Sesion) -> R<Revision> {
     error.map_or(Ok(Revision::Pendiente), Err)
 }
 
-/// Fecha y hora de Costa Rica, que no usa horario de verano.
 fn hora_local(segundos: u64) -> String {
-    let local = segundos.saturating_sub(6 * 3600);
-    let (dias, resto) = (local / 86_400, local % 86_400);
-    // Días a fecha civil, con el año empezando en marzo.
-    let z = dias + 719_468;
-    let (era, dia_era) = (z / 146_097, z % 146_097);
-    let anio_era = (dia_era - dia_era / 1460 + dia_era / 36_524 - dia_era / 146_096) / 365;
-    let dia_anio = dia_era - (365 * anio_era + anio_era / 4 - anio_era / 100);
-    let mes = (5 * dia_anio + 2) / 153;
-    let dia = dia_anio - (153 * mes + 2) / 5 + 1;
-    let mes = if mes < 10 { mes + 3 } else { mes - 9 };
-    let anio = era * 400 + anio_era + u64::from(mes <= 2);
-    let (h, m, s) = (resto / 3600, resto / 60 % 60, resto % 60);
-    format!("{dia:02}/{mes:02}/{anio} {h:02}:{m:02}:{s:02} · Costa Rica")
+    let f = fecha_local(segundos);
+    format!("{:02}/{:02}/{} {:02}:{:02}:{:02} · Costa Rica", f.dia, f.mes, f.anio, f.hora, f.minuto, f.segundo)
 }
 
 impl App {
@@ -386,6 +375,7 @@ impl App {
 
     fn guardada(&mut self, destino: PathBuf, hora: u64, del_documento: bool) {
         let Some(s) = self.sesion.take() else { return };
+        self.anotar_firmado(&destino, Metodo::Gaudi);
         self.archivos[s.archivo].hecho = Some(Hecho::nuevo(destino));
         let mut notas = Vec::new();
         if s.conserva_etiquetas {

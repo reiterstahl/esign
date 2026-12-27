@@ -6,6 +6,7 @@ export component Pulsable inherits Rectangle {
     in property <bool> activo: true;
     in property <length> radio-foco: root.border-radius;
     in property <MouseCursor> cursor: pointer;
+    in property <color> color-foco: Tema.foco;
     out property <bool> encima: toque.has-hover;
     out property <bool> con-foco: teclas.has-focus && teclas.por-teclado;
     callback pulsado();
@@ -32,7 +33,7 @@ export component Pulsable inherits Rectangle {
     @children
     if root.con-foco: Rectangle {
         x: -4px; y: -4px; width: root.width + 8px; height: root.height + 8px;
-        border-radius: root.radio-foco + 4px; border-width: 3px; border-color: Tema.foco;
+        border-radius: root.radio-foco + 4px; border-width: 3px; border-color: root.color-foco;
     }
 }
 
@@ -66,6 +67,8 @@ export component Boton inherits Pulsable {
 export component Enlace inherits Pulsable {
     in property <string> texto;
     in property <TextHorizontalAlignment> alineado: center;
+    in property <color> tinta: Tema.tenue;
+    in property <color> tinta-viva: Tema.texto;
     nombre: root.texto;
     min-height: 36px;
     border-radius: 6px;
@@ -73,7 +76,7 @@ export component Enlace inherits Pulsable {
     HorizontalLayout {
         padding-left: root.alineado == TextHorizontalAlignment.left ? 0px : 8px; padding-right: 8px;
         letras := Text {
-            text: root.texto; color: root.encima ? Tema.texto : Tema.tenue; font-family: Tema.media;
+            text: root.texto; color: root.encima ? root.tinta-viva : root.tinta; font-family: Tema.media;
             horizontal-alignment: root.alineado; vertical-alignment: center; wrap: word-wrap;
         }
     }

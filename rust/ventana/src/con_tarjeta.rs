@@ -1,5 +1,6 @@
 //! Firmar uno o varios PDF con la tarjeta.
 
+use crate::recientes::Metodo;
 use crate::app::{App, AvisoElegido, Hecho, con_app, en_la_ventana};
 use crate::dialogos;
 use crate::formularios::nombre_libre;
@@ -263,7 +264,10 @@ impl App {
                 };
                 paso(0);
                 match firmar_uno(e, &leida, &pin, &|a| paso(if a == Avance::Sello { 1 } else { 2 })) {
-                    Ok(destino) => en_la_ventana(move |app| app.archivos[archivo].hecho = Some(Hecho::nuevo(destino))),
+                    Ok(destino) => en_la_ventana(move |app| {
+                        app.anotar_firmado(&destino, Metodo::Tarjeta);
+                        app.archivos[archivo].hecho = Some(Hecho::nuevo(destino));
+                    }),
                     Err(error) => {
                         fallo = Some((archivo, n, Fallo::de(error.as_ref())));
                         break;
