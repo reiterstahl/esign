@@ -1,4 +1,4 @@
-# El motor de eSign en Rust. Todavía no reemplaza a la aplicación.
+# El motor de eSign en Rust.
 [workspace]
 members = ["ventana"]
 

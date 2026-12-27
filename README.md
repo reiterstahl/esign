@@ -91,7 +91,7 @@ Desde eSign 1.0.2, un complemento de aviso personal aparece en **Elegí tu aviso
    | 💳 Tarjeta | Lector y controladores de [Soporte Firma Digital](https://edigital.soportefirmadigital.com/sfdj/index?lang=es). El portal pide la serie de la tarjeta. |
    | 📱 GAUDI | Agente GAUDI, disponible en el [sitio del Banco Central](https://www.bccr.fi.cr/cr/es/firma-digital/certificados-de-personas-fisicas.html). |
 
-2. **Descargá y abrí [`Instalar-eSign.exe`](https://github.com/reiterstahl/esign/releases/latest/download/Instalar-eSign.exe).** Incluye todo lo demás, prepara WebView2 si hace falta y agrega eSign al menú Inicio de tu cuenta.
+2. **Descargá y abrí [`Instalar-eSign.exe`](https://github.com/reiterstahl/esign/releases/latest/download/Instalar-eSign.exe).** Incluye todo lo demás y agrega eSign al menú Inicio de tu cuenta.
 
 Si el instalador no encuentra un controlador compatible ni el Agente GAUDI, te ofrece abrir el portal oficial. Después de instalar lo que falta, volvé a ejecutarlo.
 
@@ -101,11 +101,11 @@ En **Acerca de eSign** (el botón ⓘ de la barra), eSign consulta si hay una ve
 
 ### Si Microsoft Defender marca eSign
 
-En algunos equipos, Microsoft Defender marcó eSign 1.3.1 como `Trojan:Win32/Bearfoos.A!ml` y lo puso en cuarentena. **Es un falso positivo.** El `!ml` indica que lo marcó un modelo automático, no que encontró código malicioso. Le pasa a muchos programas libres sin firma de código, sobre todo a los empaquetados con PyInstaller, y cada versión nueva llega sin historial en Microsoft.
+En algunos equipos, Microsoft Defender marcó eSign 1.3.1 como `Trojan:Win32/Bearfoos.A!ml` y lo puso en cuarentena. **Es un falso positivo.** El `!ml` indica que lo marcó un modelo automático, no que encontró código malicioso. Le pasa a muchos programas libres sin firma de código, y cada versión nueva llega sin historial en Microsoft.
 
 - El archivo bloqueado era exactamente el que compila GitHub Actions desde el código de este repositorio, que podés revisar completo.
 - Se reportó a Microsoft como falso positivo.
-- Desde la **1.3.2**, eSign se compila de una forma que evita esa detección en las pruebas.
+- Desde la **2.0.0**, eSign para Windows es un programa nativo escrito en Rust y ya no usa PyInstaller, el empaquetador que comparten muchos programas marcados por error.
 
 Si te pasa:
 
@@ -254,44 +254,36 @@ Los datos quedan en tu cuenta: `%LOCALAPPDATA%\eSign` en Windows y `~/Library/Ap
 | `identidad.json` | Nombre e identificación de la última firma verificada con GAUDI |
 | `preferencias.json` | Diseño del aviso, tema y forma de firmar |
 | `mi-firma.png`, `mi-firma.json` | La imagen de **Mi firma** y su ubicación en el aviso, si la cargaste |
-| `instancia.lock`, `instancia.clave` | Evitan abrir eSign dos veces. En Windows, la clave permite pasarle PDF a la ventana abierta |
+| `instancia.lock`, `actualizacion.lock` | Evitan abrir eSign dos veces o actualizarlo dos veces a la vez |
 | `GAUDI\` | Copias de trabajo que eSign elimina al completar la firma. Al abrir eSign se barren las solicitudes de más de 24 horas. En Mac están en `~/eSign/GAUDI`, una carpeta que el Agente GAUDI puede ver. |
 | `actualizaciones.json` | Preferencia de actualizaciones automáticas (Windows) |
+| `actualizacion-verificada.json` | El manifiesto firmado de la versión descargada, que se comprueba otra vez antes de instalarla (Windows) |
 | `actualizaciones.log` | Errores al descargar actualizaciones (Windows) |
-| `webview\` | Perfil del navegador interno (WebView2) que dibuja la interfaz. Se conserva entre arranques para que eSign abra más rápido (Windows) |
 
 </details>
 
 ## Desarrollo
 
-### Tecnologías
-
-<div align="center">
-
-<img src="https://img.shields.io/badge/Python%203.11-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.11"> <img src="https://img.shields.io/badge/JavaScript-F7DF1E?style=for-the-badge&logo=javascript&logoColor=black" alt="JavaScript"> <img src="https://img.shields.io/badge/HTML5-E34F26?style=for-the-badge&logo=html5&logoColor=white" alt="HTML5"> <img src="https://img.shields.io/badge/CSS-663399?style=for-the-badge&logo=css&logoColor=white" alt="CSS"> <img src="https://img.shields.io/badge/C%23-512BD4?style=for-the-badge&logo=dotnet&logoColor=white" alt="C#"> <img src="https://img.shields.io/badge/PowerShell-2E5C9A?style=for-the-badge" alt="PowerShell">
-
-<img src="https://img.shields.io/badge/pyHanko-1F5138?style=for-the-badge" alt="pyHanko"> <img src="https://img.shields.io/badge/PDFium-4285F4?style=for-the-badge&logo=googlechrome&logoColor=white" alt="PDFium"> <img src="https://img.shields.io/badge/pywebview-2A6A4A?style=for-the-badge" alt="pywebview"> <img src="https://img.shields.io/badge/WebView2-0B7A75?style=for-the-badge" alt="WebView2"> <img src="https://img.shields.io/badge/WKWebView-555555?style=for-the-badge&logo=apple&logoColor=white" alt="WKWebView"> <img src="https://img.shields.io/badge/PKCS%2311-8A3B12?style=for-the-badge" alt="PKCS#11">
-
-<img src="https://img.shields.io/badge/Velopack-5B3CC4?style=for-the-badge" alt="Velopack"> <img src="https://img.shields.io/badge/PyInstaller-3F4A54?style=for-the-badge" alt="PyInstaller"> <img src="https://img.shields.io/badge/GitHub%20Actions-2088FF?style=for-the-badge&logo=githubactions&logoColor=white" alt="GitHub Actions">
-
-</div>
-
 ### Arquitectura
 
-La interfaz es una página local en WebView2 en Windows y en WKWebView en Mac. Llama a los métodos públicos de `Aplicacion`, y Python dibuja tanto las páginas como el aviso. Por eso lo que ves en pantalla es el mismo dibujo que queda en el PDF.
+Hay dos versiones de eSign con el mismo aspecto y las mismas reglas de firma:
+
+- **Windows:** un programa nativo en Rust, en [`rust/`](rust). La ventana usa Slint y las páginas las dibuja PDFium.
+- **Mac:** la versión en Python, con la interfaz web de [`web/`](web) en WKWebView. La versión en Rust también la va a reemplazar.
+
+La versión en Python además es el árbitro de las pruebas del motor en Rust: los avisos se comparan entre las dos, y pyHanko valida cada firma.
 
 ```mermaid
 flowchart TB
-    subgraph UI["Interfaz · WebView2 o WKWebView"]
-        web["web/<br>HTML, CSS y JavaScript"]
+    subgraph W["Windows · Rust"]
+        ventana["rust/ventana<br>interfaz y operaciones"]
+        motor["rust/src<br>avisos, PAdES, GAUDI y Office"]
     end
 
-    subgraph PY["Aplicación · Python"]
+    subgraph M["Mac · Python"]
+        web["web/<br>HTML, CSS y JavaScript"]
         app["firma_app.py<br>ventana y operaciones"]
-        visible["firma_visible.py<br>tarjeta y aviso visible"]
-        nucleo["firmar_pdf.py<br>firma PAdES"]
-        movil["firma_movil.py<br>preparación y comprobación"]
-        aviso["aviso_*.py<br>dibujo vectorial"]
+        nucleo["firma_*.py, aviso_*.py<br>avisos, PAdES y GAUDI"]
     end
 
     subgraph EXT["Firma digital de Costa Rica"]
@@ -300,55 +292,40 @@ flowchart TB
         gaudi["Agente GAUDI"]
     end
 
+    ventana --> motor
     web <-->|pywebview| app
-    app --> visible & nucleo & movil & aviso
-    visible --> aviso
-    movil --> aviso
-    visible --> tarjeta
-    nucleo --> tarjeta
-    nucleo --> tsa
-    movil --> gaudi
+    app --> nucleo
+    motor & nucleo --> tarjeta & tsa & gaudi
 ```
 
 | Ruta | Contenido |
 | --- | --- |
-| [`firma_app.py`](firma_app.py) | Ventana y métodos que usa la interfaz |
-| [`firmar_pdf.py`](firmar_pdf.py) | Firma con PKCS#11, sellos de tiempo y uso desde la terminal |
-| [`firma_visible.py`](firma_visible.py) | Detección de la tarjeta, datos del certificado y aviso dentro de la firma |
-| [`firma_movil.py`](firma_movil.py) | Preparación de la copia para GAUDI y comprobación de la respuesta |
-| [`firma_office.py`](firma_office.py) | Preparación y verificación de firmas nativas en Word, Excel y PowerPoint |
-| [`gaudi_etiquetas.py`](gaudi_etiquetas.py) | Reconoce la etiqueta que GAUDI añade a algunos PDF etiquetados |
-| [`aviso_dibujo.py`](aviso_dibujo.py), [`aviso_formas.py`](aviso_formas.py), [`aviso_pdf.py`](aviso_pdf.py) | Diseños, geometría y ubicación del aviso |
-| [`aviso_fractales.py`](aviso_fractales.py), [`aviso_cielo.py`](aviso_cielo.py) | Conjuntos de Mandelbrot y Julia, y posición de las estrellas |
+| [`rust/src/`](rust/src) | El motor: avisos vectoriales, tarjeta, sellos de tiempo, GAUDI y Office |
+| [`rust/ventana/`](rust/ventana) | La aplicación de Windows, su interfaz y las actualizaciones |
+| [`rust/pruebas/`](rust/pruebas) | Pruebas del motor y de la ventana, con árbitros independientes |
+| [`firma_app.py`](firma_app.py) | Ventana de la versión en Python y métodos que usa la interfaz |
+| [`firmar_pdf.py`](firmar_pdf.py), [`firma_visible.py`](firma_visible.py) | Firma con tarjeta, sellos de tiempo y uso desde la terminal |
+| [`firma_movil.py`](firma_movil.py), [`gaudi_etiquetas.py`](gaudi_etiquetas.py) | Preparación de la copia para GAUDI y comprobación de la respuesta |
+| [`firma_office.py`](firma_office.py) | Firmas nativas en Word, Excel y PowerPoint |
+| [`aviso_dibujo.py`](aviso_dibujo.py) y los demás `aviso_*.py` | Diseños, geometría y ubicación del aviso |
 | [`firma_propia.py`](firma_propia.py) | Limpieza, validación y guardado de la imagen de **Mi firma** |
-| [`datos/`](datos) | Estrellas y líneas de constelaciones del aviso Cielo |
-| [`plataforma.py`](plataforma.py) | Diferencias entre Windows y Mac: carpetas, controladores y avisos |
-| [`inicio_firma.py`](inicio_firma.py) | Entrada del ejecutable de Windows y actualizaciones |
-| [`inicio_macos.py`](inicio_macos.py) | Entrada de la app de Mac y aviso de versión nueva |
-| [`actualizaciones.py`](actualizaciones.py) | Canal firmado de Windows y consulta de versiones para Mac |
-| [`menu_windows.py`](menu_windows.py) | **Firmar con eSign** y **Abrir con** en el Explorador |
-| [`reenvio.py`](reenvio.py) | Pasa los PDF de un segundo arranque a la ventana abierta |
-| [`web/`](web) | Interfaz, logos y fuentes |
-| [`windows/`](windows) | Lanzador, instalador y empaquetado de Windows |
+| [`plataforma.py`](plataforma.py), [`inicio_macos.py`](inicio_macos.py) | Lo propio de Mac y la entrada de su aplicación |
+| [`datos/`](datos), [`web/`](web) | Estrellas del aviso Cielo, logos, fuentes e interfaz de Mac |
+| [`windows/`](windows) | Empaquetado, instalador y prueba de actualización de Windows |
 | [`macos/`](macos) | Lanzador, empaquetado del `.dmg` y diagnóstico de Mac |
 
 ### Abrir desde el código
 
-Necesitás Windows y Python 3.11 de 64 bits. Cloná el repositorio y abrí el lanzador, que prepara el entorno y abre eSign:
+En Windows necesitás [Rust](https://rustup.rs) y las herramientas de compilación de C++ de Visual Studio. La ventana busca `pdfium.dll` junto al ejecutable, y `empaquetar.ps1` la descarga y deja todo listo en `dist\eSign`:
 
 ```powershell
 git clone https://github.com/reiterstahl/esign.git
 cd esign
-.\windows\Abrir-eSign.cmd
+.\windows\empaquetar.ps1
+.\dist\eSign\eSign.exe .\documento.pdf
 ```
 
-Con el entorno listo también podés abrirla directamente. Los tres argumentos son opcionales:
-
-```powershell
-.\.venv\Scripts\python.exe .\firma_app.py .\documento.pdf --modulo C:\ruta\al\modulo.dll --depurar
-```
-
-`--modulo` indica otro controlador PKCS#11 y `--depurar` abre las herramientas de desarrollo. Sin `--modulo`, eSign busca Smart Card Middleware y SafeSign.
+En [`rust/README.md`](rust/README.md) está cómo compilarla desde Linux y correr sus pruebas.
 
 En Mac necesitás Python 3.11 para Apple Silicon. Abrí `macos/Abrir-eSign.command` con doble clic, o desde la terminal: prepara `.venv` la primera vez y los argumentos pasan a `firma_app.py`. Sin `--modulo`, busca el controlador de Idopte que instala «Usuarios MAC».
 
@@ -375,7 +352,7 @@ Elegí el certificado de **firma** de la tarjeta. Si la clave tiene otra etiquet
 <summary><b>Crear los paquetes</b></summary>
 <br>
 
-Con `.venv` preparado, el SDK de .NET y las herramientas de compilación de C++ de Visual Studio, que compilan el arranque de PyInstaller desde su código fuente:
+Con Rust, Python 3.11 y el SDK de .NET. Python solo descarga PDFium y reúne las licencias:
 
 ```powershell
 .\windows\empaquetar.ps1
@@ -406,14 +383,14 @@ Las versiones se eligen en `requirements.in` (y PyInstaller en `requirements-emp
 
 ```mermaid
 flowchart LR
-    v["Cambiar VERSION"] --> p["Push a main"]
+    v["Cambiar VERSION y<br>rust/ventana/Cargo.toml"] --> p["Push a main"]
     p --> ci["GitHub Actions<br>empaqueta y prueba"]
     ci --> r["GitHub Release"]
     r --> d["eSign la descarga<br>en segundo plano"]
     d --> a["Se aplica al<br>volver a abrir"]
 ```
 
-En cada push a `main`, GitHub Actions crea el ZIP portátil y el instalador, y prueba una actualización completa entre dos versiones. La publicación es manual. Adjuntá estos archivos de la misma compilación a un release:
+En cada push a `main`, GitHub Actions crea el ZIP portátil y el instalador, y prueba en un Windows limpio la actualización desde la 1.3.8 y entre dos versiones nuevas. La publicación es manual. Adjuntá estos archivos de la misma compilación a un release:
 
 - `Instalar-eSign.exe`
 - `releases.win.json`

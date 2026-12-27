@@ -7,11 +7,9 @@ $ErrorActionPreference = 'Stop'
 $raiz = Split-Path -Parent $PSScriptRoot
 Push-Location $raiz
 try {
-    $configuracion = Join-Path $Aplicacion '_internal/distribucion.json'
-    $Version = (Get-Content -LiteralPath $configuracion -Raw | ConvertFrom-Json).version
-    if ($Version -notmatch '^[0-9]+\.[0-9]+\.[0-9]+$') {
-        throw 'La aplicación empaquetada no tiene una versión válida.'
-    }
+    $Version = (Get-Content -LiteralPath VERSION -Raw).Trim()
+    $compilada = (Get-Item -LiteralPath (Join-Path $Aplicacion 'eSign.exe')).VersionInfo.ProductVersion
+    if ($compilada -ne $Version) { throw "eSign.exe es la $compilada y VERSION dice $Version." }
     $herramientas = Join-Path $raiz 'build/herramientas'
     $vpk = Join-Path $herramientas 'vpk.exe'
     if (!(Test-Path -LiteralPath $vpk)) {
@@ -21,7 +19,7 @@ try {
 
     $packId = 'Reiterstahl.eSign'
     & $vpk pack --packId $packId --packTitle 'eSign' --packVersion $Version --packDir $Aplicacion `
-        --mainExe eSign.exe --runtime win10-x64 --framework webview2 --icon windows/firma.ico --outputDir $Salida
+        --mainExe eSign.exe --runtime win10-x64 --icon windows/firma.ico --outputDir $Salida
     if ($LASTEXITCODE -ne 0) { throw 'Velopack no pudo generar el instalador.' }
 
     $setup = Join-Path (Resolve-Path -LiteralPath $Salida) "$packId-win-Setup.exe"

@@ -10,10 +10,35 @@ on:
 permissions:
   contents: read
 
+env:
+  CARGO_TERM_COLOR: never
+
 jobs:
+  probar:
+    runs-on: windows-2025
+    timeout-minutes: 45
+    env:
+      RUSTFLAGS: -C target-feature=+crt-static
+      AWS_LC_SYS_PREBUILT_NASM: '1'
+      # Acá importa compilar rápido: lo que se publica se compila en el otro trabajo.
+      CARGO_PROFILE_DEV_OPT_LEVEL: '0'
+      CARGO_PROFILE_DEV_DEBUG: 'false'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Instalar Rust
+        shell: powershell
+        run: rustup toolchain install 1.100.1 --profile minimal; rustup default 1.100.1
+      - name: Probar el motor y la ventana
+        shell: powershell
+        run: |
+          cargo test --manifest-path rust/Cargo.toml --locked --workspace --lib --config 'profile.dev.package."*".opt-level=0'
+          if ($LASTEXITCODE -ne 0) { throw 'Fallaron las pruebas.' }
+
   empaquetar:
     runs-on: windows-2025
-    timeout-minutes: 15
+    timeout-minutes: 60
     permissions:
       contents: read
       id-token: write
@@ -28,16 +53,11 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: '10.0.x'
-      - name: Comprobar el lanzador desde el código fuente
-        shell: cmd
-        run: call windows\Abrir-eSign.cmd --help
-      - name: Probar la recuperación de la tarjeta y las firmas de Office
+      - name: Instalar Rust
         shell: powershell
-        run: .\.venv\Scripts\python.exe -m unittest discover -s tests
+        run: rustup toolchain install 1.100.1 --profile minimal; rustup default 1.100.1
       - name: Empaquetar eSign
         shell: powershell
-        env:
-          ESIGN_UPDATE_SOURCE: https://github.com/reiterstahl/esign/releases/latest/download/
         run: .\windows\empaquetar.ps1
       - name: Revisar eSign.exe con Microsoft Defender
         # Informativo: el runner puede no tener la protección en la nube que usan las detecciones «!ml».
@@ -55,30 +75,21 @@ jobs:
           $extraido = Join-Path $env:RUNNER_TEMP 'eSign'
           Expand-Archive -LiteralPath dist/eSign-Windows.zip -DestinationPath $extraido
           $portatil = Join-Path $extraido 'eSign'
-          $exe = Join-Path $portatil 'eSign.exe'
           if ((Get-FileHash (Join-Path $portatil 'LICENSE.txt')).Hash -ne (Get-FileHash LICENSE).Hash) {
               throw 'El paquete debe incluir el texto de la licencia GPL.'
           }
-          foreach ($archivo in @(
-              '_internal/web/index.html',
-              '_internal/web/eSign-logo.svg',
-              '_internal/web/eSign-logo-oscuro.svg',
-              '_internal/web/eSign-icono.svg',
-              '_internal/certificados/raiz-nacional-cr.pem',
-              '_internal/datos/cielo.json',
-              '_internal/datos/LICENCIA-d3-celestial.txt'
-          )) {
-              if (!(Test-Path -LiteralPath (Join-Path $portatil $archivo))) {
-                  throw "El paquete no incluye $archivo."
-              }
+          foreach ($archivo in 'eSign.exe', 'pdfium.dll', 'LICENCIAS-DE-TERCEROS.txt') {
+              if (!(Test-Path -LiteralPath (Join-Path $portatil $archivo))) { throw "El paquete no incluye $archivo." }
           }
-          $proceso = Start-Process -FilePath $exe -ArgumentList '--help' -WorkingDirectory $extraido -PassThru
-          if (!$proceso.WaitForExit(15000)) {
-              $proceso.Kill()
-              throw 'eSign.exe no terminó la comprobación de arranque.'
-          }
-          if ($proceso.ExitCode -ne 0) {
-              throw "eSign.exe terminó con código $($proceso.ExitCode)."
+          # La compilación de pruebas acepta una autoridad de mentira: nunca se publica.
+          $contenido = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes((Join-Path $portatil 'eSign.exe')))
+          if ($contenido.Contains('ESIGN_PRUEBA_')) { throw 'El ejecutable es una compilación de pruebas.' }
+          $salida = Join-Path $env:RUNNER_TEMP 'version.txt'
+          $proceso = Start-Process -FilePath (Join-Path $portatil 'eSign.exe') -ArgumentList '--version' -RedirectStandardOutput $salida -PassThru -Wait
+          $version = (Get-Content -LiteralPath VERSION -Raw).Trim()
+          if ($proceso.ExitCode -ne 0 -or (Get-Content -LiteralPath $salida -Raw).Trim() -ne $version) { throw 'eSign.exe no informa la versión.' }
+          if (Get-ChildItem 'HKCU:\Software\Classes\SystemFileAssociations\.pdf\shell' -ErrorAction SilentlyContinue | Where-Object PSChildName -eq 'eSign.Firmar') {
+              throw 'La versión portátil no debe tocar el registro.'
           }
       - name: Crear Setup.exe con Velopack
         shell: powershell
@@ -94,23 +105,23 @@ jobs:
           if (Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'Reiterstahl.eSign/current/eSign.exe')) {
               throw 'Se instaló eSign sin cumplir el requisito.'
           }
-      - name: Verificar el canal público con la app empaquetada
-        shell: powershell
-        run: |
-          $canal = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP 'canal-publico') -Force
-          foreach ($archivo in 'releases.win.json', 'releases.win.json.sigstore.json') {
-              Invoke-WebRequest -UseBasicParsing -OutFile (Join-Path $canal $archivo) `
-                -Uri "https://github.com/reiterstahl/esign/releases/latest/download/$archivo"
-          }
-          $proceso = Start-Process -FilePath dist/eSign/eSign.exe -ArgumentList '--verificar-canal', $canal.FullName -PassThru -Wait
-          if ($proceso.ExitCode -ne 0) {
-              $registro = Join-Path $env:LOCALAPPDATA 'eSign\actualizaciones.log'
-              if (Test-Path -LiteralPath $registro) { Get-Content -LiteralPath $registro | Write-Output }
-              throw 'La app empaquetada no pudo verificar el canal público.'
-          }
-      - name: Probar el cambio automático de versión
+      - name: Probar el salto desde la 1.3.8, la ventana y las actualizaciones
         shell: powershell
         run: .\windows\probar-actualizacion.ps1
+      - name: Guardar las capturas de la ventana
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: capturas
+          path: dist/capturas
+      - name: Preparar Sigstore
+        if: github.repository == 'reiterstahl/esign' && github.ref == 'refs/heads/main'
+        shell: powershell
+        run: |
+          python -m venv .venv
+          # Versiones y hashes fijos: pip rechaza cualquier paquete que no coincida con el lockfile.
+          .\.venv\Scripts\python.exe -m pip install --disable-pip-version-check --require-hashes -r requirements-empaquetar.txt
+          if ($LASTEXITCODE -ne 0) { throw 'No se pudo instalar Sigstore.' }
       - name: Firmar el manifiesto del canal con Sigstore
         if: github.repository == 'reiterstahl/esign' && github.ref == 'refs/heads/main'
         shell: powershell

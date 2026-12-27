@@ -1,13 +1,12 @@
-# eSign en Rust, fase 2
+# eSign en Rust
 
-El motor completo de eSign y su ventana nativa. Todavía no reemplaza a la aplicación y no se publica.
+El motor de eSign y su ventana nativa. Desde la 2.0.0 es la aplicación de Windows; en Mac sigue la versión en Python.
 
 - `src/` es el motor: avisos vectoriales, firma con tarjeta, GAUDI y Office. Trae un programa de consola, `esign-motor`.
 - `ventana/` es la aplicación, `esign`. La interfaz está en `ventana/ui`, en Slint, y es la misma para Windows y macOS.
 
-La ventana hace lo mismo que la versión en Python: ver y recorrer el PDF, ubicar el aviso, Mi firma, lotes, tarjeta, GAUDI
-y Office. Instalada, recibe en una sola ventana los PDF del clic derecho. Falta para reemplazarla: las actualizaciones, con
-la firma del canal comprobada antes de instalar, y macOS. Los PDF cifrados se rechazan.
+Instalada, recibe en una sola ventana los PDF del clic derecho y se actualiza sola: comprueba la firma Sigstore del canal
+antes de descargar y otra vez antes de instalar (`ventana/src/actualizar.rs`). Los PDF cifrados se rechazan.
 
 ## Compilar y probar
 
@@ -21,7 +20,7 @@ pruebas/correr.sh firma --sinpe                           # con el sello de tiem
 pruebas/correr.sh gaudi                                   # copias y respuestas simuladas de GAUDI
 pruebas/correr.sh office                                  # documentos firmados con Apache POI
 pruebas/correr.sh visor                                   # páginas contra pypdfium2, píxel por píxel
-pruebas/correr.sh usar tarjeta                            # firma usando la ventana; también gaudi y office
+pruebas/correr.sh usar tarjeta                            # firma usando la ventana; también gaudi, office y acerca
 pruebas/ventana.sh target/programa                        # la usa en Wine y deja capturas en target/ventana
 ```
 

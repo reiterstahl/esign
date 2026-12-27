@@ -22,7 +22,7 @@ impl Pdf {
     pub fn abrir(bytes: Vec<u8>) -> R<Self> {
         let doc = Document::load_mem_with_options(&bytes, LoadOptions { strict: true, ..Default::default() })?;
         if doc.is_encrypted() || doc.was_encrypted() {
-            return falla("El PDF está protegido; el prototipo no firma archivos cifrados.");
+            return falla("El PDF está protegido o cifrado. Guardá una copia sin protección para poder firmarla.");
         }
         Ok(Self { bytes, doc })
     }
