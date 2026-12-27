@@ -21,6 +21,7 @@
 
 ## Qué hace
 
+- ⚡ **Abre en 0,2 segundos.** En Windows es un programa nativo, [casi 9 veces más rápido al abrir](#más-rápida-desde-la-20) que la versión anterior.
 - 💳 **Firma con tarjeta.** Detecta el lector y el certificado de firma. Solo tenés que ingresar el PIN.
 - 📱 **Firma con GAUDI.** Prepara la copia, abre el Agente GAUDI y comprueba el archivo cuando aprobás en el teléfono.
 - 🎨 **Aviso visible a tu gusto.** Hay doce diseños vectoriales en tres formatos, o podés usar la imagen de tu firma manuscrita. Los arrastrás y estirás sobre la página.
@@ -32,6 +33,18 @@
 <div align="center">
 <img src="docs/img/demo.webp" width="820" alt="Demostración: el aviso se arrastra por la página, cambia de formato al estirarlo y cambia de diseño desde el panel">
 </div>
+
+### Más rápida desde la 2.0
+
+En Windows, eSign 2.0 se reescribió en Rust. Así cambió la apertura en la misma PC:
+
+| | 1.3.8 | 2.0 | Mejora |
+| --- | ---: | ---: | --- |
+| Lista para usar | 1,70 s | **0,19 s** | casi 9 veces más rápido |
+| Memoria | 354 MB | **17 MB** | 95 % menos |
+| Instalador | 61 MB | **27 MB** | 55 % menos |
+
+<sub>Tiempo y memoria: mediana de 10 aperturas después de la primera, medidas desde afuera de la aplicación hasta que se ve la pantalla de inicio. En otro equipo los números cambian. El tiempo de firmar depende de la tarjeta, del sello de tiempo o de GAUDI, y no está incluido.</sub>
 
 ## Avisos de firma
 
