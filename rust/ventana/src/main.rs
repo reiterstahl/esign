@@ -9,8 +9,14 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 fn main() -> ExitCode {
+    #[cfg(windows)]
+    let carpeta_segura = esign_motor::sistema::no_buscar_dll_en_la_carpeta_actual();
     actualizar::al_arrancar();
     let carpeta = carpeta_datos();
+    #[cfg(windows)]
+    if let Err(e) = carpeta_segura {
+        actualizar::registrar(&carpeta, &format!("Las DLL se siguen buscando en la carpeta actual: {e}"));
+    }
     if let Some(codigo) = orden(&carpeta) {
         return codigo;
     }

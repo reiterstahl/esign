@@ -22,6 +22,15 @@ pub fn carpeta_datos() -> PathBuf {
     .join("eSign")
 }
 
+/// Windows también busca las DLL en la carpeta actual, que al abrir un PDF desde el Explorador es la del documento. Así, un
+/// controlador que cargue algo por su nombre no toma una DLL que alguien dejó en Descargas. Va antes de cargar nada.
+#[cfg(windows)]
+pub fn no_buscar_dll_en_la_carpeta_actual() -> R<()> {
+    use windows::Win32::System::LibraryLoader::SetDllDirectoryW;
+    // Vacío saca la carpeta actual. Nulo, en cambio, devuelve el orden de siempre.
+    Ok(unsafe { SetDllDirectoryW(windows::core::w!("")) }?)
+}
+
 /// En macOS tiene que ser visible, porque la persona arrastra la copia desde el Finder, y fuera de las carpetas que macOS
 /// protege con un permiso aparte.
 pub fn carpeta_gaudi() -> PathBuf {
@@ -411,4 +420,33 @@ mod pruebas {
         }
         fs::remove_dir_all(base).unwrap();
     }
+}
+
+/// La carpeta actual es de todo el proceso, así que la prueba se corre a sí misma aparte, parada donde está la DLL.
+#[cfg(all(windows, test))]
+#[test]
+fn no_carga_una_dll_de_la_carpeta_actual() {
+    use windows::Win32::Foundation::FreeLibrary;
+    use windows::Win32::System::LibraryLoader::LoadLibraryW;
+    use windows::core::w;
+    if std::env::var_os("ESIGN_PRUEBA_DLL").is_some() {
+        let cargar = || unsafe { LoadLibraryW(w!("esign-ajena.dll")) };
+        unsafe { FreeLibrary(cargar().expect("sin la protección tenía que cargarla")) }.unwrap();
+        no_buscar_dll_en_la_carpeta_actual().unwrap();
+        assert!(cargar().is_err(), "cargó la DLL de la carpeta actual");
+        return;
+    }
+    let carpeta = std::env::temp_dir().join(format!("esign-dll-{}", std::process::id()));
+    fs::create_dir_all(&carpeta).unwrap();
+    let sistema = PathBuf::from(std::env::var_os("SystemRoot").unwrap()).join("System32");
+    fs::copy(sistema.join("version.dll"), carpeta.join("esign-ajena.dll")).unwrap();
+    let salida = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "sistema::no_carga_una_dll_de_la_carpeta_actual"])
+        .current_dir(&carpeta)
+        .env("ESIGN_PRUEBA_DLL", "1")
+        .output()
+        .unwrap();
+    _ = fs::remove_dir_all(&carpeta);
+    let texto = String::from_utf8_lossy(&salida.stdout);
+    assert!(salida.status.success() && texto.contains("1 passed"), "{texto}");
 }

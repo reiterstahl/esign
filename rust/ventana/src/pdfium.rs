@@ -71,8 +71,17 @@ impl Pdfium {
         if !ruta.is_absolute() {
             return Err("La ruta del visor de PDF no está completa.".into());
         }
+        #[cfg(windows)]
+        let biblioteca: Library = {
+            use libloading::os::windows::{LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR, LOAD_LIBRARY_SEARCH_SYSTEM32, Library};
+            // La ruta completa elige PDFium. Los flags acotan dónde se buscan sus dependencias.
+            let busqueda = LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32;
+            unsafe { Library::load_with_flags(ruta, busqueda) }.map_err(error)?.into()
+        };
+        #[cfg(not(windows))]
+        let biblioteca = unsafe { Library::new(ruta) }.map_err(error)?;
         // Queda cargada hasta que el programa termina.
-        let biblioteca: &'static Library = Box::leak(Box::new(unsafe { Library::new(ruta) }.map_err(error)?));
+        let biblioteca = Box::leak(Box::new(biblioteca));
         let f = unsafe { Funciones::cargar(biblioteca) }.map_err(error)?;
         unsafe { (f.iniciar)() };
         Ok(Self { f: Rc::new(f), _un_solo_hilo: PhantomData })

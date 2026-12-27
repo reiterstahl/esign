@@ -82,18 +82,26 @@ pub fn escuchar(carpeta: &Path, entregar: impl Fn(Vec<PathBuf>) + Send + Sync + 
 #[cfg(windows)]
 mod canal {
     use sha2::{Digest, Sha256};
+    use std::ffi::OsString;
     use std::fs::File;
     use std::io;
-    use std::os::windows::io::FromRawHandle;
+    use std::os::windows::ffi::OsStringExt;
+    use std::os::windows::fs::OpenOptionsExt;
+    use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
     use std::path::Path;
     use std::sync::Arc;
-    use windows::Win32::Foundation::{ERROR_PIPE_CONNECTED, INVALID_HANDLE_VALUE};
-    use windows::Win32::Storage::FileSystem::{FILE_FLAG_FIRST_PIPE_INSTANCE, PIPE_ACCESS_DUPLEX};
+    use windows::Win32::Foundation::{ERROR_PIPE_CONNECTED, HANDLE, INVALID_HANDLE_VALUE};
+    use windows::Win32::Storage::FileSystem::{FILE_FLAG_FIRST_PIPE_INSTANCE, PIPE_ACCESS_DUPLEX, SECURITY_ANONYMOUS};
     use windows::Win32::System::Pipes::{
-        ConnectNamedPipe, CreateNamedPipeW, PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE, PIPE_UNLIMITED_INSTANCES,
+        ConnectNamedPipe, CreateNamedPipeW, GetNamedPipeClientProcessId, GetNamedPipeServerProcessId,
+        PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE, PIPE_UNLIMITED_INSTANCES,
+    };
+    use windows::Win32::System::Threading::{
+        GetCurrentProcess, OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
+        QueryFullProcessImageNameW,
     };
     use windows::Win32::UI::WindowsAndMessaging::AllowSetForegroundWindow;
-    use windows::core::HSTRING;
+    use windows::core::{HSTRING, PWSTR};
 
     /// Cada usuario tiene su carpeta de datos, y por eso su propio canal.
     fn nombre(carpeta: &Path) -> String {
@@ -102,14 +110,51 @@ mod canal {
         format!(r"\\.\pipe\eSign-ventana-{id}")
     }
 
-    pub fn conectar(carpeta: &Path) -> io::Result<File> {
-        const CUALQUIERA: u32 = u32::MAX;
-        // Quien abre el archivo es este proceso: le cede a la ventana el derecho de pasar al frente.
-        _ = unsafe { AllowSetForegroundWindow(CUALQUIERA) };
-        File::options().read(true).write(true).open(nombre(carpeta))
+    fn ejecutable(proceso: HANDLE) -> io::Result<OsString> {
+        let mut ruta = vec![0u16; 32768];
+        let mut largo = ruta.len() as u32;
+        unsafe { QueryFullProcessImageNameW(proceso, PROCESS_NAME_WIN32, PWSTR(ruta.as_mut_ptr()), &mut largo) }?;
+        Ok(OsString::from_wide(&ruta[..largo as usize]))
     }
 
-    /// Con los permisos normales de un canal, solo el mismo usuario y los administradores pueden escribir en él.
+    /// Antes de pasar o aceptar rutas, comparamos las rutas de los dos programas con la misma API.
+    fn comprobar_programa(pid: u32) -> io::Result<()> {
+        let proceso = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }?;
+        let proceso = unsafe { OwnedHandle::from_raw_handle(proceso.0) };
+        let otro = ejecutable(HANDLE(proceso.as_raw_handle()))?;
+        let propio = ejecutable(unsafe { GetCurrentProcess() })?;
+        if !propio.eq_ignore_ascii_case(&otro) {
+            return Err(io::ErrorKind::PermissionDenied.into());
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn solo_acepta_el_mismo_programa() {
+        use std::process::{Command, Stdio};
+        comprobar_programa(std::process::id()).unwrap();
+        let mut otro = Command::new(std::env::var_os("ComSpec").unwrap())
+            .args(["/D", "/Q"])
+            .stdin(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let resultado = comprobar_programa(otro.id());
+        drop(otro.stdin.take());
+        otro.wait().unwrap();
+        assert_eq!(resultado.unwrap_err().kind(), io::ErrorKind::PermissionDenied);
+    }
+
+    pub fn conectar(carpeta: &Path) -> io::Result<File> {
+        let canal =
+            File::options().read(true).write(true).security_qos_flags(SECURITY_ANONYMOUS.0).open(nombre(carpeta))?;
+        let mut pid = 0;
+        unsafe { GetNamedPipeServerProcessId(HANDLE(canal.as_raw_handle()), &mut pid) }?;
+        comprobar_programa(pid)?;
+        // Solo la ventana que recibe los archivos puede pasar al frente.
+        _ = unsafe { AllowSetForegroundWindow(pid) };
+        Ok(canal)
+    }
+
     fn crear(nombre: &HSTRING, primero: bool) -> io::Result<File> {
         let modo = if primero { PIPE_ACCESS_DUPLEX | FILE_FLAG_FIRST_PIPE_INSTANCE } else { PIPE_ACCESS_DUPLEX };
         let tipo = PIPE_TYPE_BYTE | PIPE_REJECT_REMOTE_CLIENTS;
@@ -121,17 +166,21 @@ mod canal {
     }
 
     pub fn escuchar(carpeta: &Path, atender: impl Fn(File) + Send + Sync + 'static) -> io::Result<()> {
-        use std::os::windows::io::AsRawHandle;
         let nombre = HSTRING::from(nombre(carpeta));
         let mut libre = crear(&nombre, true)?;
         let atender = Arc::new(atender);
         std::thread::spawn(move || {
             loop {
-                let conectado =
-                    unsafe { ConnectNamedPipe(windows::Win32::Foundation::HANDLE(libre.as_raw_handle()), None) };
+                let conectado = unsafe { ConnectNamedPipe(HANDLE(libre.as_raw_handle()), None) };
                 let Ok(siguiente) = crear(&nombre, false) else { return };
                 let conexion = std::mem::replace(&mut libre, siguiente);
                 if conectado.is_ok() || conectado.is_err_and(|e| e.code() == ERROR_PIPE_CONNECTED.to_hresult()) {
+                    let mut pid = 0;
+                    if unsafe { GetNamedPipeClientProcessId(HANDLE(conexion.as_raw_handle()), &mut pid) }.is_err()
+                        || comprobar_programa(pid).is_err()
+                    {
+                        continue;
+                    }
                     let atender = atender.clone();
                     // En su hilo: una conexión que no manda nada no frena a las demás.
                     std::thread::spawn(move || {
