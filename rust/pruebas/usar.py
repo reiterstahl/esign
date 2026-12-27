@@ -233,7 +233,8 @@ def con_tarjeta():
 # --- GAUDI ---
 
 def con_gaudi():
-    import gaudi
+    de_la_tarjeta = comun.persona
+    import gaudi  # Cambia por quién responde el servidor.
 
     def flujo(autor, revisar):
         def probar():
@@ -275,6 +276,7 @@ def con_gaudi():
 
     caso("firma con GAUDI y guarda la identidad", flujo(gaudi.movil, buena))
     caso("no guarda la firma de otra persona", flujo(gaudi.ajeno, ajena))
+    comun.persona = de_la_tarjeta
 
 
 # --- Office ---
