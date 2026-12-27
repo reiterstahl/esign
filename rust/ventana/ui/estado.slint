@@ -1,6 +1,6 @@
 export enum Pantalla { inicio, editor, tarjeta, gaudi, pasos, lote-listo }
 
-export enum Dialogo { ninguno, acerca, acceso-gaudi, mi-firma, office }
+export enum Dialogo { ninguno, acerca, acceso-gaudi, mi-firma, office, red-local, requisitos }
 
 // 0 listo, 1 en curso, 2 pendiente, 3 requiere revisión.
 export struct PasoDeFirma { nombre: string, detalle: string, situacion: int }
@@ -21,6 +21,7 @@ export global Estado {
     in property <image> aviso-inicio;
     in property <string> estado-tarjeta: "Buscando la tarjeta…";
     in property <bool> puede-buscar-tarjeta;
+    in property <string> texto-buscar-tarjeta: "Buscar de nuevo";
     in property <string> error-inicio;
     in property <[Reciente]> recientes;
     in property <bool> guardar-recientes: true;
@@ -113,6 +114,7 @@ export global Estado {
     callback firmar-con-tarjeta();
     callback volver-a-detectar();
     callback ir-a-soporte();
+    callback ir-a-gaudi();
 
     // GAUDI
     in property <[string]> tipos;
@@ -169,6 +171,9 @@ export global Estado {
 
     // Actualizaciones
     in property <bool> puede-actualizar;
+    // En macOS solo se avisa: la persona baja la versión nueva.
+    in property <bool> solo-avisa;
+    in property <bool> hay-novedad;
     in property <bool> automaticas;
     in property <bool> buscando;
     in property <bool> descargando;

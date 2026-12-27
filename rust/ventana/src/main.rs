@@ -20,8 +20,9 @@ fn main() -> ExitCode {
         // El otro proceso puede estar en otra carpeta.
         .map(|r| std::path::absolute(&r).unwrap_or(r))
         .collect();
-    // La versión portátil no se cruza con la instalada.
-    let cerrojo = match instancia::instalada().map(|_| instancia::tomar(&carpeta, "instancia.lock")) {
+    // La versión portátil de Windows no se cruza con la instalada. En macOS hay una sola.
+    let unica = cfg!(target_os = "macos") || instancia::instalada().is_some();
+    let cerrojo = match unica.then(|| instancia::tomar(&carpeta, "instancia.lock")) {
         Some(Ok(None)) => return pasar(&carpeta, &archivos),
         Some(Ok(cerrojo)) => cerrojo,
         _ => None,

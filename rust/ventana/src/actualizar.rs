@@ -146,6 +146,17 @@ pub fn registrar(carpeta: &Path, mensaje: &str) {
 
 pub use instalada::{Canal, al_arrancar};
 
+/// En macOS eSign no se actualiza solo: mira el último release y, si trae el `.dmg`, ofrece su página.
+#[cfg(any(target_os = "macos", test))]
+fn hay_dmg_mas_nuevo(release: &[u8], actual: &str) -> R<bool> {
+    let release: Value = serde_json::from_slice(release)?;
+    let anunciada = release["tag_name"].as_str().and_then(|t| t.strip_prefix('v')).ok_or("El release no tiene versión.")?;
+    let nueva = es_mas_nueva(anunciada, actual)?;
+    let publicada = release["draft"] != true && release["prerelease"] != true;
+    let con_dmg = release["assets"].as_array().is_some_and(|a| a.iter().any(|a| a["name"] == "eSign-macOS.dmg"));
+    Ok(nueva && publicada && con_dmg)
+}
+
 /// Fuera de Windows eSign no se actualiza solo.
 #[cfg(not(windows))]
 mod instalada {
@@ -154,22 +165,24 @@ mod instalada {
 
     pub fn al_arrancar() {}
 
-    /// Solo existe en la compilación de pruebas, que muestra los estados sin instalar nada.
+    /// Con un estado, el que muestra la compilación de pruebas sin consultar ni instalar nada.
     #[derive(Clone)]
-    pub struct Canal(Estado);
+    pub struct Canal(Option<Estado>);
 
     impl Canal {
         pub fn abrir(_: &Path) -> Option<Self> {
-            match crate::mundo::actualizacion()?.as_str() {
-                "disponible" => Some(Self(Estado::Disponible)),
-                "error" => Some(Self(Estado::Error)),
-                _ => Some(Self(Estado::AlDia)),
-            }
+            let prueba = crate::mundo::actualizacion().map(|e| match e.as_str() {
+                "disponible" => Estado::Disponible,
+                "error" => Estado::Error,
+                _ => Estado::AlDia,
+            });
+            (prueba.is_some() || cfg!(target_os = "macos")).then_some(Self(prueba))
         }
 
         pub fn buscar(&self, modo: Modo, avance: impl Fn(u8) + Send + 'static) -> Estado {
-            if modo == Modo::Consultar || self.0 != Estado::Disponible {
-                return self.0;
+            let Some(estado) = self.0 else { return consultar() };
+            if modo == Modo::Consultar || estado != Estado::Disponible || crate::mundo::en_mac() {
+                return estado;
             }
             for p in (0..=100).step_by(20) {
                 avance(p);
@@ -179,6 +192,30 @@ mod instalada {
         }
 
         pub fn instalar(&self, _: &[PathBuf]) {}
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    fn consultar() -> Estado {
+        Estado::SinCanal
+    }
+
+    #[cfg(target_os = "macos")]
+    fn consultar() -> Estado {
+        const ULTIMO: &str = "https://api.github.com/repos/reiterstahl/esign/releases/latest";
+        let mirar = || -> super::R<bool> {
+            let config = ureq::config::Config::builder()
+                .https_only(true)
+                .timeout_global(Some(std::time::Duration::from_secs(20)))
+                .build();
+            let pedido = ureq::Agent::new_with_config(config).get(ULTIMO);
+            let mut r = pedido.header("Accept", "application/vnd.github+json").header("User-Agent", "eSign").call()?;
+            super::hay_dmg_mas_nuevo(&r.body_mut().with_config().limit(1024 * 1024).read_to_vec()?, env!("CARGO_PKG_VERSION"))
+        };
+        match mirar() {
+            Ok(true) => Estado::Disponible,
+            Ok(false) => Estado::AlDia,
+            Err(_) => Estado::Error,
+        }
     }
 }
 
@@ -349,6 +386,20 @@ mod pruebas {
     // El manifiesto real de la 1.3.8, con su firma.
     const M: &[u8] = include_bytes!("../../pruebas/canal/releases.win.json");
     const F: &[u8] = include_bytes!("../../pruebas/canal/releases.win.json.sigstore.json");
+
+    #[test]
+    fn avisa_en_macos_solo_si_hay_dmg() {
+        let release = |cambio: &str| {
+            let base = r#"{"tag_name":"v2.1.0","draft":false,"prerelease":false,"assets":[{"name":"eSign-macOS.dmg"}]}"#;
+            let (antes, despues) = cambio.split_once("=>").unwrap_or(("", ""));
+            hay_dmg_mas_nuevo(base.replacen(antes, despues, 1).as_bytes(), "2.0.1")
+        };
+        assert!(release("").unwrap());
+        for no in ["v2.1.0=>v2.0.1", "v2.1.0=>v1.9.9", "\"prerelease\":false=>\"prerelease\":true", "eSign-macOS.dmg=>otro.zip"] {
+            assert!(!release(no).unwrap(), "{no}");
+        }
+        assert!(release("v2.1.0=>nueva").is_err());
+    }
 
     #[test]
     fn acepta_el_canal_publicado() {

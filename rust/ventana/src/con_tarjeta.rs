@@ -4,8 +4,8 @@ use crate::recientes::Metodo;
 use crate::app::{App, AvisoElegido, Hecho, con_app, en_la_ventana};
 use crate::dialogos;
 use crate::formularios::nombre_libre;
-use crate::interfaz::Pantalla;
-use crate::mundo;
+use crate::interfaz::{Dialogo, Pantalla};
+use crate::{guardado, mundo};
 use esign_motor::firmar::{self, Avance, AvisoEnPagina, Etapas, Opciones};
 use esign_motor::pagina::Recuadro;
 use esign_motor::persona::{Persona, cadena};
@@ -16,6 +16,9 @@ use slint::ComponentHandle;
 use std::path::PathBuf;
 use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
+
+/// Qué explicaciones ya vio la persona.
+const AVISOS: &str = "avisos.json";
 
 /// El controlador no admite dos usos a la vez.
 static LECTOR: Mutex<()> = Mutex::new(());
@@ -129,9 +132,46 @@ fn firmar_uno(e: &Encargo, leida: &Leida, pin: &str, avance: &dyn Fn(Avance)) ->
 }
 
 impl App {
+    /// Al abrir. En macOS cargar el controlador puede hacer que el sistema pida permiso para usar la red local: ahí la
+    /// tarjeta se busca recién cuando la persona la elige.
+    pub fn primera_busqueda(&mut self) {
+        if !mundo::en_mac() {
+            return self.buscar_tarjeta();
+        }
+        self.ver(|_, e| {
+            e.set_estado_tarjeta("La tarjeta se busca cuando elegís firmar con ella.".into());
+            e.set_texto_buscar_tarjeta("Buscar ahora".into());
+            e.set_puede_buscar_tarjeta(true);
+        });
+        if !mundo::hay_con_que_firmar() {
+            self.abrir_dialogo(Dialogo::Requisitos);
+        }
+    }
+
+    /// La primera vez explica en macOS el pedido de red local. Al cerrar la explicación sigue con `despues`.
+    fn falta_explicar(&mut self, despues: fn(&mut App)) -> bool {
+        let falta = mundo::en_mac() && guardado::leer(&self.carpeta.join(AVISOS))["redLocal"] != true;
+        if falta {
+            self.al_explicar = Some(despues);
+            self.abrir_dialogo(Dialogo::RedLocal);
+        }
+        falta
+    }
+
+    pub fn red_local_explicada(&mut self) {
+        let Some(seguir) = self.al_explicar.take() else { return };
+        // Si no se puede guardar, se vuelve a explicar la próxima vez.
+        _ = guardado::guardar(&self.carpeta.join(AVISOS), &serde_json::json!({ "redLocal": true }));
+        seguir(self);
+    }
+
     pub fn buscar_tarjeta(&mut self) {
+        if self.falta_explicar(App::buscar_tarjeta) {
+            return;
+        }
         self.ver(|_, e| {
             e.set_estado_tarjeta("Buscando la tarjeta…".into());
+            e.set_texto_buscar_tarjeta("Buscar de nuevo".into());
             e.set_puede_buscar_tarjeta(false);
         });
         std::thread::spawn(|| {
@@ -164,6 +204,9 @@ impl App {
 
     /// Lee la tarjeta y pasa a pedir el PIN.
     pub fn continuar_con_tarjeta(&mut self) {
+        if self.falta_explicar(App::continuar_con_tarjeta) {
+            return;
+        }
         self.ocupar(Some("Leyendo la tarjeta…"));
         std::thread::spawn(|| {
             let leida = leer();

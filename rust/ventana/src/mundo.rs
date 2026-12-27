@@ -17,6 +17,21 @@ fn de_prueba(_: &str) -> Option<String> {
     None
 }
 
+/// Si eSign se comporta como en macOS. Las pruebas de Linux también lo revisan.
+pub fn en_mac() -> bool {
+    cfg!(target_os = "macos") || de_prueba("MAC").is_some()
+}
+
+/// Si está el software oficial con que se firma en macOS.
+pub fn hay_con_que_firmar() -> bool {
+    let tarjeta = modulo().map_or_else(esign_motor::tarjeta::controladores, |m| vec![m]).iter().any(|r| r.is_file());
+    #[cfg(target_os = "macos")]
+    let gaudi = crate::mac::agente_instalado();
+    #[cfg(not(target_os = "macos"))]
+    let gaudi = false;
+    tarjeta || gaudi
+}
+
 pub fn modulo() -> Option<PathBuf> {
     de_prueba("MODULO").map(PathBuf::from)
 }

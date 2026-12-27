@@ -12,6 +12,8 @@ pub mod formularios;
 pub mod guardado;
 pub mod instancia;
 pub mod lugar;
+#[cfg(target_os = "macos")]
+mod mac;
 pub mod menu;
 pub mod mi_firma;
 pub mod mundo;

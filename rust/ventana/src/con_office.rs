@@ -300,7 +300,7 @@ fn elegir_firmado() {
 
 pub fn conectar(e: &Estado) {
     // En macOS todavía no se probó con el Agente GAUDI.
-    e.set_con_office(!cfg!(target_os = "macos"));
+    e.set_con_office(!mundo::en_mac());
     e.on_abrir_office(|| con_app(App::abrir_office));
     e.on_office_elegir(|| slint::Timer::single_shot(Duration::ZERO, elegir));
     e.on_office_enviar(|| con_app(App::enviar_office));

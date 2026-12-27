@@ -28,12 +28,14 @@ from pyhanko.pdf_utils.incremental_writer import IncrementalPdfFileWriter
 from pyhanko.sign.timestamps.dummy_client import DummyTimeStamper
 from pyhanko_certvalidator.registry import SimpleCertificateStore
 
-RAIZ_REPO = Path("/src")
+RAIZ_REPO = Path(__file__).resolve().parents[2]
+# En Docker, `target` está en /salida. En una Mac se usa el del repositorio.
+COMPILADO = Path("/salida") if Path("/salida").is_dir() else RAIZ_REPO / "rust" / "target"
 sys.path[:0] = [str(RAIZ_REPO), str(RAIZ_REPO / "tests")]
 from test_tabla_con_huecos import pdf_de_prueba  # noqa: E402
 
-SALIDA = Path("/salida/firmados")
-MODULO = "/usr/lib/softhsm/libsofthsm2.so"
+SALIDA = COMPILADO / "firmados"
+MODULO = next(r for r in ("/usr/lib/softhsm/libsofthsm2.so", "/opt/homebrew/lib/softhsm/libsofthsm2.so") if Path(r).is_file())
 PIN = "123456"
 AHORA = datetime.now(timezone.utc)
 T = Path(mkdtemp())
@@ -274,7 +276,7 @@ def con_agente(original, firmar, raiz_=raiz, espera=30):
     (casa / "eSign" / "identidad.json").write_text(json.dumps(
         {"nombre": "Andrea Muñoz Vega", "identificacion": "1-0123-0456", "tipo": "Cédula"}))
     (T / "raiz-agente.pem").write_bytes(raiz_.cert.public_bytes(ser.Encoding.PEM))
-    p = subprocess.Popen(["/salida/debug/esign-motor", "gaudi", origen, "--raiz", T / "raiz-agente.pem", "--red-local"],
+    p = subprocess.Popen([COMPILADO / "debug" / "esign-motor", "gaudi", origen, "--raiz", T / "raiz-agente.pem", "--red-local"],
                          env={**os.environ, "XDG_DATA_HOME": str(casa)}, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     limite, copias = monotonic() + espera, []
     while not copias and p.poll() is None and monotonic() < limite:

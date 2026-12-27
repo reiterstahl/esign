@@ -1,4 +1,4 @@
-"""Usa la ventana de Linux como una persona, con una tarjeta y un GAUDI de mentira, y revisa lo que quedó firmado."""
+"""Usa la ventana como una persona, en Linux o en una Mac, con una tarjeta y un GAUDI de mentira, y revisa lo que quedó firmado."""
 
 from io import BytesIO
 import json
@@ -13,20 +13,27 @@ from PIL import Image
 import pypdfium2_raw
 
 import comun
-from comun import BASE, MODULO, PIN, T, caso, modo, pdf_de_prueba, raiz, terminar
+from comun import BASE, COMPILADO, MODULO, PIN, T, caso, modo, pdf_de_prueba, raiz, terminar
 
-FOTOS = Path("/salida/ventana")
+MAC = sys.platform == "darwin"
+if MAC:
+    import manos_mac
+FOTOS = COMPILADO / "ventana"
 FOTOS.mkdir(exist_ok=True)
 PANTALLA = f":{20 + os.getpid() % 50}"
 CASA, PROGRAMA = T / "casa", T / "programa"
 PROGRAMA.mkdir()
-shutil.copy("/salida/debug/esign", PROGRAMA)
-shutil.copy(next(Path(pypdfium2_raw.__file__).parent.glob("libpdfium.*")), PROGRAMA / "libpdfium.so")
-ENTORNO = {**os.environ, "DISPLAY": PANTALLA, "XDG_DATA_HOME": str(CASA), "ESIGN_PRUEBA_MODULO": MODULO,
+shutil.copy(COMPILADO / "debug" / "esign", PROGRAMA)
+shutil.copy(next(Path(pypdfium2_raw.__file__).parent.glob("libpdfium.*")), PROGRAMA)
+# Dónde guarda eSign sus datos y las copias para GAUDI.
+DATOS = CASA / "Library" / "Application Support" / "eSign" if MAC else CASA / "eSign"
+PARA_GAUDI = CASA / "eSign" / "GAUDI"
+ENTORNO = {**os.environ, "DISPLAY": PANTALLA, "HOME" if MAC else "XDG_DATA_HOME": str(CASA), "ESIGN_PRUEBA_MODULO": MODULO,
            "ESIGN_PRUEBA_TSA": f"{BASE}/tsa", "ESIGN_PRUEBA_RAIZ": str(T / "raiz.pem")}
 ENTORNO.pop("WAYLAND_DISPLAY", None)
-subprocess.Popen(["Xvfb", PANTALLA, "-screen", "0", "1280x860x24"], stderr=subprocess.DEVNULL)
-sleep(1)
+if not MAC:
+    subprocess.Popen(["Xvfb", PANTALLA, "-screen", "0", "1280x860x24"], stderr=subprocess.DEVNULL)
+    sleep(1)
 
 
 def x(*orden):
@@ -40,7 +47,7 @@ def esperar(que, condicion, limite=20):
         if r := condicion():
             return r
         sleep(0.05)
-    foto(f"fallo-{sys.argv[1]}")
+    foto("fallo-" + "-".join(sys.argv[1:]))
     raise AssertionError(f"no llegó: {que}")
 
 
@@ -56,6 +63,8 @@ def enfocar(ventana):
 
 
 def foto(nombre):
+    if MAC:
+        return manos_mac.foto(FOTOS / f"usar-{nombre}.png")
     subprocess.run(["import", "-window", "root", FOTOS / f"usar-{nombre}.png"], env=ENTORNO, capture_output=True)
     # La captura le quita el teclado a la ventana.
     if ventana := x("search", "--name", "^eSign"):
@@ -63,17 +72,21 @@ def foto(nombre):
 
 
 def clic(donde, espera=0.35):
-    x("mousemove", *donde, "click", 1)
+    if MAC:
+        manos_mac.clic(Ventana.origen[0] + donde[0], Ventana.origen[1] + donde[1])
+    else:
+        x("mousemove", *donde, "click", 1)
     sleep(espera)
 
 
 def escribir(texto):
-    x("type", "--delay", 12, texto)
+    manos_mac.escribir(texto) if MAC else x("type", "--delay", 12, texto)
     sleep(0.15)
 
 
 def tecla(*cuales):
-    x("key", *cuales)
+    for cual in cuales:
+        manos_mac.tecla(cual) if MAC else x("key", cual)
     sleep(0.15)
 
 
@@ -83,17 +96,26 @@ ABAJO, OFFICE = (1111, 803), (979, 30)
 
 
 class Ventana:
+    origen = (0, 0)
+
     def __init__(self, *archivos, **entorno):
         self.errores = (T / "errores.txt").open("w+")
         self.p = subprocess.Popen([PROGRAMA / "esign", *archivos], env={**ENTORNO, **entorno}, stderr=self.errores)
         try:
-            self.id = esperar("la ventana", lambda: x("search", "--name", "^eSign"))
+            self.id = esperar("la ventana", lambda: manos_mac.ventana(self.p.pid) if MAC else x("search", "--name", "^eSign"))
         except AssertionError as e:
             estado = self.p.poll()
-            hilos = [h.joinpath("wchan").read_text() for h in Path(f"/proc/{self.p.pid}/task").glob("*")] if estado is None else []
+            hilos = [] if MAC or estado is not None else [h.joinpath("wchan").read_text() for h in Path(f"/proc/{self.p.pid}/task").glob("*")]
             self.p.kill()
             self.errores.seek(0)
             raise AssertionError(f"{e}; salida {estado}, hilos {hilos}, dijo: {self.errores.read()[-600:]}") from None
+        if MAC:
+            sleep(1.5)
+            cuadro = manos_mac.ventana(self.p.pid)
+            # Las coordenadas de acá abajo son del contenido, que mide 1280 × 860: el resto es la barra de título.
+            Ventana.origen = (cuadro[0], cuadro[1] + cuadro[3] - 860)
+            assert cuadro[2] == 1280 and cuadro[3] >= 860, f"la ventana es {cuadro} en una pantalla de {manos_mac.pantalla()}"
+            return
         x("windowmove", self.id, 0, 0)
         enfocar(self.id)
         sleep(1.5)
@@ -103,7 +125,7 @@ class Ventana:
 
     def __exit__(self, tipo, *_):
         if tipo:
-            foto(f"fallo-{sys.argv[1]}")
+            foto("fallo-" + "-".join(sys.argv[1:]))
         self.p.kill()
         self.p.wait()
         self.errores.seek(0)
@@ -128,14 +150,14 @@ def firmado(origen, sufijo="-firmado"):
 
 
 def con_identidad():
-    (CASA / "eSign").mkdir(parents=True, exist_ok=True)
-    (CASA / "eSign" / "identidad.json").write_text(json.dumps(
+    DATOS.mkdir(parents=True, exist_ok=True)
+    (DATOS / "identidad.json").write_text(json.dumps(
         {"nombre": "Andrea Muñoz Vega", "identificacion": "1-0123-0456", "tipo": "Cédula"}))
 
 
 def copia_para_gaudi(extension, vistas=()):
     def nueva():
-        return next((c for c in (CASA / "eSign" / "GAUDI").rglob(f"*{extension}") if c not in vistas and c.stat().st_size), None)
+        return next((c for c in PARA_GAUDI.rglob(f"*{extension}") if c not in vistas and c.stat().st_size), None)
     return esperar("la copia para GAUDI", nueva)
 
 
@@ -232,7 +254,7 @@ def con_gaudi():
         sleep(1.5)
         foto("gaudi-lista")
         assert not copia.exists(), "quedó la copia"
-        guardada = json.loads((CASA / "eSign" / "identidad.json").read_text())
+        guardada = json.loads((DATOS / "identidad.json").read_text())
         assert guardada["identificacion"] == "1-0123-0456", guardada
 
     def ajena(origen, copia, _):
@@ -280,7 +302,7 @@ def con_office():
 
 def con_acerca():
     ACERCA, AUTOMATICAS, BOTON = (1056, 30), (600, 448), (560, 531)
-    preferencia = CASA / "eSign" / "actualizaciones.json"
+    preferencia = DATOS / "actualizaciones.json"
 
     def descargar():
         with Ventana(documento("nota.pdf"), ESIGN_PRUEBA_ACTUALIZACION="disponible") as v:
@@ -310,7 +332,7 @@ def con_acerca():
 # --- Lo último que firmaste ---
 
 def con_inicio():
-    ARCHIVO = CASA / "eSign" / "recientes.json"
+    ARCHIVO = DATOS / "recientes.json"
     abiertos = T / "abiertos.txt"
     (T / "bin").mkdir()
     (T / "bin" / "xdg-open").write_text(f'#!/bin/sh\necho "$1" >> {abiertos}\n')
@@ -332,15 +354,15 @@ def con_inicio():
     def vacio():
         documento("nota.pdf")
         for tema in ("claro", "oscuro"):
-            (CASA / "eSign").mkdir(parents=True, exist_ok=True)
-            (CASA / "eSign" / "preferencias.json").write_text(json.dumps({"tema": tema}))
+            DATOS.mkdir(parents=True, exist_ok=True)
+            (DATOS / "preferencias.json").write_text(json.dumps({"tema": tema}))
             with Ventana():
                 foto(f"inicio-vacio-{tema}")
 
     def lista():
         origen = preparar(30)
         for tema in ("oscuro", "claro"):
-            (CASA / "eSign" / "preferencias.json").write_text(json.dumps({"tema": tema}))
+            (DATOS / "preferencias.json").write_text(json.dumps({"tema": tema}))
             with Ventana(**con_visor) as v:
                 foto(f"inicio-lista-{tema}")
                 x("windowsize", v.id, 820, 620)
@@ -369,8 +391,58 @@ def con_inicio():
             assert uno["metodo"] == "tarjeta" and uno["ruta"].endswith("contrato-firmado.pdf"), uno
 
     caso("pantalla vacía", vacio)
-    caso("abre los recientes y avisa si uno ya no está", lista)
+    if not MAC:  # Usa un `xdg-open` de mentira.
+        caso("abre los recientes y avisa si uno ya no está", lista)
     caso("anota lo que se firma", anotado)
+
+
+# --- Lo que solo pasa en macOS ---
+
+def con_mac():
+    AVISOS = DATOS / "avisos.json"
+    en_mac = {"ESIGN_PRUEBA_MAC": "1", "ESIGN_PRUEBA_ACTUALIZACION": "disponible"}
+
+    def tarjeta():
+        origen = documento("contrato.pdf")
+        with Ventana(**en_mac):
+            foto("mac-inicio")
+            assert not AVISOS.exists()
+        with Ventana(origen, **en_mac):
+            clic(CONTINUAR, 1)
+            foto("mac-red-local")
+            assert not AVISOS.exists(), "buscó la tarjeta sin explicar antes"
+            tecla("Escape")
+            esperar("recordar la explicación", lambda: AVISOS.exists() and json.loads(AVISOS.read_text()) == {"redLocal": True})
+            sleep(1.5)
+            foto("mac-pin")
+            escribir(PIN)
+            tecla("Return")
+            firmado(origen)
+        otro = origen.with_name("otro.pdf")
+        otro.write_bytes(origen.read_bytes())
+        (origen.with_name("otro-firmado.pdf")).unlink(missing_ok=True)
+        with Ventana(otro, **en_mac):
+            clic(CONTINUAR, 1.5)
+            escribir(PIN)
+            tecla("Return")
+            firmado(otro)
+
+    def avisos():
+        documento("nota.pdf")
+        with Ventana(**en_mac):
+            clic((1190, 30), 0.8)
+            foto("mac-acerca")
+            tecla("Escape")
+            sleep(0.4)
+            foto("mac-novedad")
+        with Ventana(**{**en_mac, "ESIGN_PRUEBA_MODULO": "/no/esta.so"}):
+            foto("mac-requisitos")
+        with Ventana(documento("carta.pdf"), **en_mac):
+            clic(GAUDI, 0.8)
+            foto("mac-gaudi")
+
+    caso("explica la red local una sola vez, antes de buscar la tarjeta", tarjeta)
+    caso("avisa la versión nueva y el software que falta", avisos)
 
 
 # --- Monitores chicos ---
@@ -397,8 +469,8 @@ def con_monitor():
                 firmado(T / "documentos" / "contrato.pdf")
             # Con la lista llena y un error a la vez.
             documento("nota.pdf")
-            (CASA / "eSign").mkdir(parents=True, exist_ok=True)
-            (CASA / "eSign" / "recientes.json").write_text(json.dumps({"documentos": [
+            DATOS.mkdir(parents=True, exist_ok=True)
+            (DATOS / "recientes.json").write_text(json.dumps({"documentos": [
                 {"ruta": f"/no/esta/Contrato {i}-firmado.pdf", "cuando": int(time()), "metodo": "gaudi"} for i in range(20)]}))
             with Ventana(**chica):
                 clic((ancho - 300, 196), 0.8)
@@ -413,5 +485,6 @@ def con_monitor():
     caso("Full HD al 200 %", probar("945x455"))
 
 
-{"monitor": con_monitor, "inicio": con_inicio, "tarjeta": con_tarjeta, "gaudi": con_gaudi, "office": con_office, "acerca": con_acerca}[sys.argv[1]]()
+for que in ({"mac": con_mac, "monitor": con_monitor, "inicio": con_inicio, "tarjeta": con_tarjeta, "gaudi": con_gaudi, "office": con_office, "acerca": con_acerca}[n] for n in sys.argv[1:]):
+    que()
 terminar()

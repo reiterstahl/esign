@@ -12,7 +12,7 @@ use crate::guardado::{Preferencias, TIPOS, cargar_persona};
 use crate::interfaz::{Dialogo, Escritura, Estado, Miniatura, Muestra, Pantalla, PasoDeFirma, Resultado, Tema, Ventana};
 use crate::lugar::{self, Lugares, ajustar, siguiente_zoom};
 use crate::mi_firma::{self, Edicion};
-use crate::pantalla;
+use crate::{mundo, pantalla};
 use crate::pdfium::Mapa;
 use crate::recientes::{self, Recientes};
 use esign_motor::aviso::{AvisoPersonal, Datos, Diseno, Estilo, FirmaPropia, Formato, Momento, dibujar};
@@ -57,6 +57,7 @@ const RAZONES: [&str; 6] = [
 const MINIATURA: f64 = 70.0;
 const MUESTRA: f64 = 57.0;
 
+const GAUDI: &str = "https://www.bccr.fi.cr/cr/es/firma-digital/certificados-de-personas-fisicas.html";
 const SOPORTE: &str = "https://edigital.soportefirmadigital.com/sfdj/index?lang=es";
 const VALIDADOR: &str = "https://www.centraldirecto.fi.cr/Sitio/FVA_ValidarDocumentoPublico/ValidarDocumentoPublico";
 const LICENCIA: &str = "https://github.com/reiterstahl/esign/blob/main/LICENSE";
@@ -219,6 +220,8 @@ pub struct App {
 
     sistema_oscuro: bool,
     pub dialogo: Dialogo,
+    /// Con qué sigue la explicación de la red local, en macOS.
+    pub al_explicar: Option<fn(&mut App)>,
     pub error_dialogo: String,
     pub edicion: Edicion,
     pub office: Office,
@@ -383,7 +386,7 @@ impl App {
             e.set_gaudi_tipo(self.gaudi_tipo as i32);
             e.set_gaudi_etiquetado(self.gaudi_etiquetado);
             e.set_gaudi_acrobat(self.gaudi_acrobat);
-            e.set_gaudi_asistida(cfg!(target_os = "macos"));
+            e.set_gaudi_asistida(mundo::en_mac());
             e.set_gaudi_reenvio(self.reenviar_al_conectar);
             e.set_error_gaudi(self.error_gaudi.as_str().into());
         });
@@ -971,6 +974,10 @@ impl App {
             return;
         }
         self.dialogo = Dialogo::Ninguno;
+        if self.al_explicar.is_some() {
+            self.mostrar();
+            return self.red_local_explicada();
+        }
         (self.reenviar_al_conectar, self.seguir_al_conectar) = (false, false);
         self.error_dialogo.clear();
         self.mostrar();
@@ -1190,6 +1197,7 @@ fn conectar(v: &Ventana) {
     e.on_pin_editado(|| con_app(|a| { a.fallo_tarjeta = None; a.mostrar() }));
     e.on_firmar_con_tarjeta(|| con_app(App::firmar_con_tarjeta));
     e.on_volver_a_detectar(|| con_app(App::volver_a_detectar));
+    e.on_ir_a_gaudi(|| con_app(|a| a.abrir_afuera(Some(GAUDI.into()))));
     e.on_ir_a_soporte(|| con_app(|a| a.abrir_afuera(Some(SOPORTE.into()))));
 
     e.set_tipos(ModelRc::new(VecModel::from_iter(TIPOS.map(SharedString::from))));
@@ -1250,6 +1258,8 @@ fn conectar(v: &Ventana) {
     v.window().on_winit_window_event(move |ventana, evento| {
         if !vestida && let Some(tema) = ventana.with_winit_window(|w| w.theme()) {
             vestida = true;
+            #[cfg(target_os = "macos")]
+            crate::mac::menu();
             con_app(move |a| {
                 a.tema_del_sistema(tema.unwrap_or(Theme::Light));
                 a.vestir_marco();
@@ -1377,6 +1387,7 @@ pub fn ejecutar(
         fallo_del_lote: None,
         sistema_oscuro: false,
         dialogo: Dialogo::Ninguno,
+        al_explicar: None,
         error_dialogo: String::new(),
         edicion: Edicion::default(),
         office: Office::default(),
@@ -1396,7 +1407,7 @@ pub fn ejecutar(
     APP.set(Some(app));
     pantalla::acomodar(&ventana);
     ventana.show()?;
-    con_app(App::buscar_tarjeta);
+    con_app(App::primera_busqueda);
     acerca::buscar_mas_tarde();
     // La vista previa muestra la hora: se revisa cada tanto si cambió el minuto.
     let reloj = slint::Timer::default();
