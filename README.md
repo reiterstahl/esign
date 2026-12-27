@@ -404,12 +404,12 @@ flowchart LR
     d --> a["Se aplica al<br>volver a abrir"]
 ```
 
-En cada push a `main`, GitHub Actions crea el ZIP portátil y el instalador, y prueba en un Windows limpio la actualización desde la 1.3.8 y entre dos versiones nuevas. La publicación es manual. Adjuntá estos archivos de la misma compilación a un release:
+En cada push a `main`, GitHub Actions crea el ZIP portátil y el instalador, y prueba en un Windows limpio la actualización desde la 1.3.8 y entre dos versiones nuevas. Después, un trabajo aparte firma el manifiesto y otro comprueba esa firma con la aplicación empaquetada.
+
+La publicación es manual. Esperá a que termine **verificar** y adjuntá estos archivos de la misma compilación a un release:
 
 - `Instalar-eSign.exe`
-- `releases.win.json`
-- `releases.win.json.sigstore.json`
-- el paquete `*.nupkg`
+- `releases.win.json`, `releases.win.json.sigstore.json` y el paquete `*.nupkg`, los tres del artefacto **Actualizaciones-eSign**. **Canal-sin-firmar** es un paso intermedio y no se publica
 - `eSign-macOS.dmg`, del workflow **eSign para macOS** del mismo commit
 
 El actualizador acepta el manifiesto firmado por el workflow de Windows de `main` y comprueba el SHA-256 del paquete antes de aplicarlo. Creá el release como borrador, adjuntá todos los archivos y publicalo al final. La opción **Enable release immutability** del repositorio protege las versiones nuevas una vez publicadas.

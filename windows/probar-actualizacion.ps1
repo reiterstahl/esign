@@ -1,8 +1,13 @@
 ﻿# Prueba en un Windows limpio lo que le va a pasar a quien tiene eSign instalado: parte de la versión publicada en Python,
 # se actualiza a la versión en Rust, y esa versión se actualiza a la siguiente, abre su ventana y se desinstala.
-param([string]$Aplicacion = 'dist/eSign', [string]$Capturas = 'dist/capturas')
+param(
+    [string]$Aplicacion = 'dist/eSign',
+    [string]$Capturas = 'dist/capturas',
+    [string]$EjecutablePruebas = (Join-Path $env:RUNNER_TEMP 'esign-pruebas.exe')
+)
 
 $ErrorActionPreference = 'Stop'
+$EjecutablePruebas = (Resolve-Path -LiteralPath $EjecutablePruebas).Path
 $raiz = Split-Path -Parent $PSScriptRoot
 $pruebas = Join-Path $env:RUNNER_TEMP 'eSign-actualizacion'
 $canal = Join-Path $pruebas 'canal'
@@ -96,6 +101,9 @@ function Abrir-Ventana($nombre, $argumentos) {
 # 1. La versión publicada en Python. Su instalador pide el software de firma, que acá no está: se usa el que lleva dentro.
 $publico = Join-Path $pruebas 'Instalar-eSign.exe'
 Invoke-WebRequest -UseBasicParsing -OutFile $publico -Uri 'https://github.com/reiterstahl/esign/releases/download/v1.3.8/Instalar-eSign.exe'
+if ((Get-FileHash -LiteralPath $publico -Algorithm SHA256).Hash -ne 'd3fbe5a3a652b0c763a0df71c635ad0b0e02ebe53b0f71e18a58b84821c691b9') {
+    throw 'El instalador descargado no coincide con el publicado para la 1.3.8.'
+}
 $setup = Join-Path $pruebas 'Setup.exe'
 $recurso = [Reflection.Assembly]::Load([IO.File]::ReadAllBytes($publico)).GetManifestResourceStream('SetupVelopack')
 $salida = [IO.File]::Create($setup); $recurso.CopyTo($salida); $salida.Dispose(); $recurso.Dispose()
@@ -142,16 +150,23 @@ Set-ItemProperty -LiteralPath $personalizar -Name AppsUseLightTheme -Value 1 -Ty
 # 4. El canal público: comprueba la firma de verdad, por HTTPS. La 1.3.8 es más vieja, así que no hay nada que bajar.
 Orden '--comprobar-actualizaciones' 0 'el canal público se verificó y no ofrece una versión más vieja'
 
-# 5. De una versión en Rust a la siguiente.
+# 5. El ejecutable distribuido debe ignorar el canal local aun si ofrece una versión más nueva.
 Empaquetar $segunda
 Set-Content -LiteralPath (Join-Path $actual 'canal-de-prueba.txt') -Value $canal -Encoding ascii
 $preferencia = Join-Path $perfil 'actualizaciones.json'
 Set-Content -LiteralPath $preferencia -Value '{"automaticas":false}' -Encoding ascii
+Orden '--consultar-actualizaciones' 0 'el programa publicado ignora el canal local'
+
+# Con el canal local usamos el ejecutable de pruebas. El paquete que instala es el original.
+Copy-Item -LiteralPath $EjecutablePruebas -Destination $exe -Force
 Orden '--consultar-actualizaciones' 5 'detecta la versión nueva con las automáticas desactivadas'
 Orden '--comprobar-actualizaciones' 5 'no la descarga con las automáticas desactivadas'
 if (Test-Path -LiteralPath (Join-Path $instalado "packages/Reiterstahl.eSign-$segunda-full.nupkg")) { throw 'La descargó sin permiso.' }
 Orden '--descargar-actualizacion' 2 'la descarga cuando la persona la pide'
 Orden '--consultar-actualizaciones' 2 'ofrece instalar la descargada'
+Copy-Item -LiteralPath (Join-Path $Aplicacion 'eSign.exe') -Destination $exe -Force
+Orden '--consultar-actualizaciones' 0 'el programa publicado descarta una descarga sin firma'
+Copy-Item -LiteralPath $EjecutablePruebas -Destination $exe -Force
 if ((Version) -ne $primera) { throw 'Se instaló antes de tiempo.' }
 Set-Content -LiteralPath $preferencia -Value '{"automaticas":true}' -Encoding ascii
 Start-Process -FilePath $exe

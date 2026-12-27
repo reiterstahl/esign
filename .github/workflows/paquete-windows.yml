@@ -39,9 +39,6 @@ jobs:
   empaquetar:
     runs-on: windows-2025
     timeout-minutes: 60
-    permissions:
-      contents: read
-      id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -83,7 +80,7 @@ jobs:
           }
           # La compilación de pruebas acepta una autoridad de mentira: nunca se publica.
           $contenido = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes((Join-Path $portatil 'eSign.exe')))
-          if ($contenido.Contains('ESIGN_PRUEBA_')) { throw 'El ejecutable es una compilación de pruebas.' }
+          if ($contenido.Contains('ESIGN_PRUEBA_') -or $contenido.Contains('canal-de-prueba.txt')) { throw 'El ejecutable es una compilación de pruebas.' }
           $salida = Join-Path $env:RUNNER_TEMP 'version.txt'
           $proceso = Start-Process -FilePath (Join-Path $portatil 'eSign.exe') -ArgumentList '--version' -RedirectStandardOutput $salida -PassThru -Wait
           $version = (Get-Content -LiteralPath VERSION -Raw).Trim()
@@ -105,6 +102,16 @@ jobs:
           if (Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'Reiterstahl.eSign/current/eSign.exe')) {
               throw 'Se instaló eSign sin cumplir el requisito.'
           }
+      - name: Compilar aparte el ejecutable para el canal local
+        shell: powershell
+        env:
+          RUSTFLAGS: -C target-feature=+crt-static
+          AWS_LC_SYS_PREBUILT_NASM: '1'
+        run: |
+          # dist ya está completo. El segundo ejecutable no se empaqueta ni se publica.
+          cargo build --manifest-path rust/Cargo.toml --locked --release -p esign --features pruebas
+          if ($LASTEXITCODE -ne 0) { throw 'No se pudo compilar el ejecutable de pruebas.' }
+          Move-Item -LiteralPath rust/target/release/esign.exe -Destination (Join-Path $env:RUNNER_TEMP 'esign-pruebas.exe')
       - name: Probar el salto desde la 1.3.8, la ventana y las actualizaciones
         shell: powershell
         run: .\windows\probar-actualizacion.ps1
@@ -114,27 +121,6 @@ jobs:
         with:
           name: capturas
           path: dist/capturas
-      - name: Preparar Sigstore
-        if: github.repository == 'reiterstahl/esign' && github.ref == 'refs/heads/main'
-        shell: powershell
-        run: |
-          python -m venv .venv
-          # Versiones y hashes fijos: pip rechaza cualquier paquete que no coincida con el lockfile.
-          .\.venv\Scripts\python.exe -m pip install --disable-pip-version-check --require-hashes -r requirements-empaquetar.txt
-          if ($LASTEXITCODE -ne 0) { throw 'No se pudo instalar Sigstore.' }
-      - name: Firmar el manifiesto del canal con Sigstore
-        if: github.repository == 'reiterstahl/esign' && github.ref == 'refs/heads/main'
-        shell: powershell
-        run: |
-          $manifiesto = 'dist/velopack/releases.win.json'
-          .\.venv\Scripts\python.exe -m sigstore sign --bundle "$manifiesto.sigstore.json" $manifiesto
-          if ($LASTEXITCODE -ne 0) { throw 'No se pudo firmar el manifiesto de actualizaciones.' }
-          .\.venv\Scripts\python.exe -m sigstore verify identity --offline --bundle "$manifiesto.sigstore.json" `
-            --cert-identity "https://github.com/reiterstahl/esign/.github/workflows/paquete-windows.yml@refs/heads/main" `
-            --cert-oidc-issuer "https://token.actions.githubusercontent.com" $manifiesto
-          if ($LASTEXITCODE -ne 0) { throw 'No se pudo comprobar la firma del manifiesto.' }
-          $proceso = Start-Process -FilePath dist/eSign/eSign.exe -ArgumentList '--verificar-canal', (Resolve-Path dist/velopack) -PassThru -Wait
-          if ($proceso.ExitCode -ne 0) { throw 'La app empaquetada no pudo verificar el manifiesto firmado.' }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           path: dist/eSign-Windows.zip
@@ -147,9 +133,90 @@ jobs:
           archive: false
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
+          name: ${{ github.repository == 'reiterstahl/esign' && github.ref == 'refs/heads/main' && 'Canal-sin-firmar' || 'Actualizaciones-eSign' }}
+          path: |
+            dist/velopack/*.nupkg
+            dist/velopack/releases.*.json
+          if-no-files-found: error
+
+  # Solo este trabajo puede pedir la identidad de GitHub. No ejecuta eSign ni el instalador.
+  firmar:
+    if: github.repository == 'reiterstahl/esign' && github.ref == 'refs/heads/main'
+    needs: [probar, empaquetar]
+    runs-on: windows-2025
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: requirements-empaquetar.txt
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+          architecture: x64
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: Canal-sin-firmar
+          path: dist/velopack
+      - name: Comprobar el paquete antes de firmar el manifiesto
+        shell: powershell
+        run: |
+          $canal = Get-Content -LiteralPath dist/velopack/releases.win.json -Raw | ConvertFrom-Json
+          $paquetes = @(Get-ChildItem -LiteralPath dist/velopack -File -Filter '*.nupkg')
+          if ($canal.Assets.Count -ne 1 -or $paquetes.Count -ne 1) { throw 'Se esperaba una sola versión.' }
+          $anuncio = $canal.Assets[0]
+          $paquete = $paquetes[0]
+          if ($anuncio.PackageId -cne 'Reiterstahl.eSign' -or $anuncio.Type -cne 'Full' -or
+              $anuncio.FileName -cne $paquete.Name -or $anuncio.Size -ne $paquete.Length -or
+              $anuncio.SHA256 -ne (Get-FileHash -LiteralPath $paquete.FullName -Algorithm SHA256).Hash) {
+              throw 'El paquete no coincide con el manifiesto.'
+          }
+      - name: Preparar Sigstore
+        shell: powershell
+        run: |
+          python -m venv .venv
+          # Versiones y hashes fijos: pip rechaza cualquier paquete que no coincida con el lockfile.
+          .\.venv\Scripts\python.exe -m pip install --disable-pip-version-check --require-hashes -r requirements-empaquetar.txt
+          if ($LASTEXITCODE -ne 0) { throw 'No se pudo instalar Sigstore.' }
+      - name: Firmar el manifiesto del canal con Sigstore
+        shell: powershell
+        run: |
+          $manifiesto = 'dist/velopack/releases.win.json'
+          .\.venv\Scripts\python.exe -m sigstore sign --bundle "$manifiesto.sigstore.json" $manifiesto
+          if ($LASTEXITCODE -ne 0) { throw 'No se pudo firmar el manifiesto de actualizaciones.' }
+          .\.venv\Scripts\python.exe -m sigstore verify identity --offline --bundle "$manifiesto.sigstore.json" `
+            --cert-identity "https://github.com/reiterstahl/esign/.github/workflows/paquete-windows.yml@refs/heads/main" `
+            --cert-oidc-issuer "https://token.actions.githubusercontent.com" $manifiesto
+          if ($LASTEXITCODE -ne 0) { throw 'No se pudo comprobar la firma del manifiesto.' }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
           name: Actualizaciones-eSign
           path: |
             dist/velopack/*.nupkg
             dist/velopack/releases.*.json
             dist/velopack/releases.*.json.sigstore.json
           if-no-files-found: error
+
+  verificar:
+    needs: firmar
+    runs-on: windows-2025
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: Actualizaciones-eSign
+          path: dist/velopack
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: eSign-Windows.zip
+          skip-decompress: true
+      - name: Verificar el canal firmado con la aplicación empaquetada
+        shell: powershell
+        run: |
+          Expand-Archive -LiteralPath eSign-Windows.zip -DestinationPath dist
+          $proceso = Start-Process -FilePath dist/eSign/eSign.exe -ArgumentList '--verificar-canal', (Resolve-Path dist/velopack) -PassThru -Wait
+          if ($proceso.ExitCode -ne 0) { throw 'La app empaquetada no pudo verificar el manifiesto firmado.' }
