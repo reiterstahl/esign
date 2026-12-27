@@ -111,7 +111,7 @@ fn ejecutar(args: Vec<String>) -> R<()> {
         Some(origen) => {
             let red = red::Red::nueva(local);
             let destino = libres.get(1).map(PathBuf::from);
-            let o = firmar::Opciones { red: &red, raices: &raices, tsa: &tsa, razon: p.razon.as_deref(), aviso: None };
+            let o = firmar::Opciones { red: &red, raices: &raices, tsa: &tsa, razon: p.razon.as_deref(), aviso: None, avance: None };
             firmar_archivo(Path::new(origen), destino, modulo, o, visible.then_some(&p))
         }
     }

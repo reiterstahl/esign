@@ -1,4 +1,17 @@
 //! eSign: la ventana.
 
+pub mod app;
+pub mod con_gaudi;
+pub mod con_tarjeta;
+pub mod dialogos;
+pub mod dibujante;
+pub mod formularios;
+pub mod guardado;
 pub mod lugar;
+pub mod mundo;
 pub mod pdfium;
+
+mod interfaz {
+    #![allow(clippy::all)]
+    slint::include_modules!();
+}

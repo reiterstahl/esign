@@ -1,0 +1,252 @@
+import { Tema } from "tema.slint";
+import { Aviso-error, Ayuda, Boton, Campo, Casilla, Enlace, Etiqueta, Lista, Pulsable, Titulo } from "controles.slint";
+import { Estado } from "estado.slint";
+import { Paso, Pie } from "panel.slint";
+
+component Volver inherits HorizontalLayout {
+    alignment: start;
+    Pulsable {
+        nombre: "Volver al aviso"; activo: !Estado.ocupado; height: 36px; border-radius: 8px;
+        background: self.encima ? Tema.hundido : transparent;
+        pulsado => { Estado.volver(); }
+        HorizontalLayout {
+            padding-right: 12px; spacing: 6px;
+            VerticalLayout {
+                alignment: center;
+                Path {
+                    width: 6px; height: 11px; viewbox-width: 6; viewbox-height: 11;
+                    commands: "M5.5 0.5L0.5 5.5L5.5 10.5"; stroke: Tema.tenue; stroke-width: 2px;
+                }
+            }
+            Text { text: "Volver al aviso"; color: Tema.tenue; font-family: Tema.media; vertical-alignment: center; }
+        }
+    }
+}
+
+export component Ficha inherits Rectangle {
+    background: Tema.hundido; border-radius: 10px;
+    VerticalLayout {
+        padding: 14px; padding-left: 16px; padding-right: 16px; spacing: 2px;
+        @children
+    }
+}
+
+// Los datos de la persona, tal como están en su certificado.
+export component Datos-de-la-persona inherits VerticalLayout {
+    in-out property <string> nombre;
+    in-out property <string> numero;
+    in property <int> tipo;
+    callback cambio();
+    callback elegir-tipo(int);
+    public function enfocar() { campo-nombre.enfocar(); }
+    spacing: 12px;
+    VerticalLayout {
+        spacing: 6px;
+        Etiqueta { text: "Nombre, igual que en el certificado"; }
+        campo-nombre := Campo {
+            nombre: "Nombre, igual que en el certificado"; texto <=> root.nombre; activo: !Estado.ocupado;
+            editado => { root.cambio(); }
+        }
+    }
+    HorizontalLayout {
+        spacing: 10px;
+        VerticalLayout {
+            spacing: 6px; width: 124px;
+            Etiqueta { text: "Documento"; }
+            Lista {
+                etiqueta: "Documento"; opciones: Estado.tipos; elegida: root.tipo; activo: !Estado.ocupado;
+                elegir(i) => { root.elegir-tipo(i); }
+            }
+        }
+        VerticalLayout {
+            spacing: 6px;
+            Etiqueta { text: "Número"; }
+            Campo {
+                nombre: "Número"; texto <=> root.numero; sugerencia: root.tipo == 0 ? "0-0000-0000" : ""; activo: !Estado.ocupado;
+                editado => { root.cambio(); }
+            }
+        }
+    }
+}
+
+export component Con-tarjeta inherits Rectangle {
+    init => { pin.enfocar(); }
+    VerticalLayout {
+        Paso {
+            vertical-stretch: 1; separacion: 22px;
+            Volver { }
+            Titulo { text: "Firmar con tarjeta"; }
+            Ficha {
+                Text { text: Estado.tarjeta-nombre; color: Tema.texto; font-family: Tema.fuerte; font-size: 17px; wrap: word-wrap; }
+                Text { text: Estado.tarjeta-identificacion; color: Tema.tenue; font-size: 14.5px; wrap: word-wrap; }
+                Text { text: Estado.tarjeta-emisor; color: Tema.tenue; font-size: 14.5px; wrap: word-wrap; }
+            }
+            VerticalLayout {
+                spacing: 6px;
+                Etiqueta { text: "Copia firmada"; }
+                HorizontalLayout {
+                    spacing: 12px;
+                    VerticalLayout {
+                        alignment: center; horizontal-stretch: 1;
+                        Text { text: Estado.destino-archivo; color: Tema.texto; font-family: Tema.media; overflow: elide; min-width: 0px; }
+                        Text { text: Estado.destino-carpeta; color: Tema.tenue; font-size: 13.5px; overflow: elide; min-width: 0px; }
+                    }
+                    if Estado.puede-cambiar-destino: Boton {
+                        texto: "Cambiar"; relleno: 14px; activo: !Estado.ocupado; pulsado => { Estado.cambiar-destino(); }
+                    }
+                }
+            }
+            VerticalLayout {
+                spacing: 6px;
+                Etiqueta { text: "PIN de la tarjeta"; }
+                pin := Campo {
+                    nombre: "PIN de la tarjeta"; secreto: true; mal: Estado.pin-mal; activo: !Estado.revisar-tarjeta && !Estado.ocupado;
+                    texto <=> Estado.pin;
+                    editado => { Estado.pin-editado(); }
+                    aceptado => { Estado.firmar-con-tarjeta(); }
+                }
+                if Estado.error-tarjeta != "": Aviso-error { texto: Estado.error-tarjeta; }
+                if Estado.revisar-tarjeta: Boton {
+                    texto: "Volver a detectar tarjeta"; activo: !Estado.ocupado; pulsado => { Estado.volver-a-detectar(); }
+                }
+                if Estado.ofrecer-soporte: Enlace { texto: "Ir a Soporte Firma Digital"; pulsado => { Estado.ir-a-soporte(); } }
+            }
+        }
+        Pie {
+            Boton {
+                texto: Estado.firmar-texto; principal: true; activo: !Estado.revisar-tarjeta && !Estado.ocupado;
+                pulsado => { Estado.firmar-con-tarjeta(); }
+            }
+        }
+    }
+}
+
+export component Con-gaudi inherits Rectangle {
+    init => { datos.enfocar(); }
+    VerticalLayout {
+        Paso {
+            vertical-stretch: 1; separacion: 22px;
+            Volver { }
+            Titulo { text: "Firmar con GAUDI"; }
+            datos := Datos-de-la-persona {
+                nombre <=> Estado.gaudi-nombre; numero <=> Estado.gaudi-numero; tipo: Estado.gaudi-tipo;
+                cambio => { Estado.gaudi-editado(); }
+                elegir-tipo(i) => { Estado.gaudi-elegir-tipo(i); }
+            }
+            Ficha {
+                Text {
+                    text: "Retirá la tarjeta del lector antes de continuar, para que GAUDI pida la aprobación en tu teléfono.";
+                    color: Tema.tenue; font-size: 14.5px; wrap: word-wrap;
+                }
+            }
+            if Estado.gaudi-etiquetado: VerticalLayout {
+                spacing: 6px;
+                Casilla {
+                    texto: "Compatibilidad con Acrobat"; marcada: Estado.gaudi-acrobat; activo: !Estado.ocupado;
+                    pulsado => { Estado.alternar-acrobat(); }
+                }
+                Ayuda { text: "Quita las etiquetas de accesibilidad de la copia antes de firmarla."; }
+            }
+            if Estado.error-gaudi != "": Aviso-error { texto: Estado.error-gaudi; }
+        }
+        Pie {
+            Boton { texto: Estado.gaudi-texto; principal: true; activo: !Estado.ocupado; pulsado => { Estado.preparar-gaudi(); } }
+        }
+    }
+}
+
+// 0 listo, 1 en curso, 2 pendiente, 3 requiere revisión.
+component Marca inherits Rectangle {
+    in property <int> situacion;
+    width: 28px; height: 28px;
+    accessible-role: image;
+    accessible-label: root.situacion == 0 ? "Listo" : root.situacion == 1 ? "En curso" : root.situacion == 2 ? "Pendiente" : "Requiere revisión";
+    if root.situacion == 0: Rectangle {
+        width: 26px; height: 26px; border-radius: 13px; background: Tema.valido;
+        Path {
+            width: 11px; height: 8px; viewbox-width: 11; viewbox-height: 8;
+            commands: "M0 4L3.8 7.7L11 0"; stroke: Tema.panel; stroke-width: 2.4px;
+        }
+    }
+    if root.situacion != 0: Rectangle {
+        width: 24px; height: 24px; border-radius: 12px; border-width: root.situacion == 1 ? 3px : 2px;
+        border-color: root.situacion == 1 ? Tema.linea : root.situacion == 2 ? Tema.borde : Tema.error;
+    }
+    if root.situacion == 1: Path {
+        property <angle> giro: mod(animation-tick(), 1s) / 1s * 360deg;
+        width: 28px; height: 28px; viewbox-width: 28; viewbox-height: 28;
+        stroke: Tema.accion; stroke-width: 3px;
+        MoveTo { x: 14 + 10.5 * sin(parent.giro); y: 14 - 10.5 * cos(parent.giro); }
+        ArcTo {
+            x: 14 + 10.5 * sin(parent.giro + 90deg); y: 14 - 10.5 * cos(parent.giro + 90deg);
+            radius-x: 10.5; radius-y: 10.5; sweep: true;
+        }
+    }
+    if root.situacion == 3: Text {
+        text: "!"; color: Tema.error; font-family: Tema.fuerte; font-size: 17px;
+        horizontal-alignment: center; vertical-alignment: center; width: 100%; height: 100%;
+    }
+}
+
+export component Resultados inherits VerticalLayout {
+    spacing: 8px;
+    for r[i] in Estado.resultados: VerticalLayout {
+        Enlace { texto: r.archivo; alineado: left; pulsado => { Estado.abrir-resultado(i); } }
+        Ayuda { text: r.carpeta; }
+    }
+}
+
+export component Avance inherits Rectangle {
+    VerticalLayout {
+        Paso {
+            vertical-stretch: 1; separacion: 22px;
+            Titulo { text: Estado.pasos-titulo; accessible-live-region: polite; }
+            if Estado.en-firma != "": Ayuda { text: Estado.en-firma; }
+            if !Estado.en-lote-listo: VerticalLayout {
+                spacing: 20px;
+                for p in Estado.pasos: HorizontalLayout {
+                    spacing: 12px;
+                    VerticalLayout { alignment: start; Marca { situacion: p.situacion; } }
+                    VerticalLayout {
+                        padding-top: 3px; spacing: 2px; horizontal-stretch: 1;
+                        Text { text: p.nombre; color: Tema.texto; font-family: Tema.fuerte; font-size: 16px; wrap: word-wrap; }
+                        Ayuda { text: p.detalle; }
+                    }
+                }
+            }
+            if Estado.en-lote-listo: Resultados { }
+            if Estado.copia-archivo != "": Ficha {
+                Enlace { texto: Estado.copia-archivo; alineado: left; pulsado => { Estado.abrir-copia(); } }
+                Ayuda { text: Estado.copia-carpeta; }
+                Enlace { texto: "Mostrar en la carpeta"; alineado: left; pulsado => { Estado.mostrar-en-carpeta(); } }
+                Enlace { texto: "Abrir el validador del BCCR"; alineado: left; pulsado => { Estado.abrir-validador(); } }
+            }
+            if Estado.nota-pasos != "": Ayuda { text: Estado.nota-pasos; }
+            if Estado.error-pasos != "": Aviso-error { texto: Estado.error-pasos; }
+        }
+        if Estado.pie == 1: Pie {
+            Boton { texto: "Comprobar la firma"; principal: true; activo: !Estado.ocupado; pulsado => { Estado.comprobar-gaudi(); } }
+            if Estado.gaudi-asistida: Boton {
+                texto: "Mostrar la copia en el Finder"; activo: !Estado.ocupado; pulsado => { Estado.mostrar-copia-gaudi(); }
+            }
+            Boton { texto: "Elegir el archivo firmado"; activo: !Estado.ocupado; pulsado => { Estado.elegir-gaudi(); } }
+            Enlace { texto: "Reconectar y reenviar"; activo: !Estado.ocupado; pulsado => { Estado.reenviar-gaudi(); } }
+            Enlace { texto: "Cancelar"; activo: !Estado.ocupado; pulsado => { Estado.cancelar-gaudi(); } }
+        }
+        if Estado.pie == 2: Pie {
+            Boton { texto: "Enviar el siguiente PDF"; principal: true; activo: !Estado.ocupado; pulsado => { Estado.gaudi-siguiente(); } }
+            Enlace { texto: "Terminar por ahora"; activo: !Estado.ocupado; pulsado => { Estado.pausar-lote(); } }
+        }
+        if Estado.pie == 3: Pie {
+            HorizontalLayout {
+                spacing: 8px;
+                Boton { texto: "Regresar"; relleno: 6px; horizontal-stretch: 1; activo: !Estado.ocupado; pulsado => { Estado.regresar(); } }
+                Boton {
+                    texto: "Nuevo"; relleno: 6px; principal: true; height: 44px; horizontal-stretch: 1; activo: !Estado.ocupado;
+                    pulsado => { Estado.nuevo(); }
+                }
+                Boton { texto: "Salir"; relleno: 6px; peligro: true; horizontal-stretch: 1; activo: !Estado.ocupado; pulsado => { Estado.salir(); } }
+            }
+        }
+    }
+}

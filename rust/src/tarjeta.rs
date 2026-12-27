@@ -11,6 +11,60 @@ use cryptoki::slot::Slot;
 use cryptoki::types::AuthPin;
 use std::path::{Path, PathBuf};
 
+/// Lo que la ventana necesita distinguir para decir qué hacer. Los demás errores son solo texto.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Motivo {
+    /// No hay controlador, lector o tarjeta, o dejó de responder: hay que volver a detectarla.
+    SinTarjeta,
+    /// El PIN está mal. La tarjeta gastó un intento.
+    Pin,
+    /// El PIN quedó bloqueado o vencido: no sirve reintentar.
+    PinInutil,
+}
+
+#[derive(Debug)]
+pub struct Problema {
+    pub motivo: Motivo,
+    mensaje: String,
+}
+
+impl Problema {
+    fn nuevo(motivo: Motivo, mensaje: impl Into<String>) -> Box<dyn std::error::Error> {
+        Box::new(Self { motivo, mensaje: mensaje.into() })
+    }
+
+    pub fn otra_tarjeta() -> Box<dyn std::error::Error> {
+        let mensaje = "La tarjeta cambió. Volvé a detectarla y revisá los datos del certificado.";
+        Self::nuevo(Motivo::SinTarjeta, mensaje)
+    }
+
+    pub fn motivo_de(e: &(dyn std::error::Error + 'static)) -> Option<Motivo> {
+        e.downcast_ref::<Self>().map(|p| p.motivo)
+    }
+}
+
+impl std::fmt::Display for Problema {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        f.write_str(&self.mensaje)
+    }
+}
+
+impl std::error::Error for Problema {}
+
+fn al_usar(e: Error) -> Box<dyn std::error::Error> {
+    let Error::Pkcs11(codigo, _) = &e else {
+        return Problema::nuevo(Motivo::SinTarjeta, e.to_string());
+    };
+    let (motivo, mensaje) = match codigo {
+        RvError::PinIncorrect => (Motivo::Pin, "El PIN es incorrecto. Revisalo antes de volver a intentar."),
+        RvError::PinInvalid | RvError::PinLenRange => (Motivo::Pin, "La tarjeta no acepta el formato del PIN."),
+        RvError::PinLocked => (Motivo::PinInutil, "El PIN de la tarjeta está bloqueado."),
+        RvError::PinExpired => (Motivo::PinInutil, "El PIN de la tarjeta venció."),
+        _ => (Motivo::SinTarjeta, "Se perdió la comunicación con la tarjeta. Revisá el lector y volvé a detectarla."),
+    };
+    Problema::nuevo(motivo, mensaje)
+}
+
 pub struct Tarjeta {
     contexto: Pkcs11,
     ranura: Slot,
@@ -51,7 +105,7 @@ impl Tarjeta {
         let rutas: Vec<_> =
             modulo.map_or_else(controladores, |m| vec![m]).into_iter().filter(|r| r.is_file()).collect();
         if rutas.is_empty() {
-            return falla("No se encontró el controlador de la tarjeta.");
+            return Err(Problema::nuevo(Motivo::SinTarjeta, "No se encontró el controlador de la tarjeta."));
         }
         let mut ultimo = "No se detectó la tarjeta de firma. Revisá que esté en el lector.".to_string();
         for ruta in rutas {
@@ -61,7 +115,7 @@ impl Tarjeta {
                 Err(e) => ultimo = format!("{}: {e}", ruta.display()),
             }
         }
-        falla(ultimo)
+        Err(Problema::nuevo(Motivo::SinTarjeta, ultimo))
     }
 
     fn buscar(ruta: &Path) -> R<Option<Self>> {
@@ -114,19 +168,15 @@ impl Tarjeta {
 
     /// Firma con RSA PKCS#1 v1.5 y SHA-256.
     pub fn firmar(&self, pin: AuthPin, datos: &[u8]) -> R<Vec<u8>> {
-        let sesion = self.contexto.open_ro_session(self.ranura)?;
-        sesion.login(UserType::User, Some(&pin)).map_err(|e| match e {
-            Error::Pkcs11(RvError::PinIncorrect, _) => "PIN incorrecto. No se firmó nada.".to_string(),
-            Error::Pkcs11(RvError::PinLocked, _) => "El PIN de la tarjeta está bloqueado.".to_string(),
-            otro => otro.to_string(),
-        })?;
-        let claves = sesion
-            .find_objects(&[Attribute::Class(ObjectClass::PRIVATE_KEY), Attribute::Id(self.identificador.clone())])?;
+        let sesion = self.contexto.open_ro_session(self.ranura).map_err(al_usar)?;
+        sesion.login(UserType::User, Some(&pin)).map_err(al_usar)?;
+        let plantilla = [Attribute::Class(ObjectClass::PRIVATE_KEY), Attribute::Id(self.identificador.clone())];
+        let claves = sesion.find_objects(&plantilla).map_err(al_usar)?;
         let [clave] = claves[..] else {
             return falla(format!("Se esperaba una clave para el certificado y hay {}.", claves.len()));
         };
         let firma = sesion.sign(&Mechanism::Sha256RsaPkcs, clave, datos);
         _ = sesion.logout();
-        Ok(firma?)
+        firma.map_err(al_usar)
     }
 }

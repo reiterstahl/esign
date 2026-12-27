@@ -84,6 +84,11 @@ impl Copia {
     }
 }
 
+/// Guarda la copia firmada de `origen`: completa o nada, sin reemplazar ningún archivo y con su misma procedencia.
+pub fn guardar_firmado(contenido: &[u8], destino: &Path, origen: &Path) -> R<()> {
+    Copia { archivo: origen.to_path_buf(), zona: leer_zona(origen)? }.publicar(contenido, destino)
+}
+
 fn al_azar() -> R<String> {
     let mut azar = [0; 4];
     getrandom::fill(&mut azar).map_err(|e| e.to_string())?;
@@ -294,6 +299,27 @@ mod agente {
                 .args(["-b", "com.bccr.Firmador-BCCR-Bmac.CFBundleIdentifier"])
                 .output()
                 .is_ok_and(|r| r.status.success())
+    }
+}
+
+/// Abre un archivo o una página con el programa que la persona usa para eso.
+#[cfg(windows)]
+pub fn abrir(que: &std::ffi::OsStr) -> std::result::Result<(), String> {
+    use windows::Win32::UI::Shell::ShellExecuteW;
+    use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+    use windows::core::{HSTRING, PCWSTR, w};
+    let codigo =
+        unsafe { ShellExecuteW(None, w!("open"), &HSTRING::from(que), PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL) };
+    // Los valores hasta 32 son errores.
+    if codigo.0 as usize > 32 { Ok(()) } else { Err("Windows no encontró con qué abrirlo.".into()) }
+}
+
+#[cfg(not(windows))]
+pub fn abrir(que: &std::ffi::OsStr) -> std::result::Result<(), String> {
+    let programa = if cfg!(target_os = "macos") { "/usr/bin/open" } else { "xdg-open" };
+    match std::process::Command::new(programa).arg(que).status() {
+        Ok(s) if s.success() => Ok(()),
+        _ => Err("No se encontró con qué abrirlo.".into()),
     }
 }
 

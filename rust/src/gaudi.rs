@@ -27,6 +27,25 @@ pub struct Pedido<'a> {
     pub instante: u64,
 }
 
+fn poner_aviso(edicion: &mut Edicion, pagina: &Pagina, recuadro: Recuadro, diseno: &Diseno, datos: &Datos) -> R<()> {
+    let aviso = edicion.agregar_varios(|n| dibujar(diseno, datos, 0).objetos(n))?;
+    let (ancho, alto) = diseno.formato.medidas();
+    let [a, b, c, d, e, f] = pagina.matriz(recuadro);
+    poner_en_pagina(edicion, pagina.id, aviso, [a / ancho, b / ancho, c / alto, d / alto, e, f])
+}
+
+/// Una copia sin firmar, para ver cómo queda el aviso. `datos` tiene que decir que es una muestra.
+pub fn exportar_muestra(original: &[u8], pagina: usize, recuadro: Recuadro, d: &Diseno, datos: &Datos) -> R<Vec<u8>> {
+    if !datos.muestra {
+        return falla("Una copia sin firmar tiene que decir que es una vista previa.");
+    }
+    let pdf = Pdf::abrir(original.to_vec())?;
+    let pagina = Pagina::leer(&pdf, pagina)?;
+    let mut edicion = Edicion::nueva(&pdf);
+    poner_aviso(&mut edicion, &pagina, recuadro, d, datos)?;
+    edicion.terminar()
+}
+
 /// La copia para GAUDI: el aviso dibujado en la página y encima un enlace al panel de firmas, porque el agente firma con
 /// un campo invisible. Sale en una sola revisión y sin huecos, para que Acrobat no tenga nada que reparar.
 pub fn preparar(original: &[u8], p: &Pedido) -> R<Vec<u8>> {
@@ -51,11 +70,7 @@ pub fn preparar(original: &[u8], p: &Pedido) -> R<Vec<u8>> {
         quitar_etiquetas(&mut edicion)?;
     }
 
-    let aviso = edicion.agregar_varios(|n| dibujar(p.diseno, &datos, 0).objetos(n))?;
-    let (ancho, alto) = p.diseno.formato.medidas();
-    let [a, b, c, d, e, f] = pagina.matriz(p.recuadro);
-    let matriz = [a / ancho, b / ancho, c / alto, d / alto, e, f];
-    poner_en_pagina(&mut edicion, pagina.id, aviso, matriz)?;
+    poner_aviso(&mut edicion, &pagina, p.recuadro, p.diseno, &datos)?;
 
     let nombre = |n: &str| Object::Name(n.as_bytes().to_vec());
     let enlace = Dictionary::from_iter([

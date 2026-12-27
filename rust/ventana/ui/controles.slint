@@ -1,0 +1,246 @@
+import { Tema } from "tema.slint";
+
+// Lo que comparten todos los botones: ratón, teclado, foco y lector de pantalla.
+export component Pulsable inherits Rectangle {
+    in property <string> nombre;
+    in property <bool> activo: true;
+    in property <length> radio-foco: root.border-radius;
+    in property <MouseCursor> cursor: pointer;
+    out property <bool> encima: toque.has-hover;
+    out property <bool> con-foco: teclas.has-focus && teclas.por-teclado;
+    callback pulsado();
+    public function enfocar() { teclas.focus(); }
+    accessible-role: button;
+    accessible-label: root.nombre;
+    accessible-enabled: root.activo;
+    accessible-action-default => { if (root.activo) { root.pulsado(); } }
+    teclas := FocusScope {
+        property <bool> por-teclado;
+        enabled: root.activo;
+        focus-on-click: false;
+        focus-changed-event(motivo) => { self.por-teclado = motivo != FocusReason.pointer-click; }
+        key-pressed(e) => {
+            if (e.text == Key.Return || e.text == Key.Space) { root.pulsado(); return accept; }
+            reject
+        }
+        toque := TouchArea {
+            enabled: root.activo;
+            mouse-cursor: root.activo ? root.cursor : default;
+            clicked => { root.pulsado(); }
+        }
+    }
+    @children
+    if root.con-foco: Rectangle {
+        x: -4px; y: -4px; width: root.width + 8px; height: root.height + 8px;
+        border-radius: root.radio-foco + 4px; border-width: 3px; border-color: Tema.foco;
+    }
+}
+
+export component Boton inherits Pulsable {
+    in property <string> texto;
+    in property <bool> principal;
+    in property <bool> peligro;
+    in property <length> relleno: 18px;
+    nombre: root.texto;
+    height: root.principal ? 50px : 44px;
+    min-width: etiqueta.preferred-width + 2 * root.relleno;
+    border-radius: 10px;
+    border-width: root.principal ? 0px : 1px;
+    border-color: root.peligro ? Tema.error : Tema.borde;
+    opacity: root.activo ? 1 : 0.45;
+    background: root.principal ? (root.encima ? Tema.accion-viva : Tema.accion)
+        : root.peligro ? (root.encima ? Tema.fondo-error.mix(Tema.error, 88%) : Tema.fondo-error)
+        : root.encima ? Tema.hundido : transparent;
+    HorizontalLayout {
+        padding-left: 6px; padding-right: 6px;
+        etiqueta := Text {
+            text: root.texto;
+            color: root.principal ? Tema.sobre-accion : root.peligro ? Tema.error : Tema.texto;
+            font-family: root.principal ? Tema.fuerte : Tema.media;
+            font-size: root.principal ? 17px : 15px;
+            horizontal-alignment: center; vertical-alignment: center; overflow: elide;
+        }
+    }
+}
+
+export component Enlace inherits Pulsable {
+    in property <string> texto;
+    in property <TextHorizontalAlignment> alineado: center;
+    nombre: root.texto;
+    min-height: 36px;
+    border-radius: 6px;
+    opacity: root.activo ? 1 : 0.45;
+    HorizontalLayout {
+        padding-left: root.alineado == TextHorizontalAlignment.left ? 0px : 8px; padding-right: 8px;
+        letras := Text {
+            text: root.texto; color: root.encima ? Tema.texto : Tema.tenue; font-family: Tema.media;
+            horizontal-alignment: root.alineado; vertical-alignment: center; wrap: word-wrap;
+        }
+    }
+    // El subrayado, solo si el texto entra en un renglón.
+    if letras.preferred-width <= letras.width + 1px: Rectangle {
+        x: root.alineado == TextHorizontalAlignment.left ? letras.x : letras.x + (letras.width - self.width) / 2;
+        y: root.height / 2 + 9px; width: min(letras.preferred-width, letras.width); height: 1px; background: letras.color;
+    }
+}
+
+export component Icono inherits Pulsable {
+    in property <string> trazo;
+    in property <length> lado: 18px;
+    width: 40px; height: 40px; border-radius: 8px;
+    opacity: root.activo ? 1 : 0.45;
+    background: root.encima ? Tema.hundido : transparent;
+    Path {
+        width: root.lado; height: root.lado; viewbox-width: 18; viewbox-height: 18;
+        commands: root.trazo; stroke: Tema.texto; stroke-width: 2px; stroke-line-cap: round;
+    }
+    @children
+}
+
+export component Segmentos inherits Rectangle {
+    in property <[string]> opciones;
+    in property <int> elegida;
+    in property <string> nombre;
+    callback elegir(int);
+    height: 42px; border-radius: 10px; background: Tema.hundido;
+    accessible-role: groupbox; accessible-label: root.nombre;
+    HorizontalLayout {
+        padding: 3px; spacing: 3px;
+        for opcion[i] in root.opciones: Pulsable {
+            nombre: opcion; border-radius: 7px; horizontal-stretch: 1; min-width: 0px;
+            accessible-checkable: true; accessible-checked: i == root.elegida;
+            background: i == root.elegida ? Tema.accion : self.encima ? Tema.linea : transparent;
+            pulsado => { root.elegir(i); }
+            Text {
+                text: opcion; font-family: Tema.media; font-size: 14px;
+                color: i == root.elegida ? Tema.sobre-accion : Tema.texto;
+                width: 100%; height: 100%; horizontal-alignment: center; vertical-alignment: center;
+            }
+        }
+    }
+}
+
+export component Casilla inherits Pulsable {
+    in property <string> texto;
+    in property <bool> marcada;
+    nombre: root.texto;
+    accessible-role: checkbox; accessible-checkable: true; accessible-checked: root.marcada;
+    min-height: 30px; border-radius: 6px; opacity: root.activo ? 1 : 0.45;
+    HorizontalLayout {
+        spacing: 8px; alignment: start;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 18px; height: 18px; border-radius: 4px; border-width: root.marcada ? 0px : 1px;
+                border-color: Tema.borde; background: root.marcada ? Tema.accion : Tema.panel;
+                if root.marcada: Path {
+                    width: 10px; height: 8px; viewbox-width: 10; viewbox-height: 8;
+                    commands: "M1 4L4 7L9 1"; stroke: Tema.sobre-accion; stroke-width: 2px;
+                }
+            }
+        }
+        Text { text: root.texto; color: Tema.texto; font-size: 14px; vertical-alignment: center; }
+    }
+}
+
+export component Campo inherits Rectangle {
+    in-out property <string> texto <=> entrada.text;
+    in property <string> nombre;
+    in property <string> sugerencia;
+    in property <bool> secreto;
+    in property <bool> mal;
+    in property <bool> activo: true;
+    callback editado(string);
+    callback aceptado();
+    public function enfocar() { entrada.focus(); }
+    height: 44px; border-radius: 8px; background: Tema.panel; clip: true;
+    border-width: root.mal || entrada.has-focus ? 2px : 1px;
+    border-color: root.mal ? Tema.error : entrada.has-focus ? Tema.foco : Tema.borde;
+    opacity: root.activo ? 1 : 0.45;
+    if entrada.text == "" && root.sugerencia != "": Text {
+        x: 12px; height: 100%; text: root.sugerencia; color: Tema.tenue; vertical-alignment: center;
+    }
+    entrada := TextInput {
+        x: 12px; width: root.width - 24px; height: 100%;
+        enabled: root.activo; single-line: true; vertical-alignment: center;
+        input-type: root.secreto ? InputType.password : InputType.text;
+        color: Tema.texto; font-size: root.secreto ? 18px : 15px;
+        selection-background-color: Tema.foco; selection-foreground-color: white;
+        accessible-role: text-input; accessible-label: root.nombre;
+        edited => { root.editado(self.text); }
+        accepted => { root.aceptado(); }
+    }
+}
+
+export component Lista inherits Pulsable {
+    in property <[string]> opciones;
+    in property <int> elegida;
+    in property <string> etiqueta;
+    callback elegir(int);
+    nombre: root.etiqueta;
+    accessible-role: combobox; accessible-value: root.elegida >= 0 && root.elegida < root.opciones.length ? root.opciones[root.elegida] : "";
+    height: 44px; min-width: 0px; border-radius: 8px; border-width: 1px; border-color: Tema.borde; background: Tema.panel;
+    opacity: root.activo ? 1 : 0.45;
+    pulsado => { opciones-abiertas.show(); }
+    HorizontalLayout {
+        padding-left: 12px; padding-right: 12px; spacing: 8px;
+        Text {
+            text: root.elegida >= 0 && root.elegida < root.opciones.length ? root.opciones[root.elegida] : "";
+            color: Tema.texto; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; min-width: 0px;
+        }
+        VerticalLayout {
+            alignment: center;
+            Path {
+                width: 12px; height: 7px; viewbox-width: 12; viewbox-height: 7;
+                commands: "M1 1L6 6L11 1"; stroke: Tema.tenue; stroke-width: 2px;
+            }
+        }
+    }
+    opciones-abiertas := PopupWindow {
+        x: 0px; y: root.height + 4px; width: root.width; height: min(root.opciones.length * 38px + 8px, 312px);
+        close-policy: close-on-click;
+        Rectangle {
+            background: Tema.panel; border-radius: 8px; border-width: 1px; border-color: Tema.borde; clip: true;
+            Flickable {
+                x: 4px; y: 4px; width: parent.width - 8px; height: parent.height - 8px;
+                content-height: root.opciones.length * 38px;
+                for opcion[i] in root.opciones: Rectangle {
+                    y: i * 38px; height: 38px; border-radius: 6px;
+                    background: zona.has-hover || i == root.elegida ? Tema.hundido : transparent;
+                    accessible-role: list-item; accessible-label: opcion;
+                    accessible-action-default => { root.elegir(i); opciones-abiertas.close(); }
+                    Text {
+                        x: 8px; width: parent.width - 16px; height: 100%; text: opcion; color: Tema.texto;
+                        vertical-alignment: center; overflow: elide;
+                    }
+                    zona := TouchArea { clicked => { root.elegir(i); } }
+                }
+            }
+        }
+    }
+}
+
+export component Aviso-error inherits Rectangle {
+    in property <string> texto;
+    visible: root.texto != "";
+    height: root.texto != "" ? cuerpo.preferred-height : 0px;
+    border-radius: 8px; background: Tema.fondo-error;
+    accessible-role: text; accessible-label: root.texto; accessible-live-region: assertive;
+    cuerpo := VerticalLayout {
+        padding: 9px; padding-left: 12px; padding-right: 12px;
+        Text { text: root.texto; color: Tema.error; font-family: Tema.media; font-size: 14px; wrap: word-wrap; }
+    }
+}
+
+export component Ayuda inherits Text {
+    color: Tema.tenue; font-size: 13.5px; wrap: word-wrap;
+}
+
+export component Etiqueta inherits Text {
+    color: Tema.texto; font-family: Tema.media; font-size: 14px;
+}
+
+export component Titulo inherits Text {
+    color: Tema.texto; font-family: Tema.fuerte; font-size: 26px; wrap: word-wrap;
+    accessible-role: text;
+}

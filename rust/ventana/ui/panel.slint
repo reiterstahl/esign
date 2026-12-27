@@ -1,0 +1,127 @@
+import { Tema } from "tema.slint";
+import { Aviso-error, Ayuda, Boton, Casilla, Enlace, Etiqueta, Lista, Pulsable, Segmentos } from "controles.slint";
+import { Estado, Pantalla } from "estado.slint";
+
+// Cuerpo que se desplaza si no entra, y un pie fijo.
+export component Paso inherits Rectangle {
+    in property <length> separacion: 14px;
+    in property <bool> con-pie: true;
+    VerticalLayout {
+        zona := Flickable {
+            vertical-stretch: 1; min-height: 60px;
+            content-height: max(cuerpo.preferred-height, self.height);
+            content-width: self.width;
+            cuerpo := VerticalLayout {
+                width: zona.width;
+                padding: 16px; padding-left: 20px; padding-right: 20px; spacing: root.separacion; alignment: start;
+                @children
+            }
+        }
+    }
+}
+
+export component Pie inherits Rectangle {
+    vertical-stretch: 0;
+    Rectangle { y: 0px; height: 1px; background: Tema.linea; }
+    VerticalLayout {
+        padding: 14px; padding-left: 20px; padding-right: 20px; padding-bottom: 10px; spacing: 8px;
+        @children
+    }
+}
+
+component Muestra-de-estilo inherits Pulsable {
+    in property <image> imagen;
+    in property <string> texto;
+    in property <bool> elegida;
+    nombre: root.texto; border-radius: 8px; height: 82px;
+    accessible-checkable: true; accessible-checked: root.elegida;
+    background: root.elegida ? Tema.accion : root.encima ? Tema.hundido : transparent;
+    Rectangle {
+        y: 0px; height: 62px; background: white; border-width: 1px; border-color: Tema.linea;
+        border-top-left-radius: 8px; border-top-right-radius: 8px;
+        Image { source: root.imagen; width: 57px; height: 57px; }
+    }
+    Text {
+        y: 62px; height: 20px; width: 100%; text: root.texto; font-family: Tema.media; font-size: 11.5px;
+        color: root.elegida ? Tema.sobre-accion : Tema.texto; horizontal-alignment: center; vertical-alignment: center;
+    }
+}
+
+export component Editor inherits Rectangle {
+    VerticalLayout {
+        Paso {
+            vertical-stretch: 1;
+            VerticalLayout {
+                spacing: 6px;
+                Text { text: "Elegí tu aviso"; color: Tema.texto; font-family: Tema.fuerte; font-size: 17px; accessible-role: text; }
+                rejilla := Rectangle {
+                    property <length> casilla: (self.width - 21px) / 4;
+                    property <int> extras: Estado.cambiar-fondo != "" ? 1 : 0;
+                    height: ceil((Estado.muestras.length + self.extras) / 4) * 88px - 6px;
+                    for m[i] in Estado.muestras: Muestra-de-estilo {
+                        x: mod(i, 4) * (rejilla.casilla + 7px); y: floor(i / 4) * 88px; width: rejilla.casilla;
+                        imagen: m.imagen; texto: m.nombre; elegida: i == Estado.muestra;
+                        pulsado => { Estado.elegir-estilo(i); }
+                    }
+                    if Estado.cambiar-fondo != "": Pulsable {
+                        x: mod(Estado.muestras.length, 4) * (rejilla.casilla + 7px);
+                        y: floor(Estado.muestras.length / 4) * 88px; width: rejilla.casilla; height: 82px;
+                        nombre: Estado.cambiar-fondo; border-radius: 8px; border-width: 1px; border-color: Tema.borde;
+                        background: self.encima ? Tema.hundido : transparent;
+                        pulsado => { Estado.alternar-fondo(); }
+                        Text {
+                            width: parent.width - 8px; height: 100%; text: Estado.cambiar-fondo; font-family: Tema.media; font-size: 12px;
+                            color: Tema.texto; wrap: word-wrap; horizontal-alignment: center; vertical-alignment: center;
+                        }
+                    }
+                }
+                Enlace { texto: Estado.tiene-firma ? "Editar mi firma" : "Cargar mi firma"; pulsado => { Estado.mi-firma(); } }
+            }
+            VerticalLayout {
+                spacing: 6px;
+                Etiqueta { text: "Formato"; }
+                Segmentos {
+                    nombre: "Formato"; opciones: ["Estándar", "Franja", "Cuadro"]; elegida: Estado.formato;
+                    elegir(i) => { Estado.elegir-formato(i); }
+                }
+                Ayuda { text: "Si estirás el aviso desde la esquina, el formato se adapta solo."; }
+            }
+            VerticalLayout {
+                spacing: 6px;
+                Etiqueta { text: "Firmar con"; }
+                Segmentos {
+                    nombre: "Firmar con"; opciones: ["Tarjeta", "GAUDI"]; elegida: Estado.modo;
+                    elegir(i) => { Estado.elegir-modo(i); }
+                }
+            }
+            if Estado.modo == 0: VerticalLayout {
+                spacing: 6px;
+                Etiqueta { text: "Razón de la firma"; }
+                Lista {
+                    etiqueta: "Razón de la firma"; opciones: Estado.razones; elegida: Estado.razon;
+                    elegir(i) => { Estado.elegir-razon(i); }
+                }
+                Casilla {
+                    texto: "Mostrarla en el aviso estándar"; marcada: Estado.mostrar-razon; activo: Estado.razon != 0;
+                    pulsado => { Estado.alternar-razon(); }
+                }
+            }
+            if Estado.modo == 1: Ayuda {
+                text: "El aviso muestra la hora de la solicitud. La hora oficial queda en el sello del PDF.";
+            }
+        }
+        Pie {
+            if Estado.error-editor != "": Aviso-error { texto: Estado.error-editor; }
+            if Estado.nota-editor != "": Ayuda { text: Estado.nota-editor; }
+            if Estado.guardar-posicion != "": Boton {
+                texto: Estado.guardar-posicion; activo: Estado.puede-guardar-posicion && !Estado.ocupado;
+                pulsado => { Estado.guardar-aviso(); }
+            }
+            Boton {
+                texto: Estado.continuar; principal: true; activo: Estado.puede-continuar && !Estado.ocupado;
+                pulsado => { Estado.seguir(); }
+            }
+            Enlace { texto: "Exportar una muestra"; activo: !Estado.ocupado; pulsado => { Estado.exportar(); } }
+        }
+    }
+}

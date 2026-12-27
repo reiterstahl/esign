@@ -29,6 +29,8 @@ pub struct Opciones<'a> {
     pub razon: Option<&'a str>,
     /// Sin aviso, la firma no se ve en la página.
     pub aviso: Option<AvisoEnPagina<'a>>,
+    /// Se llama al empezar a pedir los sellos y al juntar los datos de validación.
+    pub avance: Option<&'a dyn Fn(Avance)>,
 }
 
 #[derive(Clone, Copy)]
@@ -37,6 +39,17 @@ pub struct AvisoEnPagina<'a> {
     pub pagina: usize,
     pub recuadro: Recuadro,
     pub mostrar_razon: bool,
+}
+
+/// El PIN se borra de la memoria al terminar.
+pub fn pin(texto: &str) -> AuthPin {
+    AuthPin::new(texto.into())
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Avance {
+    Sello,
+    Validacion,
 }
 
 /// Deja anotado cuánto tardó cada etapa.
@@ -78,12 +91,15 @@ pub fn firmar(original: Vec<u8>, tarjeta: &Tarjeta, pin: AuthPin, o: &Opciones, 
     let firma = tarjeta.firmar(pin, &a_firmar)?;
     verificar(&tarjeta.certificado.clave()?, SHA_256_WITH_RSA_ENCRYPTION, None, &a_firmar, &firma)?;
     etapas.marcar("firmar en la tarjeta");
+    let avisar = |a| o.avance.iter().for_each(|f| f(a));
+    avisar(Avance::Sello);
 
     let sello = pedir_sello(o.red, o.tsa, &firma)?;
     // La raíz no viaja en la firma: quien valida tiene que tenerla.
     let sin_raiz = &autoridades[..autoridades.len() - 1];
     preparado.completar(&armar(atributos, &firma, &sello, sin_raiz)?)?;
     etapas.marcar("sello de la firma");
+    avisar(Avance::Validacion);
 
     v.conocidos.extend(sello.otros);
     v.validar(&sello.autoridad)?;

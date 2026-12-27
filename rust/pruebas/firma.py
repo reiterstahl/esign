@@ -169,7 +169,7 @@ if not SINPE:
     comprimido = firmar(qpdf(sano, "--object-streams=generate"), "firmado3")[1]
     firma_buena("segunda firma sobre tabla comprimida", comprimido, "--y", "200", firmas=2)
 
-    rechazo("PIN incorrecto", "PIN incorrecto", pin="999999")
+    rechazo("PIN incorrecto", "PIN es incorrecto", pin="999999")
     rechazo("certificado revocado", "REVOCADO", modos=["revocado"])
     rechazo("revocado en la CRL, sin OCSP", "REVOCADO", modos=["sin ocsp", "crl con la persona"])
     rechazo("autoridad revocada", "REVOCADO", modos=["emisora revocada"])

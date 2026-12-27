@@ -1,0 +1,160 @@
+import { Tema } from "tema.slint";
+import { Ayuda, Boton, Enlace, Etiqueta, Icono, Lista, Pulsable } from "controles.slint";
+import { Dialogo, Estado, Pantalla, Miniatura, Muestra, PasoDeFirma, Resultado, VistaFirma } from "estado.slint";
+import { Inicio } from "inicio.slint";
+import { Mesa, Miniaturas } from "mesa.slint";
+import { Editor } from "panel.slint";
+import { Avance, Con-gaudi, Con-tarjeta } from "firma.slint";
+import { Acceso-gaudi, Acerca, Mi-firma, Office } from "dialogos.slint";
+
+export { Tema, Dialogo, Estado, Pantalla, Miniatura, Muestra, PasoDeFirma, Resultado, VistaFirma }
+
+component Barra inherits Rectangle {
+    property <bool> con-documento: Estado.pantalla != Pantalla.inicio && Estado.pantalla != Pantalla.lote-listo;
+    height: 60px; background: Tema.panel;
+    Rectangle { y: parent.height - 1px; height: 1px; background: Tema.linea; }
+    HorizontalLayout {
+        padding-left: 20px; padding-right: 20px; spacing: 22px;
+        VerticalLayout {
+            alignment: center;
+            Image {
+                source: Tema.oscuro ? @image-url("../../../web/eSign-logo-oscuro.svg") : @image-url("../../../web/eSign-logo.svg");
+                width: 132px; height: 44px; accessible-role: image; accessible-label: "eSign";
+            }
+        }
+        if root.con-documento: Text {
+            text: Estado.documento; color: Tema.tenue; vertical-alignment: center; overflow: elide;
+            min-width: 60px; max-width: 320px; preferred-width: 320px;
+        }
+        if root.con-documento: VerticalLayout {
+            alignment: center;
+            HorizontalLayout {
+                spacing: 4px;
+                Icono {
+                    nombre: "Página anterior"; trazo: "M11 4L6 9L11 14"; activo: Estado.pagina > 0;
+                    pulsado => { Estado.ir-a-pagina(Estado.pagina - 1); }
+                }
+                Text {
+                    text: "Página \{Estado.pagina + 1} de \{Estado.paginas}"; color: Tema.texto; min-width: 56px;
+                    horizontal-alignment: center; vertical-alignment: center; accessible-live-region: polite;
+                }
+                Icono {
+                    nombre: "Página siguiente"; trazo: "M7 4L12 9L7 14"; activo: Estado.pagina < Estado.paginas - 1;
+                    pulsado => { Estado.ir-a-pagina(Estado.pagina + 1); }
+                }
+            }
+        }
+        if root.con-documento: VerticalLayout {
+            alignment: center;
+            HorizontalLayout {
+                spacing: 4px;
+                Icono { nombre: "Alejar"; trazo: "M4 9H14"; pulsado => { Estado.acercar(false); } }
+                Pulsable {
+                    nombre: "Zoom \{Estado.zoom} %. Ajustar a la ventana"; width: 60px; border-radius: 8px;
+                    background: self.encima ? Tema.hundido : transparent;
+                    pulsado => { Estado.ajustar-zoom(); }
+                    Text {
+                        text: "\{Estado.zoom} %"; color: Tema.texto; width: 100%; height: 100%;
+                        horizontal-alignment: center; vertical-alignment: center;
+                    }
+                }
+                Icono { nombre: "Acercar"; trazo: "M4 9H14M9 4V14"; pulsado => { Estado.acercar(true); } }
+            }
+        }
+        Rectangle { horizontal-stretch: 1; }
+        VerticalLayout {
+            alignment: center;
+            HorizontalLayout {
+                spacing: 8px;
+                if Estado.con-office: Boton { texto: "Office"; relleno: 12px; activo: !Estado.ocupado && Estado.pie != 1; pulsado => { Estado.abrir-office(); } }
+                Icono {
+                    nombre: "Acerca de eSign"; pulsado => { Estado.abrir-acerca(); }
+                    Rectangle { width: 15px; height: 15px; border-radius: 7.5px; border-width: 2px; border-color: Tema.texto; }
+                    Rectangle { x: 19px; y: 19px; width: 2px; height: 5px; background: Tema.texto; }
+                    Rectangle { x: 19px; y: 16px; width: 2px; height: 2px; background: Tema.texto; }
+                }
+                Icono {
+                    nombre: Tema.oscuro ? "Cambiar a tema claro" : "Cambiar a tema oscuro";
+                    pulsado => { Estado.cambiar-tema(); }
+                    Rectangle { width: 14px; height: 14px; border-radius: 7px; border-width: 2px; border-color: Tema.texto; }
+                    Path {
+                        width: 7px; height: 14px; x: 20px; viewbox-width: 7; viewbox-height: 14;
+                        commands: "M0 0A7 7 0 0 1 0 14Z"; fill: Tema.texto;
+                    }
+                }
+                if root.con-documento: Boton {
+                    texto: "Agregar PDFs"; activo: !Estado.ocupado; pulsado => { Estado.abrir(); }
+                }
+            }
+        }
+    }
+}
+
+component Lote inherits Rectangle {
+    property <bool> libre: Estado.pantalla == Pantalla.editor && !Estado.ocupado;
+    height: 60px; background: Tema.panel;
+    Rectangle { y: parent.height - 1px; height: 1px; background: Tema.linea; }
+    HorizontalLayout {
+        padding: 8px; padding-left: 20px; padding-right: 20px; spacing: 14px;
+        Etiqueta { text: "Documentos"; vertical-alignment: center; }
+        Lista {
+            width: 380px; etiqueta: "Documentos"; opciones: Estado.lote; elegida: Estado.lote-elegido;
+            activo: root.libre; elegir(i) => { Estado.elegir-del-lote(i); }
+        }
+        Enlace { texto: "Quitar PDF"; activo: root.libre; pulsado => { Estado.quitar-del-lote(); } }
+        Rectangle { horizontal-stretch: 1; }
+        Ayuda { text: Estado.lote-estado; vertical-alignment: center; accessible-live-region: polite; }
+    }
+}
+
+export component Ventana inherits Window {
+    title: Estado.documento != "" ? "eSign · " + Estado.documento : "eSign";
+    icon: @image-url("../../../web/eSign-icono.svg");
+    preferred-width: 1280px; preferred-height: 860px; min-width: 820px; min-height: 620px;
+    background: Tema.mesa;
+    default-font-family: Tema.normal; default-font-size: 15px;
+    forward-focus: teclas;
+    teclas := FocusScope {
+        key-pressed(e) => {
+            if (e.modifiers.control && (e.text == "o" || e.text == "O")) { Estado.abrir(); return accept; }
+            reject
+        }
+        VerticalLayout {
+            Barra { }
+            if Estado.lote.length > 0 && Estado.pantalla != Pantalla.lote-listo && Estado.pantalla != Pantalla.inicio: Lote { }
+            if Estado.pantalla == Pantalla.inicio: Inicio { vertical-stretch: 1; }
+            if Estado.pantalla != Pantalla.inicio && Estado.pantalla != Pantalla.lote-listo: HorizontalLayout {
+                vertical-stretch: 1;
+                Miniaturas { }
+                Mesa { horizontal-stretch: 1; }
+                Rectangle {
+                    width: 336px; background: Tema.panel;
+                    if Estado.pantalla == Pantalla.editor: Editor { }
+                    if Estado.pantalla == Pantalla.tarjeta: Con-tarjeta { }
+                    if Estado.pantalla == Pantalla.gaudi: Con-gaudi { }
+                    if Estado.pantalla == Pantalla.pasos: Avance { }
+                    Rectangle { x: 0px; width: 1px; background: Tema.linea; }
+                }
+            }
+            if Estado.pantalla == Pantalla.lote-listo: HorizontalLayout {
+                vertical-stretch: 1; alignment: center;
+                Rectangle {
+                    width: 640px; background: Tema.panel; border-width: 1px; border-color: Tema.linea;
+                    Avance { }
+                }
+            }
+        }
+        if Estado.dialogo == Dialogo.acerca: Acerca { }
+        if Estado.dialogo == Dialogo.acceso-gaudi: Acceso-gaudi { }
+        if Estado.dialogo == Dialogo.mi-firma: Mi-firma { }
+        if Estado.dialogo == Dialogo.office: Office { }
+        if Estado.arrastrando: Rectangle {
+            background: Tema.panel.with-alpha(0.9);
+            Rectangle {
+                x: 16px; y: 16px; width: parent.width - 32px; height: parent.height - 32px;
+                border-width: 3px; border-color: Tema.accion; border-radius: 16px;
+            }
+            Text { text: "Soltá los PDFs para abrirlos"; color: Tema.texto; font-family: Tema.fuerte; font-size: 26px; }
+        }
+    }
+}

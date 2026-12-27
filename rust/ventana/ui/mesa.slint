@@ -1,0 +1,213 @@
+import { Tema } from "tema.slint";
+import { Pulsable } from "controles.slint";
+import { Estado, Pantalla } from "estado.slint";
+
+component ListaDePaginas inherits Flickable {
+    content-height: columna.preferred-height;
+    columna := VerticalLayout {
+        padding-top: 20px; padding-bottom: 20px; spacing: 14px; alignment: start;
+        for m[i] in Estado.miniaturas: HorizontalLayout {
+            alignment: center;
+            boton := Pulsable {
+                property <bool> actual: i == Estado.pagina;
+                property <length> arriba: self.absolute-position.y - root.absolute-position.y;
+                property <bool> a-la-vista: self.arriba + self.height > -200px && self.arriba < root.height + 200px;
+                nombre: "Página \{i + 1}"; width: 78px; border-radius: 3px;
+                init => { if (self.a-la-vista) { Estado.pide-miniatura(i); } }
+                changed a-la-vista => { if (self.a-la-vista && !m.lista) { Estado.pide-miniatura(i); } }
+                changed actual => {
+                    if (self.actual && self.arriba < 0px) { root.content-y -= self.arriba - 20px; }
+                    if (self.actual && self.arriba + self.height > root.height) {
+                        root.content-y -= self.arriba + self.height - root.height + 20px;
+                    }
+                }
+                pulsado => { Estado.ir-a-pagina(i); }
+                VerticalLayout {
+                    padding: 4px; spacing: 6px;
+                    Rectangle {
+                        width: 70px; height: m.alto; background: white;
+                        drop-shadow-offset-y: 1px; drop-shadow-blur: 3px; drop-shadow-color: #14211a4d;
+                        Image { source: m.imagen; width: 100%; height: 100%; }
+                        if boton.actual && Estado.aviso-visible: Rectangle {
+                            property <float> razon: parent.width / Estado.pagina-ancho;
+                            x: Estado.aviso-x * self.razon; y: Estado.aviso-y * self.razon;
+                            width: Estado.aviso-ancho * self.razon; height: Estado.aviso-alto * self.razon;
+                            background: #1f5138;
+                        }
+                        if boton.actual: Rectangle {
+                            x: -3px; y: -3px; width: parent.width + 6px; height: parent.height + 6px;
+                            border-width: 3px; border-color: Tema.accion;
+                        }
+                    }
+                    Text {
+                        text: i + 1; font-size: 13px; color: Tema.texto; horizontal-alignment: center;
+                        font-family: boton.actual ? Tema.fuerte : Tema.normal;
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component Miniaturas inherits Rectangle {
+    width: 112px; clip: true;
+    accessible-role: list; accessible-label: "Páginas";
+    ListaDePaginas { }
+}
+
+// Informa cuánto se movió el ratón desde que se apretó, aunque el aviso se mueva debajo.
+component Arrastre inherits TouchArea {
+    in property <int> tipo;
+    property <length> inicio-x;
+    property <length> inicio-y;
+    pointer-event(e) => {
+        if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) {
+            self.inicio-x = self.absolute-position.x + self.mouse-x;
+            self.inicio-y = self.absolute-position.y + self.mouse-y;
+            Estado.tomar-aviso();
+        }
+    }
+    moved => {
+        Estado.arrastrar-aviso(self.tipo, self.absolute-position.x + self.mouse-x - self.inicio-x,
+            self.absolute-position.y + self.mouse-y - self.inicio-y);
+    }
+}
+
+component Aviso-en-pagina inherits Rectangle {
+    in property <bool> editable;
+    Image { source: Estado.imagen-aviso; width: 100%; height: 100%; }
+    if root.editable: teclas := FocusScope {
+        accessible-role: button;
+        accessible-label: "Aviso de firma. Arrastralo o usá las flechas para moverlo. Con Mayús y las flechas cambia de tamaño.";
+        focus-on-click: true;
+        key-pressed(e) => {
+            if (e.text == Key.LeftArrow) { Estado.mover-aviso(-1, 0, e.modifiers.shift); return accept; }
+            if (e.text == Key.RightArrow) { Estado.mover-aviso(1, 0, e.modifiers.shift); return accept; }
+            if (e.text == Key.UpArrow) { Estado.mover-aviso(0, -1, e.modifiers.shift); return accept; }
+            if (e.text == Key.DownArrow) { Estado.mover-aviso(0, 1, e.modifiers.shift); return accept; }
+            reject
+        }
+        Rectangle { x: -2px; y: -2px; width: root.width + 4px; height: root.height + 4px; border-width: 2px; border-color: white; }
+        Rectangle {
+            x: -4px; y: -4px; width: root.width + 8px; height: root.height + 8px;
+            border-width: teclas.has-focus ? 3px : 2px; border-color: teclas.has-focus ? Tema.foco : #1f5138;
+        }
+        Arrastre { tipo: 0; mouse-cursor: move; }
+        Rectangle {
+            x: root.width - 9px; y: root.height - 9px; width: 18px; height: 18px; border-radius: 5px; background: white;
+            Rectangle { width: 14px; height: 14px; border-radius: 3px; background: #1f5138; }
+        }
+        Arrastre { tipo: 1; mouse-cursor: nwse-resize; x: root.width - 16px; y: root.height - 16px; width: 32px; height: 32px; }
+    }
+}
+
+export component Mesa inherits Rectangle {
+    clip: true;
+    property <length> contenido-ancho: max(root.width, Estado.pagina-ancho + 44px);
+    property <length> contenido-alto: max(root.height, Estado.pagina-alto + 44px);
+    property <length> sobra-x: root.contenido-ancho - root.width;
+    property <length> sobra-y: root.contenido-alto - root.height;
+    in-out property <length> corrido-x;
+    in-out property <length> corrido-y;
+    property <length> toma-x;
+    property <length> toma-y;
+    property <float> rueda;
+    property <float> rueda-zoom;
+    property <bool> en-espera;
+    property <int> pagina: Estado.pagina;
+    property <bool> al-final;
+    changed width => { Estado.mesa-cambio(self.width, self.height); }
+    changed height => { Estado.mesa-cambio(self.width, self.height); }
+    init => { Estado.mesa-cambio(self.width, self.height); }
+    changed pagina => {
+        root.corrido-x = 0px;
+        root.corrido-y = root.al-final ? root.sobra-y : 0px;
+        root.al-final = false;
+    }
+    function correr(x: length, y: length) {
+        root.corrido-x = clamp(x, 0px, root.sobra-x);
+        root.corrido-y = clamp(y, 0px, root.sobra-y);
+    }
+    function zoom-en(acercar: bool, x: length, y: length) {
+        // Conserva el punto que está bajo el puntero.
+        root.fraccion-x = (root.corrido-x + x) / root.contenido-ancho;
+        root.fraccion-y = (root.corrido-y + y) / root.contenido-alto;
+        Estado.acercar(acercar);
+        root.correr(root.fraccion-x * root.contenido-ancho - x, root.fraccion-y * root.contenido-alto - y);
+    }
+    property <float> fraccion-x;
+    property <float> fraccion-y;
+    pausa := Timer { interval: 350ms; running: false; triggered => { root.en-espera = false; self.running = false; } }
+    olvido := Timer { interval: 250ms; running: false; triggered => { root.rueda = 0; root.rueda-zoom = 0; self.running = false; } }
+
+    mano := TouchArea {
+        property <bool> desplazable: root.sobra-x > 1px || root.sobra-y > 1px;
+        mouse-cursor: !self.desplazable ? default : self.pressed ? grabbing : grab;
+        pointer-event(e) => {
+            if (e.kind == PointerEventKind.down) {
+                root.toma-x = root.corrido-x + self.mouse-x;
+                root.toma-y = root.corrido-y + self.mouse-y;
+            }
+        }
+        moved => { root.correr(root.toma-x - self.mouse-x, root.toma-y - self.mouse-y); }
+        scroll-event(e) => {
+            olvido.running = false; olvido.running = true;
+            if (e.modifiers.control) {
+                root.rueda-zoom += e.delta-y / 1px;
+                if (abs(root.rueda-zoom) >= 40) {
+                    root.zoom-en(root.rueda-zoom > 0, self.mouse-x, self.mouse-y);
+                    root.rueda-zoom = 0;
+                }
+                return accept;
+            }
+            if (e.modifiers.shift || abs(e.delta-x / 1px) > abs(e.delta-y / 1px)) {
+                root.correr(root.corrido-x - (e.delta-x != 0px ? e.delta-x : e.delta-y), root.corrido-y);
+                return accept;
+            }
+            // Al llegar al borde de la página, la rueda sigue con la siguiente o vuelve a la anterior.
+            if ((e.delta-y < 0px && root.corrido-y >= root.sobra-y - 1px) || (e.delta-y > 0px && root.corrido-y <= 0px)) {
+                if (Estado.pantalla != Pantalla.editor && Estado.pantalla != Pantalla.pasos) { return accept; }
+                if (root.en-espera) {
+                    // La inercia del panel táctil sigue un rato: se espera a que pare.
+                    if (abs(e.delta-y / 1px) < 50) { pausa.running = false; pausa.running = true; }
+                    return accept;
+                }
+                root.rueda += e.delta-y / 1px;
+                if (abs(root.rueda) >= 50) {
+                    root.al-final = root.rueda > 0;
+                    Estado.ir-a-pagina(Estado.pagina + (root.rueda < 0 ? 1 : -1));
+                    root.rueda = 0;
+                    root.en-espera = true;
+                    pausa.running = true;
+                }
+                return accept;
+            }
+            root.correr(root.corrido-x, root.corrido-y - e.delta-y);
+            accept
+        }
+        hoja := Rectangle {
+            // En píxeles enteros de la pantalla: si no, la imagen se estira y pierde nitidez.
+            x: round(((root.contenido-ancho - self.width) / 2 - min(root.corrido-x, root.sobra-x)) / 1phx) * 1phx;
+            y: round(((root.contenido-alto - self.height) / 2 - min(root.corrido-y, root.sobra-y)) / 1phx) * 1phx;
+            width: Estado.pagina-ancho; height: Estado.pagina-alto; background: white;
+            drop-shadow-offset-y: 6px; drop-shadow-blur: 22px; drop-shadow-color: #14211a50;
+            Image {
+                source: Estado.imagen-pagina; width: 100%; height: 100%;
+                accessible-role: image; accessible-label: "Página del documento";
+            }
+            if Estado.aviso-visible: Aviso-en-pagina {
+                x: Estado.aviso-x; y: Estado.aviso-y; width: Estado.aviso-ancho; height: Estado.aviso-alto;
+                editable: Estado.pantalla == Pantalla.editor;
+            }
+        }
+    }
+    // Hasta dónde llega la página, como en una barra de desplazamiento.
+    if root.sobra-y > 1px: Rectangle {
+        x: root.width - 8px; width: 5px; height: root.height * root.height / root.contenido-alto; border-radius: 2.5px;
+        y: (root.height - self.height) * min(root.corrido-y, root.sobra-y) / root.sobra-y; background: Tema.borde; opacity: 0.6;
+    }
+    if root.sobra-x > 1px: Rectangle {
+        y: root.height - 8px; height: 5px; width: root.width * root.width / root.contenido-ancho; border-radius: 2.5px;
+        x: (root.width - self.width) * min(root.corrido-x, root.sobra-x) / root.sobra-x; background: Tema.borde; opacity: 0.6;
+    }
+}

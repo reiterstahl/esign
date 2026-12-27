@@ -1,0 +1,26 @@
+import "../../../web/fuentes/HankenGrotesk-Regular.ttf";
+import "../../../web/fuentes/HankenGrotesk-SemiBold.ttf";
+import "../../../web/fuentes/HankenGrotesk-Bold.ttf";
+
+// Los mismos colores que `web/app.css`.
+export global Tema {
+    in-out property <bool> oscuro;
+    out property <color> mesa: oscuro ? #161917 : #dfe4df;
+    out property <color> panel: oscuro ? #212523 : #f8faf7;
+    out property <color> hundido: oscuro ? #2d322f : #eaeee9;
+    out property <color> linea: oscuro ? #3b423d : #c6cfc7;
+    out property <color> borde: oscuro ? #7f8c83 : #7c8a80;
+    out property <color> texto: oscuro ? #edf1ed : #1c2620;
+    out property <color> tenue: oscuro ? #abb6ae : #4a584f;
+    out property <color> accion: oscuro ? #d8e9dc : #1f5138;
+    out property <color> accion-viva: oscuro ? #f1f8f2 : #2a6a4a;
+    out property <color> sobre-accion: oscuro ? #14211a : #ffffff;
+    out property <color> valido: oscuro ? #8fd3ac : #1f6b45;
+    out property <color> error: oscuro ? #ffa493 : #9c2718;
+    out property <color> fondo-error: oscuro ? #43241f : #fbe9e5;
+    out property <color> foco: #3e8f68;
+    // Cada archivo de la fuente se declara como una familia propia.
+    out property <string> normal: "Hanken Grotesk Regular";
+    out property <string> media: "Hanken Grotesk SemiBold";
+    out property <string> fuerte: "Hanken Grotesk Bold";
+}

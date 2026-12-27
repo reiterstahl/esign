@@ -1,0 +1,28 @@
+#pragma code_page(65001)
+#define TEXTO_(x) #x
+#define TEXTO(x) TEXTO_(x)
+1 ICON "../../../windows/firma.ico"
+1 24 "esign.manifest"
+
+1 VERSIONINFO
+FILEVERSION VERSION_NUMERO
+PRODUCTVERSION VERSION_NUMERO
+FILEOS 0x40004
+FILETYPE 0x1
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "080A04B0"
+    BEGIN
+      VALUE "FileDescription", "eSign, firma digital"
+      VALUE "ProductName", "eSign"
+      VALUE "OriginalFilename", "eSign.exe"
+      VALUE "FileVersion", TEXTO(VERSION)
+      VALUE "ProductVersion", TEXTO(VERSION)
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x080A, 0x04B0
+  END
+END
