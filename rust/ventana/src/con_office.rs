@@ -37,6 +37,13 @@ pub struct Office {
     turno: u64,
 }
 
+impl Office {
+    /// Hay un documento esperando la firma de GAUDI.
+    pub fn pendiente(&self) -> bool {
+        self.sesion.is_some() && self.firmado.is_none()
+    }
+}
+
 fn extension(ruta: &Path) -> String {
     ruta.extension().unwrap_or_default().to_string_lossy().to_lowercase()
 }

@@ -21,12 +21,12 @@ impl Default for Preferencias {
     }
 }
 
-fn leer(ruta: &Path) -> Value {
+pub fn leer(ruta: &Path) -> Value {
     std::fs::read(ruta).ok().and_then(|d| serde_json::from_slice(&d).ok()).unwrap_or(Value::Null)
 }
 
 /// Un corte a mitad de camino deja el archivo anterior entero.
-fn guardar(ruta: &Path, valor: &Value) -> std::io::Result<()> {
+pub fn guardar(ruta: &Path, valor: &Value) -> std::io::Result<()> {
     let carpeta = ruta.parent().unwrap_or(Path::new("."));
     std::fs::create_dir_all(carpeta)?;
     let temporal = ruta.with_extension(format!("{}.tmp", std::process::id()));

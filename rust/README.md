@@ -1,27 +1,31 @@
-# eSign en Rust, fase 1
+# eSign en Rust, fase 2
 
-El motor completo de eSign, sin interfaz: avisos vectoriales, firma con tarjeta, GAUDI y Office. Todavía no reemplaza a la
-aplicación y no se publica. Trae un programa de consola para probarlo:
+El motor completo de eSign y su ventana nativa. Todavía no reemplaza a la aplicación y no se publica.
 
-- `esign-motor.exe documento.pdf`: firma una copia con la tarjeta, en PAdES B-LTA.
-- `esign-motor.exe gaudi documento.pdf`: firma una copia con el teléfono. También `.docx`, `.xlsx` y `.pptx`.
-- `esign-motor.exe medir`: mide cuánto tarda en abrir el eSign instalado, mirando la pantalla.
+- `src/` es el motor: avisos vectoriales, firma con tarjeta, GAUDI y Office. Trae un programa de consola, `esign-motor`.
+- `ventana/` es la aplicación, `esign`. La interfaz está en `ventana/ui`, en Slint, y es la misma para Windows y macOS.
 
-Sin argumentos muestra un menú. `src/main.rs` lista las opciones del aviso: diseño, formato, página y posición.
-
-Falta: PDF cifrados, que se rechazan, y toda la interfaz.
+La ventana hace lo mismo que la versión en Python: ver y recorrer el PDF, ubicar el aviso, Mi firma, lotes, tarjeta, GAUDI
+y Office. Instalada, recibe en una sola ventana los PDF del clic derecho. Falta para reemplazarla: las actualizaciones, con
+la firma del canal comprobada antes de instalar, y macOS. Los PDF cifrados se rechazan.
 
 ## Compilar y probar
 
 ```
-./en-docker.sh cargo build --release --target x86_64-pc-windows-gnu
-./en-docker.sh cargo build --bins --examples              # lo que usan las pruebas de abajo
+pruebas/para-windows.sh --release                         # deja esign.exe en target/programa, junto a pdfium.dll
+./en-docker.sh cargo test --workspace
+./en-docker.sh cargo build --workspace --bins --examples --features esign/pruebas   # lo que usan las pruebas de abajo
 pruebas/correr.sh avisos                                  # cada diseño contra la versión en Python
 pruebas/correr.sh firma                                   # autoridad propia y token de software
 pruebas/correr.sh firma --sinpe                           # con el sello de tiempo real de SINPE
 pruebas/correr.sh gaudi                                   # copias y respuestas simuladas de GAUDI
 pruebas/correr.sh office                                  # documentos firmados con Apache POI
+pruebas/correr.sh visor                                   # páginas contra pypdfium2, píxel por píxel
+pruebas/correr.sh usar tarjeta                            # firma usando la ventana; también gaudi y office
+pruebas/ventana.sh target/programa                        # la usa en Wine y deja capturas en target/ventana
 ```
+
+`pdfium.dll` es la del paquete pypdfium2 que fija `requirements.txt`: hay que copiarla una vez a `target/programa`.
 
 Cada prueba tiene un árbitro que no es el motor: pyHanko, Poppler, qpdf y la versión en Python para los PDF; Apache POI,
 Santuario y lxml para Office.
@@ -41,3 +45,10 @@ Santuario y lxml para Office.
 - Las firmas de Office se verifican acá (`office.rs`, `xml.rs`) y no con .NET: es inmediato y funciona en macOS. El lector
   de ZIP es propio para rechazar entradas repetidas, que cada programa resuelve a su manera.
 - El Agente GAUDI se abre desde el menú contextual del archivo, por COM y sin PowerShell.
+- La ventana nunca espera: PDFium vive en su propio hilo, y la tarjeta, la red y GAUDI en otros. Todo vuelve por
+  `en_la_ventana`.
+- El controlador de la tarjeta se cierra después de cada uso. Si queda abierto, el mismo proceso no puede volver a usarlo.
+- Antes de cada firma se vuelve a leer la tarjeta: si no es la que se mostró en pantalla, no se firma.
+- Los guiones de la cédula los pone la ventana, y `formularios::cursor` deja el cursor donde estaba.
+- La opción `pruebas` permite usar una autoridad y una tarjeta de mentira. Nunca va en lo que se entrega.
+- La versión portátil no toca el registro ni se cruza con la instalada.

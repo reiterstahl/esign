@@ -1,5 +1,6 @@
 //! El estado de eSign y lo que pasa con cada acción. La interfaz solo muestra lo que `mostrar` le cuenta.
 
+use crate::acerca::{self, Acerca};
 use crate::con_gaudi::{self, LoteGaudi, Sesion};
 use crate::con_office::{self, Office};
 use crate::con_tarjeta::{self, Fallo, Leida};
@@ -219,6 +220,9 @@ pub struct App {
     pub error_dialogo: String,
     pub edicion: Edicion,
     pub office: Office,
+    pub acerca: Acerca,
+    /// Se pidió cerrar para instalar la versión descargada.
+    pub reiniciar: bool,
 
     pub muestras: Rc<VecModel<Muestra>>,
     miniaturas: Rc<VecModel<Miniatura>>,
@@ -380,6 +384,7 @@ impl App {
             e.set_gaudi_reenvio(self.reenviar_al_conectar);
             e.set_error_gaudi(self.error_gaudi.as_str().into());
         });
+        self.mostrar_acerca();
         self.mostrar_lote();
         self.mostrar_pasos();
         self.mostrar_tarjeta();
@@ -940,7 +945,7 @@ impl App {
         self.ir(Pantalla::Inicio);
     }
 
-    fn abrir_afuera(&mut self, ruta: Option<PathBuf>) {
+    pub fn abrir_afuera(&mut self, ruta: Option<PathBuf>) {
         if let Some(ruta) = ruta
             && let Err(e) = sistema::abrir(ruta.as_os_str())
         {
@@ -1223,7 +1228,7 @@ fn conectar(v: &Ventana) {
     let previa = if env!("CARGO_PKG_VERSION_MAJOR") == "0" { " · vista previa" } else { "" };
     e.set_version(format!("{}{previa}", env!("CARGO_PKG_VERSION")).into());
     e.on_cerrar_dialogo(|| con_app(App::cerrar_dialogo));
-    e.on_abrir_acerca(|| con_app(|a| a.abrir_dialogo(Dialogo::Acerca)));
+    acerca::conectar(&e);
     mi_firma::conectar(&e);
     con_office::conectar(&e);
     e.on_ver_licencia(|| con_app(|a| a.abrir_afuera(Some(LICENCIA.into()))));
@@ -1277,7 +1282,13 @@ fn biblioteca() -> PathBuf {
 }
 
 /// `unica` dice que esta es la ventana que recibe los archivos de los demás procesos.
-pub fn ejecutar(carpeta: PathBuf, archivos: Vec<PathBuf>, unica: bool) -> Result<(), slint::PlatformError> {
+/// Devuelve si hay que instalar la versión descargada.
+pub fn ejecutar(
+    carpeta: PathBuf,
+    archivos: Vec<PathBuf>,
+    unica: bool,
+    acerca: Acerca,
+) -> Result<bool, slint::PlatformError> {
     // Se empieza a escuchar cuanto antes; lo que llegue espera a que la ventana esté lista.
     if unica && let Err(e) = instancia::escuchar(&carpeta, |rutas| en_la_ventana(move |a| a.recibir(rutas))) {
         eprintln!("eSign no va a recibir archivos de otras ventanas: {e}");
@@ -1363,6 +1374,8 @@ pub fn ejecutar(carpeta: PathBuf, archivos: Vec<PathBuf>, unica: bool) -> Result
         error_dialogo: String::new(),
         edicion: Edicion::default(),
         office: Office::default(),
+        acerca,
+        reiniciar: false,
         muestras,
         miniaturas,
         pagina_pedida: String::new(),
@@ -1376,10 +1389,11 @@ pub fn ejecutar(carpeta: PathBuf, archivos: Vec<PathBuf>, unica: bool) -> Result
     APP.set(Some(app));
     ventana.show()?;
     con_app(App::buscar_tarjeta);
+    acerca::buscar_mas_tarde();
     // La vista previa muestra la hora: se revisa cada tanto si cambió el minuto.
     let reloj = slint::Timer::default();
     reloj.start(slint::TimerMode::Repeated, Duration::from_secs(20), || con_app(App::mostrar));
     let resultado = slint::run_event_loop();
-    APP.take();
-    resultado
+    let reiniciar = APP.take().is_some_and(|a| a.reiniciar);
+    resultado.map(|()| reiniciar)
 }

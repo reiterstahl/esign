@@ -40,7 +40,34 @@ export component Acerca inherits Rectangle {
         titulo: "Acerca de eSign";
         Text { text: "Versión " + Estado.version; color: Tema.tenue; }
         HorizontalLayout { alignment: start; Enlace { texto: "Licencia GNU GPL 3.0"; alineado: left; pulsado => { Estado.ver-licencia(); } } }
-        Acciones { Boton { texto: "Cerrar"; pulsado => { Estado.cerrar-dialogo(); } } }
+        if Estado.puede-actualizar: Casilla {
+            texto: "Instalar actualizaciones automáticamente"; marcada: Estado.automaticas;
+            pulsado => { Estado.alternar-automaticas(); }
+        }
+        if Estado.estado-actualizacion != "": Ayuda { text: Estado.estado-actualizacion; accessible-live-region: polite; }
+        if Estado.descargando: Rectangle {
+            height: 6px; border-radius: 3px; background: Tema.hundido; clip: true;
+            accessible-role: progress-indicator; accessible-label: "Avance de la descarga";
+            accessible-value: Estado.porcentaje; accessible-value-minimum: 0; accessible-value-maximum: 100;
+            Rectangle {
+                x: 0px; width: parent.width * Estado.porcentaje / 100; background: Tema.accion; border-radius: 3px;
+                animate width { duration: 200ms; }
+            }
+        }
+        if Estado.descarga-manual: HorizontalLayout {
+            alignment: start;
+            Enlace { texto: "Descargar el instalador"; alineado: left; pulsado => { Estado.descargar-instalador(); } }
+        }
+        Acciones {
+            if Estado.puede-reiniciar: Boton {
+                texto: "Reiniciar para instalar"; principal: true; height: 44px; pulsado => { Estado.reiniciar-para-instalar(); }
+            }
+            if Estado.puede-actualizar && !Estado.puede-reiniciar: Boton {
+                texto: Estado.buscar-texto; principal: true; height: 44px; activo: !Estado.buscando;
+                pulsado => { Estado.buscar-actualizacion(); }
+            }
+            Boton { texto: "Cerrar"; pulsado => { Estado.cerrar-dialogo(); } }
+        }
     }
 }
 

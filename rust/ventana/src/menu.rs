@@ -42,7 +42,9 @@ fn registrar(ejecutable: &Path, base: &str) -> Result<()> {
         CURRENT_USER.create(format!(r"{base}\{ruta}"))?.set_string(nombre, valor)?;
     }
     const SIN_TIPO: Type = Type::Other(0);
-    CURRENT_USER.create(format!(r"{base}\{ABRIR_CON}"))?.set_bytes(PROGID, SIN_TIPO, &[])?;
+    // Valor vacío, pero con una dirección real: Windows rechaza la de `&[]`, que no apunta a memoria (ERROR_NOACCESS).
+    static NADA: [u8; 1] = [0];
+    CURRENT_USER.create(format!(r"{base}\{ABRIR_CON}"))?.set_bytes(PROGID, SIN_TIPO, &NADA[..0])?;
     avisar_al_explorador();
     Ok(())
 }

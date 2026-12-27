@@ -28,6 +28,12 @@ pub fn red() -> Red {
     Red::nueva(de_prueba("TSA").is_some())
 }
 
+/// Qué responde la búsqueda de actualizaciones donde no hay una de verdad.
+#[cfg(not(windows))]
+pub fn actualizacion() -> Option<String> {
+    de_prueba("ACTUALIZACION")
+}
+
 /// Lo que «elige» la persona donde no hay diálogos del sistema.
 #[cfg(not(any(windows, target_os = "macos")))]
 pub fn elegido() -> Option<PathBuf> {

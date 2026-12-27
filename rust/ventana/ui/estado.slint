@@ -159,6 +159,21 @@ export global Estado {
     callback abrir-acerca();
     callback ver-licencia();
 
+    // Actualizaciones
+    in property <bool> puede-actualizar;
+    in property <bool> automaticas;
+    in property <bool> buscando;
+    in property <bool> descargando;
+    in property <int> porcentaje;
+    in property <string> estado-actualizacion;
+    in property <bool> puede-reiniciar;
+    in property <string> buscar-texto;
+    in property <bool> descarga-manual;
+    callback alternar-automaticas();
+    callback buscar-actualizacion();
+    callback reiniciar-para-instalar();
+    callback descargar-instalador();
+
     // Mi firma
     in property <bool> firma-lista;
     in property <string> firma-boton: "Elegir imagen";

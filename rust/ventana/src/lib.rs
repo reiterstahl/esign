@@ -1,5 +1,7 @@
 //! eSign: la ventana.
 
+pub mod acerca;
+pub mod actualizar;
 pub mod app;
 pub mod con_gaudi;
 pub mod con_office;
