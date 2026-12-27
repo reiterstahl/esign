@@ -257,5 +257,36 @@ def con_office():
     office.java.stdin.close()
 
 
-{"tarjeta": con_tarjeta, "gaudi": con_gaudi, "office": con_office}[sys.argv[1]]()
+# --- Acerca de eSign ---
+
+def con_acerca():
+    ACERCA, AUTOMATICAS, BOTON = (1056, 30), (600, 448), (560, 531)
+    preferencia = CASA / "eSign" / "actualizaciones.json"
+
+    def descargar():
+        with Ventana(documento("nota.pdf"), ESIGN_PRUEBA_ACTUALIZACION="disponible") as v:
+            clic(ACERCA, 0.8)
+            foto("acerca-disponible")
+            clic(AUTOMATICAS)
+            assert json.loads(preferencia.read_text()) == {"automaticas": False}, "no guardó la preferencia"
+            clic(BOTON, 0.9)
+            foto("acerca-descargando")
+            sleep(2.5)
+            foto("acerca-lista")
+            clic(BOTON)
+            assert v.p.wait(5) == 0, "no se cerró para instalar"
+
+    def otros(estado):
+        with Ventana(documento("nota.pdf"), **({"ESIGN_PRUEBA_ACTUALIZACION": estado} if estado else {})):
+            clic(ACERCA, 0.8)
+            foto(f"acerca-{estado or 'portatil'}")
+            tecla("Escape")
+
+    caso("descarga una versión nueva y se cierra para instalarla", descargar)
+    caso("al día", lambda: otros("al_dia"))
+    caso("error", lambda: otros("error"))
+    caso("portátil", lambda: otros(None))
+
+
+{"tarjeta": con_tarjeta, "gaudi": con_gaudi, "office": con_office, "acerca": con_acerca}[sys.argv[1]]()
 terminar()

@@ -61,6 +61,8 @@ jobs:
           $rueda = (Get-ChildItem "$env:RUNNER_TEMP/rueda/*.whl").FullName
           python -c "import sys, zipfile, pathlib; z = zipfile.ZipFile(sys.argv[1]); n, = [n for n in z.namelist() if n.endswith('pdfium.dll')]; pathlib.Path(sys.argv[2], 'pdfium.dll').write_bytes(z.read(n))" $rueda $destino.FullName
           if ($LASTEXITCODE -ne 0) { throw 'La rueda no trae pdfium.dll.' }
+          python rust/licencias.py (Join-Path $destino 'LICENCIAS-DE-TERCEROS.txt') $rueda
+          if ($LASTEXITCODE -ne 0) { throw 'No se pudieron reunir las licencias.' }
           Get-ChildItem $destino | Format-Table Name, Length
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
