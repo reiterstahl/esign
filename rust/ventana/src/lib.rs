@@ -15,6 +15,7 @@ pub mod lugar;
 pub mod menu;
 pub mod mi_firma;
 pub mod mundo;
+pub mod pantalla;
 pub mod pdfium;
 pub mod recientes;
 

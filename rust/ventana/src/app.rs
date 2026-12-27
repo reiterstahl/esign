@@ -12,6 +12,7 @@ use crate::guardado::{Preferencias, TIPOS, cargar_persona};
 use crate::interfaz::{Dialogo, Escritura, Estado, Miniatura, Muestra, Pantalla, PasoDeFirma, Resultado, Tema, Ventana};
 use crate::lugar::{self, Lugares, ajustar, siguiente_zoom};
 use crate::mi_firma::{self, Edicion};
+use crate::pantalla;
 use crate::pdfium::Mapa;
 use crate::recientes::{self, Recientes};
 use esign_motor::aviso::{AvisoPersonal, Datos, Diseno, Estilo, FirmaPropia, Formato, Momento, dibujar};
@@ -1393,6 +1394,7 @@ pub fn ejecutar(
         app.agregar(archivos);
     }
     APP.set(Some(app));
+    pantalla::acomodar(&ventana);
     ventana.show()?;
     con_app(App::buscar_tarjeta);
     acerca::buscar_mas_tarde();
