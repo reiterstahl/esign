@@ -1,0 +1,14 @@
+# La ventana de eSign en Rust. La interfaz está en `ui/` y es la misma para Windows y macOS.
+[package]
+name = "esign"
+version = "0.2.0"
+edition = "2024"
+license = "GPL-3.0-only"
+publish = false
+
+[dependencies]
+esign-motor = { path = ".." }
+libloading = "0.8"
+
+[dev-dependencies]
+lopdf = { version = "0.48", default-features = false }

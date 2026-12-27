@@ -1,4 +1,7 @@
 # El motor de eSign en Rust. Todavía no reemplaza a la aplicación.
+[workspace]
+members = ["ventana"]
+
 [package]
 name = "esign-motor"
 version = "0.1.0"
