@@ -142,6 +142,11 @@ def documento(nombre):
     carpeta.mkdir(exist_ok=True)
     for viejo in carpeta.glob(f"{Path(nombre).stem}*"):
         viejo.unlink()
+    if MAC:
+        # Como quien ya leyó la explicación de la red local.
+        DATOS.mkdir(parents=True)
+        (DATOS / "avisos.json").write_text('{"redLocal": true}')
+        subprocess.run(["osascript", "-e", 'tell application "Finder" to close every window'], capture_output=True)
     (carpeta / nombre).write_bytes(pdf_de_prueba(con_hueco=False))
     return carpeta / nombre
 
@@ -406,6 +411,7 @@ def con_mac():
 
     def tarjeta():
         origen = documento("contrato.pdf")
+        AVISOS.unlink(missing_ok=True)
         with Ventana(**en_mac):
             foto("mac-inicio")
             assert not AVISOS.exists()

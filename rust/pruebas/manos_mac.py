@@ -55,7 +55,13 @@ def pulsar(codigo, texto=None, marcas=0):
 def tecla(nombre):
     *con, cual = nombre.split("+")
     # Lo que en Linux es Ctrl, en una Mac es ⌘.
-    pulsar(TECLAS[cual], marcas=Q.kCGEventFlagMaskCommand if con else 0)
+    if not con:
+        return pulsar(TECLAS[cual])
+    marca, comando = Q.kCGEventFlagMaskCommand, 55
+    for codigo, abajo in ((comando, True), (TECLAS[cual], True), (TECLAS[cual], False), (comando, False)):
+        e = Q.CGEventCreateKeyboardEvent(None, codigo, abajo)
+        Q.CGEventSetFlags(e, 0 if (codigo, abajo) == (comando, False) else marca)
+        mandar(e)
 
 
 def escribir(texto):

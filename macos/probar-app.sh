@@ -39,7 +39,14 @@ du -sh "$APP"
 
 # La consulta de versiones, contra GitHub de verdad: 0 al día o 5 disponible.
 CODIGO=0; "$EJECUTABLE" --consultar-actualizaciones || CODIGO=$?
-[[ $CODIGO == 0 || $CODIGO == 5 ]] || { echo "La búsqueda de versiones respondió $CODIGO."; exit 1; }
+if [[ $CODIGO == 1 ]]; then
+    # GitHub limita las consultas anónimas por dirección, y las Mac de Actions la comparten.
+    QUEDAN=$(curl -sI https://api.github.com/repos/reiterstahl/esign/releases/latest | awk 'tolower($1) == "x-ratelimit-remaining:" {print $2 + 0}')
+    [[ $QUEDAN == 0 ]] || { echo "La búsqueda de versiones falló y a GitHub le quedaban ${QUEDAN:-?} consultas."; exit 1; }
+    echo "GitHub no admite más consultas desde esta dirección: la búsqueda de versiones quedó sin probar."
+elif [[ $CODIGO != 0 && $CODIGO != 5 ]]; then
+    echo "La búsqueda de versiones respondió $CODIGO."; exit 1
+fi
 
 # Como la abre una persona: desde Launch Services y con un PDF.
 open -n "$APP" --stderr "$TEMPORAL/errores.txt" --args "$PWD/rust/pruebas/contrato.pdf"

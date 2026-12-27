@@ -66,8 +66,8 @@ impl App {
             let en_mac = mundo::en_mac();
             e.set_solo_avisa(en_mac);
             e.set_hay_novedad(en_mac && nueva);
-            e.set_buscar_texto(if nueva && !en_mac { "Descargar e instalar" } else { "Buscar actualizaciones" }.into());
-            let manual = a.canal.is_none() || a.estado == Some(Busqueda::Error) || (en_mac && nueva);
+            e.set_buscar_texto(if nueva { "Descargar e instalar" } else { "Buscar actualizaciones" }.into());
+            let manual = a.canal.is_none() || a.estado == Some(Busqueda::Error);
             e.set_descarga_manual(manual && !a.buscando);
         });
     }

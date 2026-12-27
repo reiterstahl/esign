@@ -63,8 +63,9 @@ export component Acerca inherits Rectangle {
                 texto: "Reiniciar para instalar"; principal: true; height: 44px; pulsado => { Estado.reiniciar-para-instalar(); }
             }
             if Estado.puede-actualizar && !Estado.puede-reiniciar: Boton {
-                texto: Estado.buscar-texto; principal: true; height: 44px; activo: !Estado.buscando;
-                pulsado => { Estado.buscar-actualizacion(); }
+                texto: Estado.hay-novedad ? "Ir a la descarga" : Estado.buscar-texto; principal: true; height: 44px;
+                activo: !Estado.buscando;
+                pulsado => { if (Estado.hay-novedad) { Estado.descargar-instalador(); } else { Estado.buscar-actualizacion(); } }
             }
             Boton { texto: "Cerrar"; pulsado => { Estado.cerrar-dialogo(); } }
         }
