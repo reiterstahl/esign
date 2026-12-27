@@ -1,192 +1,167 @@
-# Prueba la instalación desde un canal local y la descarga desde el canal público configurado.
+﻿# Prueba en un Windows limpio lo que le va a pasar a quien tiene eSign instalado: parte de la versión publicada en Python,
+# se actualiza a la versión en Rust, y esa versión se actualiza a la siguiente, abre su ventana y se desinstala.
+param([string]$Aplicacion = 'dist/eSign', [string]$Capturas = 'dist/capturas')
+
 $ErrorActionPreference = 'Stop'
 $raiz = Split-Path -Parent $PSScriptRoot
 $pruebas = Join-Path $env:RUNNER_TEMP 'eSign-actualizacion'
-$aplicacion = Join-Path $pruebas 'eSign'
 $canal = Join-Path $pruebas 'canal'
-$primera = Join-Path $pruebas 'primera'
 $instalado = Join-Path $env:LOCALAPPDATA 'Reiterstahl.eSign'
-$vpk = Join-Path $raiz 'build/herramientas/vpk.exe'
-$exe = Join-Path $instalado 'current/eSign.exe'
-$configuracion = Join-Path $instalado 'current/_internal/distribucion.json'
+$actual = Join-Path $instalado 'current'
+$exe = Join-Path $actual 'eSign.exe'
 $perfil = Join-Path $env:LOCALAPPDATA 'eSign'
-$aviso = Join-Path $perfil 'aviso-personal.json'
-$preferencia = Join-Path $perfil 'actualizaciones.json'
+$vpk = Join-Path $raiz 'build/herramientas/vpk.exe'
+$clases = 'HKCU:\Software\Classes'
+$verbo = "$clases\SystemFileAssociations\.pdf\shell\eSign.Firmar\command"
+$partes = (Get-Content -LiteralPath (Join-Path $raiz 'VERSION') -Raw).Trim().Split('.')
+# Más altas que cualquier publicada, para que el canal público no ofrezca nada durante la prueba.
+$primera, $segunda = "$([int]$partes[0] + 1).0.0", "$([int]$partes[0] + 1).0.1"
+New-Item -ItemType Directory -Path $canal, $perfil, $Capturas -Force | Out-Null
+$Aplicacion = (Resolve-Path -LiteralPath $Aplicacion).Path
+$Capturas = (Resolve-Path -LiteralPath $Capturas).Path
 
-New-Item -ItemType Directory -Path $pruebas -Force | Out-Null
-function Comprobar-Menu($momento) {
-    $comando = '"{0}" "%1"' -f [IO.Path]::GetFullPath($exe)
-    $clases = 'HKCU:\Software\Classes'
-    foreach ($clave in 'SystemFileAssociations\.pdf\shell\eSign.Firmar\command', 'eSign.PDF\shell\open\command') {
-        $valor = (Get-ItemProperty -LiteralPath (Join-Path $clases $clave) -ErrorAction SilentlyContinue).'(default)'
-        if ($valor -ine $comando) { throw "Falta «Firmar con eSign» $momento ($clave = $valor)." }
-    }
-    if ((Get-Item -LiteralPath (Join-Path $clases '.pdf\OpenWithProgids')).GetValueNames() -notcontains 'eSign.PDF') {
-        throw "Falta eSign en «Abrir con» $momento."
-    }
-    Write-Output "«Firmar con eSign» y «Abrir con» quedaron registrados $momento."
-}
-
-Copy-Item -LiteralPath (Join-Path $raiz 'dist/eSign') -Destination $aplicacion -Recurse
-$distribucion = Join-Path $aplicacion '_internal/distribucion.json'
-$canalPublico = (Get-Content -LiteralPath $distribucion -Raw | ConvertFrom-Json).actualizaciones
-function Crear-Version($version, $salida) {
-    @{ version = $version; actualizaciones = $canal } | ConvertTo-Json -Compress |
-        Set-Content -LiteralPath (Join-Path $aplicacion '_internal/distribucion.json') -Encoding utf8
-    & $vpk pack --packId Reiterstahl.eSign --packTitle 'eSign' --packVersion $version --packDir $aplicacion `
-        --mainExe eSign.exe --runtime win10-x64 --outputDir $salida
-    if ($LASTEXITCODE -ne 0) { throw "No se pudo preparar la versión de prueba $version." }
-}
-
-Crear-Version '1.0.0' $primera
-New-Item -ItemType Directory -Path $canal -Force | Out-Null
-Copy-Item -LiteralPath (Join-Path $primera 'releases.win.json'), (Join-Path $primera 'Reiterstahl.eSign-1.0.0-full.nupkg') `
-    -Destination $canal
-$setup = Join-Path $primera 'Reiterstahl.eSign-win-Setup.exe'
-$proceso = Start-Process -FilePath $setup -ArgumentList '--silent' -PassThru -Wait
-if ($proceso.ExitCode -ne 0 -or !(Test-Path -LiteralPath $exe)) {
-    throw "Falló la instalación de la primera versión ($($proceso.ExitCode))."
-}
-Comprobar-Menu 'al instalar'
-
-New-Item -ItemType Directory -Path $perfil -Force | Out-Null
-Set-Content -LiteralPath $aviso -Value '{"version":1,"nombre":"Prueba local"}' -Encoding utf8
-$huellaAviso = (Get-FileHash -LiteralPath $aviso).Hash
-
-$proceso = Start-Process -FilePath $exe -ArgumentList '--comprobar-actualizaciones' -PassThru -Wait
-if ($proceso.ExitCode -ne 0) { throw "eSign no indicó que estaba al día ($($proceso.ExitCode))." }
-
-Crear-Version '1.0.1' $canal
-Set-Content -LiteralPath $preferencia -Value '{"automaticas":false}' -Encoding ascii
-$proceso = Start-Process -FilePath $exe -ArgumentList '--consultar-actualizaciones' -PassThru -Wait
-if ($proceso.ExitCode -ne 5) { throw 'Acerca de debe detectar la actualización con las automáticas desactivadas.' }
-$proceso = Start-Process -FilePath $exe -ArgumentList '--comprobar-actualizaciones' -PassThru -Wait
-if ($proceso.ExitCode -ne 5 -or (Test-Path (Join-Path $instalado 'packages/Reiterstahl.eSign-1.0.1-full.nupkg'))) {
-    throw 'Se descargó una actualización con las automáticas desactivadas.'
-}
-# «Descargar e instalar» en Acerca de descarga aunque las automáticas estén desactivadas, y la versión descargada se
-# ofrece para instalar.
-$proceso = Start-Process -FilePath $exe -ArgumentList '--descargar-actualizacion' -PassThru -Wait
-if ($proceso.ExitCode -ne 2) { throw "La descarga pedida no bajó la actualización ($($proceso.ExitCode))." }
-$proceso = Start-Process -FilePath $exe -ArgumentList '--consultar-actualizaciones' -PassThru -Wait
-if ($proceso.ExitCode -ne 2) { throw "Acerca de no ofreció instalar la actualización descargada ($($proceso.ExitCode))." }
-Set-Content -LiteralPath $preferencia -Value '{"automaticas":true}' -Encoding ascii
-$proceso = Start-Process -FilePath $exe -ArgumentList '--comprobar-actualizaciones' -PassThru -Wait
-if ($proceso.ExitCode -ne 2) { throw "eSign no descargó la actualización ($($proceso.ExitCode))." }
-if (Test-Path -LiteralPath (Join-Path $perfil 'actualizacion-avance.json')) {
-    throw 'Quedó el archivo de avance después de terminar la descarga.'
-}
-$proceso = Start-Process -FilePath $exe -ArgumentList '--comprobar-actualizaciones' -PassThru -Wait
-if ($proceso.ExitCode -ne 2) { throw "eSign no reconoció la actualización descargada ($($proceso.ExitCode))." }
-$version = (Get-Content -LiteralPath $configuracion -Raw | ConvertFrom-Json).version
-if ($version -ne '1.0.0') { throw 'La descarga reemplazó la versión antes de volver a abrir la app.' }
-
-Start-Process -FilePath $exe
-$limite = (Get-Date).AddSeconds(45)
-$actualizado = $false
-while ((Get-Date) -lt $limite) {
-    try {
-        $version = (Get-Content -LiteralPath $configuracion -Raw | ConvertFrom-Json).version
-    } catch {
-        # Velopack mueve el directorio actual mientras instala la versión siguiente.
-        $version = $null
-    }
-    if ($version -eq '1.0.1') {
-        if ((Get-FileHash -LiteralPath $aviso).Hash -ne $huellaAviso) {
-            throw 'La actualización cambió el archivo del aviso personal.'
-        }
-        Write-Output 'eSign descargó la actualización y la aplicó al volver a abrirse.'
-        $actualizado = $true
-        break
-    }
-    Start-Sleep -Seconds 1
-}
-if (!$actualizado) { throw 'No se aplicó la actualización en el siguiente arranque.' }
-
-# Velopack termina de aplicar y relanza la ventana de 1.0.1 por su cuenta. Se espera al actualizador y se cierra
-# la ventana para que no interrumpan la prueba siguiente.
-function Procesos-Instalados {
+function Procesos {
     Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($instalado, 'OrdinalIgnoreCase') }
 }
-$limite = (Get-Date).AddSeconds(60)
-while ((Procesos-Instalados | Where-Object Name -eq 'Update') -and (Get-Date) -lt $limite) { Start-Sleep -Seconds 1 }
-Procesos-Instalados | ForEach-Object {
-    Write-Host "Cerrando $($_.Name) ($($_.Id)) antes de probar el canal público."
-    Stop-Process -Id $_.Id -Force
-    $_.WaitForExit()
+function Cerrar-Todo {
+    $limite = (Get-Date).AddSeconds(60)
+    while ((Procesos | Where-Object Name -eq 'Update') -and (Get-Date) -lt $limite) { Start-Sleep -Milliseconds 500 }
+    Procesos | ForEach-Object { Stop-Process -Id $_.Id -Force; $_.WaitForExit() }
 }
+function Orden($argumento, $esperado, $que) {
+    $proceso = Start-Process -FilePath $exe -ArgumentList $argumento -PassThru -Wait
+    if ($proceso.ExitCode -ne $esperado) {
+        $registro = Join-Path $perfil 'actualizaciones.log'
+        if (Test-Path -LiteralPath $registro) { Get-Content -LiteralPath $registro -Encoding utf8 | ForEach-Object { Write-Host "registro: $_" } }
+        throw "$que ($argumento terminó con $($proceso.ExitCode) y se esperaba $esperado)."
+    }
+    Write-Output "OK: $que."
+}
+function Empaquetar($version) {
+    # El canal de verdad anuncia una sola versión.
+    Get-ChildItem -LiteralPath $canal | Remove-Item -Recurse -Force
+    & $vpk pack --packId Reiterstahl.eSign --packTitle eSign --packVersion $version --packDir $Aplicacion --mainExe eSign.exe `
+        --runtime win10-x64 --icon windows/firma.ico --outputDir $canal
+    if ($LASTEXITCODE -ne 0) { throw "No se pudo empaquetar la $version." }
+}
+function Version { ([xml](Get-Content -LiteralPath (Join-Path $actual 'sq.version') -Raw -ErrorAction Stop)).package.metadata.version }
+function Esperar-Version($version) {
+    $limite = (Get-Date).AddSeconds(90)
+    while ((Get-Date) -lt $limite) {
+        # Mientras Velopack cambia la carpeta, el archivo no está.
+        try { if ((Version) -eq $version) { return } } catch { }
+        Start-Sleep -Milliseconds 500
+    }
+    throw "No se instaló la $version."
+}
+function Comprobar-Menu($momento) {
+    $comando = '"{0}" "%1"' -f $exe
+    foreach ($clave in $verbo, "$clases\eSign.PDF\shell\open\command", "$clases\Applications\eSign.exe\shell\open\command") {
+        $valor = (Get-ItemProperty -LiteralPath $clave -ErrorAction SilentlyContinue).'(default)'
+        if ($valor -ine $comando) { throw "Falta el clic derecho $momento ($clave = $valor)." }
+    }
+    if ((Get-Item -LiteralPath "$clases\.pdf\OpenWithProgids").GetValueNames() -notcontains 'eSign.PDF') { throw "Falta «Abrir con» $momento." }
+    Write-Output "OK: clic derecho y «Abrir con» $momento."
+}
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+function Abrir-Ventana($nombre, $argumentos) {
+    $reloj = [Diagnostics.Stopwatch]::StartNew()
+    $proceso = if ($argumentos) { Start-Process -FilePath $exe -ArgumentList $argumentos -PassThru } else { Start-Process -FilePath $exe -PassThru }
+    while ($reloj.Elapsed.TotalSeconds -lt 40 -and !$proceso.HasExited) {
+        $proceso.Refresh()
+        if ($proceso.MainWindowHandle -ne 0) { break }
+        Start-Sleep -Milliseconds 5
+    }
+    $tiempo = $reloj.ElapsedMilliseconds
+    if ($proceso.HasExited -or $proceso.MainWindowHandle -eq 0) { throw "La ventana no abrió ($nombre)." }
+    Start-Sleep -Seconds 3
+    $zona = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+    $foto = New-Object Drawing.Bitmap $zona.Width, $zona.Height
+    $lienzo = [Drawing.Graphics]::FromImage($foto)
+    $lienzo.CopyFromScreen($zona.Location, [Drawing.Point]::Empty, $zona.Size)
+    $foto.Save((Join-Path $Capturas "$nombre.png"))
+    $lienzo.Dispose(); $foto.Dispose()
+    Write-Host "OK: la ventana abrió en $tiempo ms ($nombre)."
+    return $proceso
+}
+
+# 1. La versión publicada en Python. Su instalador pide el software de firma, que acá no está: se usa el que lleva dentro.
+$publico = Join-Path $pruebas 'Instalar-eSign.exe'
+Invoke-WebRequest -UseBasicParsing -OutFile $publico -Uri 'https://github.com/reiterstahl/esign/releases/download/v1.3.8/Instalar-eSign.exe'
+$setup = Join-Path $pruebas 'Setup.exe'
+$recurso = [Reflection.Assembly]::Load([IO.File]::ReadAllBytes($publico)).GetManifestResourceStream('SetupVelopack')
+$salida = [IO.File]::Create($setup); $recurso.CopyTo($salida); $salida.Dispose(); $recurso.Dispose()
+$proceso = Start-Process -FilePath $setup -ArgumentList '--silent' -PassThru -Wait
+if ($proceso.ExitCode -ne 0 -or (Version) -ne '1.3.8') { throw "No se instaló la 1.3.8 ($($proceso.ExitCode))." }
+Write-Output 'OK: instalada la 1.3.8 publicada.'
+$preferencias = '{"estilo":"sello","fondo":"claro","tema":"claro","modo":"tarjeta"}'
+Set-Content -LiteralPath (Join-Path $perfil 'preferencias.json') -Value $preferencias -Encoding ascii
+
+# 2. El salto a la versión en Rust, con el actualizador de la 1.3.8 y sin hacer nada más que volver a abrir eSign.
+Empaquetar $primera
+$configuracion = Join-Path $actual '_internal/distribucion.json'
+$valores = Get-Content -LiteralPath $configuracion -Raw | ConvertFrom-Json
+$valores.actualizaciones = $canal
+$valores | ConvertTo-Json -Compress | Set-Content -LiteralPath $configuracion -Encoding utf8
+Orden '--comprobar-actualizaciones' 2 'la 1.3.8 descargó la versión en Rust'
+Start-Process -FilePath $exe
+Esperar-Version $primera
+Cerrar-Todo
+if (Test-Path -LiteralPath (Join-Path $actual '_internal')) { throw 'Quedaron archivos de la versión en Python.' }
+if ((Get-Content -LiteralPath (Join-Path $perfil 'preferencias.json') -Raw).Trim() -ne $preferencias) { throw 'Cambiaron las preferencias.' }
+Write-Output 'OK: la 1.3.8 se actualizó sola a la versión en Rust y conservó las preferencias.'
+Comprobar-Menu 'después del salto'
+
+# 3. La ventana, en Windows de verdad.
+$pdf = Join-Path $pruebas 'contrato de prueba.pdf'
+Copy-Item -LiteralPath (Join-Path $raiz 'rust/pruebas/contrato.pdf') -Destination $pdf
+1..3 | ForEach-Object { Stop-Process -Id (Abrir-Ventana "inicio-$_").Id -Force; Start-Sleep -Milliseconds 500 }
+$ventana = Abrir-Ventana 'contrato' ('"{0}"' -f $pdf)
+$segundo = Start-Process -FilePath $exe -ArgumentList ('"{0}"' -f $pdf) -PassThru
+if (!$segundo.WaitForExit(30000)) { $segundo.Kill(); throw 'El segundo arranque no le pasó el PDF a la ventana abierta.' }
+if ($segundo.ExitCode -ne 0 -or $ventana.HasExited) { throw 'El segundo arranque falló o cerró la ventana abierta.' }
+Write-Output 'OK: una sola ventana recibe los PDF del Explorador.'
+if (Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue | Where-Object OwningProcess -eq $ventana.Id) { throw 'eSign no debe escuchar en ningún puerto.' }
+Cerrar-Todo
+Remove-Item -LiteralPath (Join-Path $perfil 'preferencias.json')
+$personalizar = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'
+New-Item -Path $personalizar -Force -ErrorAction SilentlyContinue | Out-Null
+Set-ItemProperty -LiteralPath $personalizar -Name AppsUseLightTheme -Value 0 -Type DWord
+Abrir-Ventana 'sistema-oscuro' ('"{0}"' -f $pdf) | Out-Null
+Cerrar-Todo
+Set-ItemProperty -LiteralPath $personalizar -Name AppsUseLightTheme -Value 1 -Type DWord
+
+# 4. El canal público: comprueba la firma de verdad, por HTTPS. La 1.3.8 es más vieja, así que no hay nada que bajar.
+Orden '--comprobar-actualizaciones' 0 'el canal público se verificó y no ofrece una versión más vieja'
+
+# 5. De una versión en Rust a la siguiente.
+Empaquetar $segunda
+Set-Content -LiteralPath (Join-Path $actual 'canal-de-prueba.txt') -Value $canal -Encoding ascii
+$preferencia = Join-Path $perfil 'actualizaciones.json'
+Set-Content -LiteralPath $preferencia -Value '{"automaticas":false}' -Encoding ascii
+Orden '--consultar-actualizaciones' 5 'detecta la versión nueva con las automáticas desactivadas'
+Orden '--comprobar-actualizaciones' 5 'no la descarga con las automáticas desactivadas'
+if (Test-Path -LiteralPath (Join-Path $instalado "packages/Reiterstahl.eSign-$segunda-full.nupkg")) { throw 'La descargó sin permiso.' }
+Orden '--descargar-actualizacion' 2 'la descarga cuando la persona la pide'
+Orden '--consultar-actualizaciones' 2 'ofrece instalar la descargada'
+if ((Version) -ne $primera) { throw 'Se instaló antes de tiempo.' }
+Set-Content -LiteralPath $preferencia -Value '{"automaticas":true}' -Encoding ascii
+Start-Process -FilePath $exe
+Esperar-Version $segunda
+Cerrar-Todo
+Write-Output 'OK: la versión en Rust se actualizó al volver a abrirla.'
 Comprobar-Menu 'después de actualizar'
 
-# Con eSign abierto, el arranque que lanza el Explorador debe pasarle el PDF a esa ventana y terminar. Si no lo
-# logra, muestra un aviso modal y no termina: el límite de tiempo lo detecta.
-$clave = Join-Path $perfil 'instancia.clave'
-Remove-Item -LiteralPath $clave -Force -ErrorAction SilentlyContinue
-$ventana = Start-Process -FilePath $exe -PassThru
-$limite = (Get-Date).AddSeconds(60)
-while (!(Test-Path -LiteralPath $clave) -and (Get-Date) -lt $limite) { Start-Sleep -Milliseconds 500 }
-if (!(Test-Path -LiteralPath $clave)) { throw 'La ventana de eSign no abrió el canal para recibir PDF.' }
-$segundo = Start-Process -FilePath $exe -ArgumentList ('"{0}"' -f (Join-Path $pruebas 'recibido.pdf')) -PassThru
-if (!$segundo.WaitForExit(30000)) {
-    $segundo.Kill()
-    throw 'El segundo arranque no pudo pasarle el PDF a la ventana abierta.'
-}
-if ($segundo.ExitCode -ne 0 -or $ventana.HasExited) {
-    throw "El segundo arranque terminó con $($segundo.ExitCode) o cerró la ventana abierta."
-}
-Write-Output 'El segundo arranque le pasó el PDF a la ventana abierta.'
-Procesos-Instalados | ForEach-Object { Stop-Process -Id $_.Id -Force; $_.WaitForExit() }
+# 6. Un manifiesto cambiado no pasa.
+$falso = Join-Path $pruebas 'falso'
+Copy-Item -LiteralPath (Join-Path $raiz 'rust/pruebas/canal') -Destination $falso -Recurse
+Orden ('--verificar-canal "{0}"' -f $falso) 0 'verifica el manifiesto publicado'
+$manifiesto = Join-Path $falso 'releases.win.json'
+[IO.File]::WriteAllText($manifiesto, [IO.File]::ReadAllText($manifiesto).Replace('1.3.8', '9.9.9'))
+Orden ('--verificar-canal "{0}"' -f $falso) 1 'rechaza el manifiesto cambiado'
 
-# La ventana instalada tiene que mostrar la interfaz aunque otro programa tenga el puerto fijo de pywebview.
-Get-Process -Name msedgewebview2 -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
-Start-Sleep -Seconds 2
-$lectura = & (Join-Path $PSScriptRoot 'leer-ventana.ps1') -Ejecutable $exe -OcuparPuerto
-$lectura | Format-List | Out-String -Width 400 | Write-Host
-if (!$lectura.Cargada) { throw 'La ventana instalada no mostro la interfaz con el puerto 42001 ocupado.' }
-if ($lectura.Puertos) { throw "eSign no debe escuchar en ningun puerto ($($lectura.Puertos -join ', '))." }
-Write-Output 'La ventana instalada carga la interfaz desde el disco, sin abrir puertos.'
-
-if ($canalPublico -match '^https?://') {
-    $manifiesto = Join-Path $pruebas 'releases-publico.json'
-    Invoke-WebRequest -UseBasicParsing -Uri ($canalPublico.TrimEnd('/') + '/releases.win.json') -OutFile $manifiesto
-    $publicado = (Get-Content -LiteralPath $manifiesto -Raw | ConvertFrom-Json).Assets | Where-Object {
-        $_.PackageId -eq 'Reiterstahl.eSign' -and $_.Type -eq 'Full'
-    } | Select-Object -First 1
-    if (!$publicado) { throw 'El canal público debe ofrecer un paquete completo de eSign.' }
-
-    $config = Get-Content -LiteralPath $configuracion -Raw | ConvertFrom-Json
-    $config.actualizaciones = $canalPublico
-    $config | ConvertTo-Json -Compress | Set-Content -LiteralPath $configuracion -Encoding utf8
-
-    $manifiestoFirmado = $canalPublico.TrimEnd('/') + '/releases.win.json.sigstore.json'
-    $tieneFirma = $true
-    try {
-        Invoke-WebRequest -UseBasicParsing -Uri $manifiestoFirmado | Out-Null
-    } catch {
-        if ($null -eq $_.Exception.Response -or [int]$_.Exception.Response.StatusCode -ne 404) { throw }
-        $tieneFirma = $false
-    }
-    $limite = (Get-Date).AddSeconds(20)
-    do {
-        $proceso = Start-Process -FilePath $exe -ArgumentList '--comprobar-actualizaciones' -PassThru -Wait
-        if ($proceso.ExitCode -ne 4) { break }
-        Start-Sleep -Seconds 1
-    } while ((Get-Date) -lt $limite)
-    if (!$tieneFirma) {
-        if ($proceso.ExitCode -ne 1 -or (Test-Path (Join-Path (Join-Path $instalado 'packages') $publicado.FileName))) {
-            throw 'Se aceptó una actualización pública sin firma.'
-        }
-        Write-Output 'eSign rechazó la versión pública sin firma.'
-        return
-    }
-    if ($proceso.ExitCode -ne 2) {
-        $registro = Join-Path $perfil 'actualizaciones.log'
-        Get-ChildItem -LiteralPath $perfil -Force -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "perfil: $($_.Name)" }
-        if (Test-Path -LiteralPath $registro) { Get-Content -LiteralPath $registro -Encoding utf8 | ForEach-Object { Write-Host "registro: $_" } }
-        throw "eSign no descargó el paquete publicado en GitHub ($($proceso.ExitCode))."
-    }
-    $paquete = Join-Path (Join-Path $instalado 'packages') $publicado.FileName
-    if ((Get-FileHash -LiteralPath $paquete).Hash -ne $publicado.SHA256) {
-        throw 'La descarga no coincide con el paquete anunciado por GitHub.'
-    }
-    Write-Output "eSign descargó y verificó la versión pública $($publicado.Version) por HTTPS."
-}
+# 7. Al quitarla no deja el clic derecho.
+$proceso = Start-Process -FilePath (Join-Path $instalado 'Update.exe') -ArgumentList '--uninstall', '--silent' -PassThru -Wait
+if ($proceso.ExitCode -ne 0) { throw "No se pudo desinstalar ($($proceso.ExitCode))." }
+if (Test-Path -LiteralPath $verbo) { throw 'Quedó el clic derecho después de desinstalar.' }
+Write-Output 'OK: se desinstaló sin dejar el clic derecho.'

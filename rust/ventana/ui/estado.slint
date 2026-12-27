@@ -1,0 +1,215 @@
+export enum Pantalla { inicio, editor, tarjeta, gaudi, pasos, lote-listo }
+
+export enum Dialogo { ninguno, acerca, acceso-gaudi, mi-firma, office }
+
+// 0 listo, 1 en curso, 2 pendiente, 3 requiere revisión.
+export struct PasoDeFirma { nombre: string, detalle: string, situacion: int }
+export struct Resultado { archivo: string, carpeta: string }
+// Un documento firmado hace poco.
+export struct Reciente { nombre: string, carpeta: string, cuando: string, metodo: string }
+export struct VistaFirma { fondo: image, x: float, y: float, ancho: float, alto: float }
+export struct Miniatura { imagen: image, alto: length, lista: bool }
+export struct Muestra { nombre: string, imagen: image }
+
+// Lo que Rust le cuenta a la interfaz y lo que la interfaz le pide.
+export global Estado {
+    in property <Pantalla> pantalla: Pantalla.inicio;
+    in property <bool> ocupado;
+    in property <bool> arrastrando;
+
+    // Inicio
+    in property <image> aviso-inicio;
+    in property <string> estado-tarjeta: "Buscando la tarjeta…";
+    in property <bool> puede-buscar-tarjeta;
+    in property <string> error-inicio;
+    in property <[Reciente]> recientes;
+    in property <bool> guardar-recientes: true;
+    callback abrir-reciente(int);
+    callback mostrar-reciente(int);
+    callback borrar-recientes();
+    callback alternar-recientes();
+
+    // Documento
+    in property <string> documento;
+    in property <int> pagina;
+    in property <int> paginas;
+    in property <int> zoom: 100;
+    in property <image> imagen-pagina;
+    in property <length> pagina-ancho;
+    in property <length> pagina-alto;
+    in property <[Miniatura]> miniaturas;
+    // Dónde va el aviso dentro de la página, ya en píxeles enteros de la pantalla.
+    in property <length> aviso-x;
+    in property <length> aviso-y;
+    in property <length> aviso-ancho;
+    in property <length> aviso-alto;
+    in property <bool> aviso-visible;
+    in property <image> imagen-aviso;
+
+    // Editor
+    in property <[Muestra]> muestras;
+    in property <int> muestra;
+    in property <string> cambiar-fondo;
+    in property <bool> tiene-firma;
+    in property <int> formato;
+    in property <int> modo;
+    in property <[string]> razones;
+    in property <int> razon;
+    in property <bool> mostrar-razon: true;
+    in property <string> error-editor;
+    in property <string> nota-editor;
+    in property <string> continuar: "Continuar con la tarjeta";
+    in property <bool> puede-continuar: true;
+
+    callback abrir();
+    callback buscar-tarjeta();
+    callback cambiar-tema();
+    callback ir-a-pagina(int);
+    callback acercar(bool);
+    callback ajustar-zoom();
+    callback mesa-cambio(length, length);
+    callback pide-miniatura(int);
+    // tipo (0 mover, 1 estirar), y cuánto se movió el ratón en píxeles.
+    callback tomar-aviso();
+    callback arrastrar-aviso(int, length, length);
+    callback mover-aviso(int, int, bool);
+    callback elegir-estilo(int);
+    callback alternar-fondo();
+    callback mi-firma();
+    callback elegir-formato(int);
+    callback elegir-modo(int);
+    callback elegir-razon(int);
+    callback alternar-razon();
+    callback seguir();
+    callback exportar();
+
+    // Lote
+    in property <[string]> lote;
+    in property <int> lote-elegido;
+    in property <string> lote-estado;
+    in property <bool> puede-guardar-posicion;
+    in property <string> guardar-posicion;
+    callback elegir-del-lote(int);
+    callback quitar-del-lote();
+    callback guardar-aviso();
+
+    // Tarjeta
+    in property <string> tarjeta-nombre;
+    in property <string> tarjeta-identificacion;
+    in property <string> tarjeta-emisor;
+    in property <string> destino-archivo;
+    in property <string> destino-carpeta;
+    in property <bool> puede-cambiar-destino;
+    in-out property <string> pin;
+    in property <bool> pin-mal;
+    in property <string> aviso-pin;
+    in property <string> error-tarjeta;
+    in property <bool> revisar-tarjeta;
+    in property <bool> ofrecer-soporte;
+    in property <string> firmar-texto: "Firmar PDF";
+    callback volver();
+    callback cambiar-destino();
+    callback pin-editado();
+    callback firmar-con-tarjeta();
+    callback volver-a-detectar();
+    callback ir-a-soporte();
+
+    // GAUDI
+    in property <[string]> tipos;
+    in-out property <string> gaudi-nombre;
+    in-out property <string> gaudi-numero;
+    in property <int> gaudi-tipo;
+    in property <bool> gaudi-etiquetado;
+    in property <bool> gaudi-acrobat;
+    in property <bool> gaudi-asistida;
+    in property <bool> gaudi-reenvio;
+    in property <string> gaudi-texto: "Preparar para GAUDI";
+    in property <string> error-gaudi;
+    callback gaudi-editado();
+    callback gaudi-elegir-tipo(int);
+    callback alternar-acrobat();
+    callback preparar-gaudi();
+    callback abrir-agente();
+    callback gaudi-conectado();
+    callback comprobar-gaudi();
+    callback elegir-gaudi();
+    callback reenviar-gaudi();
+    callback cancelar-gaudi();
+    callback mostrar-copia-gaudi();
+    callback gaudi-siguiente();
+    callback pausar-lote();
+
+    // Avance y resultado
+    in property <string> pasos-titulo;
+    in property <[PasoDeFirma]> pasos;
+    in property <string> en-firma;
+    in property <bool> en-lote-listo;
+    in property <[Resultado]> resultados;
+    in property <string> copia-archivo;
+    in property <string> copia-carpeta;
+    in property <string> nota-pasos;
+    in property <string> error-pasos;
+    // 0 sin botones, 1 esperando a GAUDI, 2 sigue otro del lote, 3 terminado.
+    in property <int> pie;
+    callback abrir-copia();
+    callback abrir-resultado(int);
+    callback mostrar-en-carpeta();
+    callback abrir-validador();
+    callback regresar();
+    callback nuevo();
+    callback salir();
+
+    // Diálogos
+    in property <Dialogo> dialogo: Dialogo.ninguno;
+    in property <string> error-dialogo;
+    in property <string> version;
+    callback cerrar-dialogo();
+    callback abrir-acerca();
+    callback ver-licencia();
+
+    // Actualizaciones
+    in property <bool> puede-actualizar;
+    in property <bool> automaticas;
+    in property <bool> buscando;
+    in property <bool> descargando;
+    in property <int> porcentaje;
+    in property <string> estado-actualizacion;
+    in property <bool> puede-reiniciar;
+    in property <string> buscar-texto;
+    in property <bool> descarga-manual;
+    callback alternar-automaticas();
+    callback buscar-actualizacion();
+    callback reiniciar-para-instalar();
+    callback descargar-instalador();
+
+    // Mi firma
+    in property <bool> firma-lista;
+    in property <string> firma-boton: "Elegir imagen";
+    in property <image> firma-imagen;
+    in property <[VistaFirma]> firma-vistas;
+    in property <float> firma-tamano: 1;
+    in property <int> firma-distribucion;
+    callback firma-elegir();
+    callback firma-tomar();
+    callback firma-arrastrar(int, float, float);
+    callback firma-paso(int, int, bool);
+    callback firma-agrandar(float);
+    callback firma-distribuir(int);
+    callback firma-guardar();
+    callback firma-quitar();
+
+    // Office
+    in property <bool> con-office;
+    in property <int> office-fase;
+    in property <string> office-archivo;
+    in property <string> office-carpeta;
+    in property <string> office-estado;
+    in property <string> office-nota;
+    callback abrir-office();
+    callback office-elegir();
+    callback office-enviar();
+    callback office-comprobar();
+    callback office-elegir-firmado();
+    callback office-cancelar();
+    callback office-abrir();
+}

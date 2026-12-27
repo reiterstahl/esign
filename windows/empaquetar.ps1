@@ -1,68 +1,47 @@
-﻿param(
-    [ValidatePattern('^[0-9]+\.[0-9]+\.[0-9]+$')][string]$Version,
-    [string]$OrigenActualizaciones = $env:ESIGN_UPDATE_SOURCE
-)
+﻿# Compila eSign y arma dist/eSign y el ZIP portátil.
+param([switch]$SinCompilar)
 
 $ErrorActionPreference = 'Stop'
 $raiz = Split-Path -Parent $PSScriptRoot
 Push-Location $raiz
 try {
-    if (!$Version) { $Version = (Get-Content -LiteralPath VERSION -Raw).Trim() }
-    if ($Version -notmatch '^[0-9]+\.[0-9]+\.[0-9]+$') { throw 'VERSION debe tener el formato X.Y.Z.' }
-    $python = Join-Path $raiz '.venv/Scripts/python.exe'
-    # Versiones y hashes fijos: pip rechaza cualquier paquete que no coincida con el lockfile.
-    & $python -m pip install --disable-pip-version-check --require-hashes -r requirements-empaquetar.txt
-    if ($LASTEXITCODE -ne 0) { throw 'No se pudieron instalar las dependencias.' }
+    $version = (Get-Content -LiteralPath VERSION -Raw).Trim()
+    if ($version -notmatch '^[0-9]+\.[0-9]+\.[0-9]+$') { throw 'VERSION debe tener el formato X.Y.Z.' }
+    $declarada = [regex]::Match((Get-Content -LiteralPath rust/ventana/Cargo.toml -Raw), '(?m)^version = "([^"]+)"').Groups[1].Value
+    if ($declarada -ne $version) { throw "VERSION dice $version y rust/ventana/Cargo.toml dice $declarada." }
 
-    # El arranque precompilado de PyInstaller es idéntico en miles de programas, incluido malware, y pesa en las
-    # detecciones automáticas de los antivirus (por ejemplo Bearfoos.A!ml). Se compila acá desde el código fuente,
-    # con el hash del código fuente que trae el lockfile.
-    $pyinstaller = [regex]::Match((Get-Content -LiteralPath requirements-empaquetar.txt -Raw),
-        '(?ims)^pyinstaller==6\.22\.3\b.*?(?=^\S|\z)').Value
-    if (!$pyinstaller) { throw 'requirements-empaquetar.txt no fija PyInstaller 6.22.3.' }
-    $requisito = Join-Path $env:TEMP 'esign-pyinstaller.txt'
-    Set-Content -LiteralPath $requisito -Value $pyinstaller -Encoding ascii
-    $env:PYINSTALLER_COMPILE_BOOTLOADER = '1'
-    try {
-        & $python -m pip install --disable-pip-version-check --require-hashes --force-reinstall --no-deps --no-cache-dir `
-            --no-binary=PyInstaller -r $requisito
-        if ($LASTEXITCODE -ne 0) { throw 'No se pudo compilar el arranque de PyInstaller. Hace falta el compilador de C++ de Visual Studio.' }
-    } finally {
-        Remove-Item Env:PYINSTALLER_COMPILE_BOOTLOADER
-        Remove-Item -LiteralPath $requisito -ErrorAction SilentlyContinue
+    if (!$SinCompilar) {
+        # Sin bibliotecas de Visual C++ que instalar aparte.
+        $env:RUSTFLAGS = '-C target-feature=+crt-static'
+        $env:AWS_LC_SYS_PREBUILT_NASM = '1'
+        cargo build --manifest-path rust/Cargo.toml --locked --release -p esign
+        if ($LASTEXITCODE -ne 0) { throw 'No se pudo compilar eSign.' }
     }
-    $arranque = & $python -c "import pathlib, PyInstaller; print(pathlib.Path(PyInstaller.__file__).parent / 'bootloader' / 'Windows-64bit-intel' / 'runw.exe')"
-    $huellaArranque = (Get-FileHash -LiteralPath $arranque).Hash
-    # Huella del runw.exe que trae la rueda oficial de PyInstaller 6.22.3.
-    if ($huellaArranque -eq '2291F269C3A3804FDE1079462239E09A8B32FFFBEEAA8F628A531FAF5BE77D41') {
-        throw 'Quedó instalado el arranque precompilado de PyInstaller.'
-    }
-    Write-Output "Arranque de PyInstaller compilado en este equipo: $huellaArranque"
 
-    $certificado = Join-Path $raiz 'certificados/raiz-nacional-cr.pem'
-    $web = Join-Path $raiz 'web'
-    $datos = Join-Path $raiz 'datos'
-    $icono = Join-Path $raiz 'windows/firma.ico'
-    $distribucion = Join-Path $raiz 'build/windows/distribucion.json'
-    New-Item -ItemType Directory -Path (Split-Path $distribucion) -Force | Out-Null
-    @{ version = $Version; actualizaciones = $OrigenActualizaciones } |
-        ConvertTo-Json -Compress | Set-Content -LiteralPath $distribucion -Encoding utf8
-    $opciones = @(
-        '--noconfirm', '--windowed', '--onedir', '--name', 'eSign'
-        '--distpath', 'dist', '--workpath', 'build/windows', '--specpath', 'build/windows'
-        '--add-data', "${certificado}:certificados"
-        '--add-data', "${datos}:datos"
-        '--add-data', "${web}:web", '--add-data', "${distribucion}:.", '--icon', $icono
-        '--collect-all', 'pypdfium2_raw', '--collect-data', 'pyhanko', '--collect-data', 'sigstore', '--collect-data', 'tzdata'
-        '--copy-metadata', 'pypdfium2', '--copy-metadata', 'Pillow', '--copy-metadata', 'pyHanko'
-        'inicio_firma.py'
-    )
-    & $python -m PyInstaller @opciones
-    if ($LASTEXITCODE -ne 0) { throw 'No se pudo generar eSign.exe.' }
+    $destino = Join-Path $raiz 'dist/eSign'
+    if (Test-Path -LiteralPath $destino) { Remove-Item -LiteralPath $destino -Recurse -Force }
+    New-Item -ItemType Directory -Path $destino -Force | Out-Null
+    Copy-Item -LiteralPath rust/target/release/esign.exe -Destination (Join-Path $destino 'eSign.exe')
+    Copy-Item -LiteralPath LICENSE -Destination (Join-Path $destino 'LICENSE.txt')
 
-    Copy-Item -LiteralPath 'LICENSE' -Destination 'dist/eSign/LICENSE.txt'
-    Compress-Archive -Path 'dist/eSign' -DestinationPath 'dist/eSign-Windows.zip' -Force
-    Write-Output (Join-Path $raiz 'dist/eSign-Windows.zip')
+    # PDFium sale de la rueda de pypdfium2 que fija el lockfile, con su hash.
+    $requisito = [regex]::Match((Get-Content -LiteralPath requirements-empaquetar.txt -Raw), '(?ims)^pypdfium2==.*?(?=^\S|\z)').Value
+    if (!$requisito) { throw 'requirements-empaquetar.txt no fija pypdfium2.' }
+    $trabajo = Join-Path $raiz 'build/pdfium'
+    if (Test-Path -LiteralPath $trabajo) { Remove-Item -LiteralPath $trabajo -Recurse -Force }
+    New-Item -ItemType Directory -Path $trabajo -Force | Out-Null
+    Set-Content -LiteralPath "$trabajo/requisito.txt" -Value $requisito -Encoding ascii
+    python -m pip download --disable-pip-version-check --no-deps --require-hashes --only-binary :all: --platform win_amd64 `
+        -d $trabajo -r "$trabajo/requisito.txt"
+    if ($LASTEXITCODE -ne 0) { throw 'No se pudo descargar PDFium.' }
+    $rueda = (Get-ChildItem -Path "$trabajo/*.whl").FullName
+    python -c "import sys, zipfile, pathlib; z = zipfile.ZipFile(sys.argv[1]); n, = [n for n in z.namelist() if n.endswith('pdfium.dll')]; pathlib.Path(sys.argv[2], 'pdfium.dll').write_bytes(z.read(n))" $rueda $destino
+    if ($LASTEXITCODE -ne 0) { throw 'La rueda de pypdfium2 no trae pdfium.dll.' }
+    python rust/licencias.py (Join-Path $destino 'LICENCIAS-DE-TERCEROS.txt') $rueda
+    if ($LASTEXITCODE -ne 0) { throw 'No se pudieron reunir las licencias.' }
+
+    Compress-Archive -Path $destino -DestinationPath dist/eSign-Windows.zip -Force
+    Get-ChildItem -LiteralPath $destino | Format-Table Name, Length | Out-String | Write-Output
 } finally {
     Pop-Location
 }
