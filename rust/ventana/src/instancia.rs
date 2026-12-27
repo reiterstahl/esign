@@ -160,8 +160,28 @@ mod canal {
         carpeta.join("ventana.sock")
     }
 
+    /// Se comprueba la cuenta que abrió el otro extremo antes de intercambiar rutas.
+    #[cfg(target_os = "macos")]
+    fn comprobar_cuenta(canal: &UnixStream) -> io::Result<()> {
+        use std::os::fd::AsRawFd;
+        let (mut usuario, mut grupo) = (0, 0);
+        // El socket permanece abierto durante la consulta y los dos punteros son de salida.
+        if unsafe { libc::getpeereid(canal.as_raw_fd(), &mut usuario, &mut grupo) } != 0 {
+            return Err(io::Error::last_os_error());
+        }
+        if usuario != unsafe { libc::geteuid() } {
+            return Err(io::ErrorKind::PermissionDenied.into());
+        }
+        Ok(())
+    }
+
     pub fn conectar(carpeta: &Path) -> io::Result<UnixStream> {
-        UnixStream::connect(ruta(carpeta))
+        let canal = UnixStream::connect(ruta(carpeta))?;
+        #[cfg(target_os = "macos")]
+        comprobar_cuenta(&canal)?;
+        canal.set_read_timeout(Some(Duration::from_secs(5)))?;
+        canal.set_write_timeout(Some(Duration::from_secs(5)))?;
+        Ok(canal)
     }
 
     pub fn escuchar(carpeta: &Path, atender: impl Fn(UnixStream) + Send + Sync + 'static) -> io::Result<()> {
@@ -173,6 +193,10 @@ mod canal {
         let atender = Arc::new(atender);
         std::thread::spawn(move || {
             for conexion in oyente.incoming().flatten() {
+                #[cfg(target_os = "macos")]
+                if comprobar_cuenta(&conexion).is_err() {
+                    continue;
+                }
                 let atender = atender.clone();
                 std::thread::spawn(move || {
                     _ = conexion.set_read_timeout(Some(Duration::from_secs(5)));

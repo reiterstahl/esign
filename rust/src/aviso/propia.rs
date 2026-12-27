@@ -148,14 +148,9 @@ impl FirmaPropia {
     }
 
     pub fn guardar(&self, carpeta: &Path) -> R<()> {
-        std::fs::create_dir_all(carpeta)?;
         let ajustes = serde_json::to_vec(&self.ajustes.json())?;
-        for (nombre, datos) in [(ARCHIVO_IMAGEN, &self.png), (ARCHIVO_AJUSTES, &ajustes)] {
-            // Un corte a mitad de camino deja el archivo anterior entero.
-            let temporal = carpeta.join(format!(".{nombre}.{}", std::process::id()));
-            std::fs::write(&temporal, datos)?;
-            std::fs::rename(&temporal, carpeta.join(nombre))?;
-        }
+        crate::sistema::guardar_privado(&carpeta.join(ARCHIVO_IMAGEN), &self.png)?;
+        crate::sistema::guardar_privado(&carpeta.join(ARCHIVO_AJUSTES), &ajustes)?;
         Ok(())
     }
 

@@ -305,7 +305,7 @@ fn firmar_archivo(
     let mut etapas = firmar::Etapas::default();
     let firmado = firmar::firmar(original, &tarjeta, cryptoki::types::AuthPin::new(pin.into()), &o, &mut etapas)?;
     // Nunca pisa un archivo que haya aparecido mientras tanto.
-    std::fs::OpenOptions::new().write(true).create_new(true).open(&destino)?.write_all(&firmado)?;
+    sistema::guardar_firmado(&firmado, &destino, origen)?;
     println!("\nListo: {}\n", destino.display());
     for (nombre, ms) in &etapas.1 {
         println!("  {nombre:<24}{ms:>7.0} ms");

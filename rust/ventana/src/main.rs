@@ -14,6 +14,11 @@ fn main() -> ExitCode {
     if let Some(codigo) = orden(&carpeta) {
         return codigo;
     }
+    #[cfg(target_os = "macos")]
+    if let Err(e) = esign_motor::sistema::preparar_perfil(&carpeta) {
+        dialogos::avisar(&format!("No se pudo proteger la carpeta de datos de eSign. {e}"));
+        return ExitCode::FAILURE;
+    }
     let archivos: Vec<PathBuf> = std::env::args_os()
         .skip(1)
         .map(PathBuf::from)

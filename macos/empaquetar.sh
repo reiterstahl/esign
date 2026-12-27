@@ -19,6 +19,11 @@ cargo build --manifest-path rust/Cargo.toml --locked --release -p esign --target
 rm -rf "$APP" "$TRABAJO" dist/eSign-macOS.dmg
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$TRABAJO"
 cp "rust/target/$OBJETIVO/release/esign" "$APP/Contents/MacOS/eSign"
+# La app de pruebas admite una autoridad y una tarjeta simuladas. Comprobar antes de firmar el paquete.
+if LC_ALL=C grep -aq ESIGN_PRUEBA_ "$APP/Contents/MacOS/eSign"; then
+    echo "No se puede distribuir una compilación de pruebas."
+    exit 1
+fi
 sed "s/VERSION/$VERSION/" macos/Info.plist > "$APP/Contents/Info.plist"
 plutil -lint "$APP/Contents/Info.plist"
 cp macos/eSign.icns "$APP/Contents/Resources/"

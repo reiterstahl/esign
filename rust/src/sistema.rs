@@ -1,12 +1,16 @@
 //! Lo que cambia entre Windows y macOS al trabajar con GAUDI: carpetas, procedencia de los archivos y el propio agente.
 
 use crate::{R, falla};
+use sha2::{Digest, Sha256};
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
+#[cfg(unix)]
+use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-/// Las copias para GAUDI se borran solas después de un día.
+const MARCA: &str = ".esign";
+/// Las copias de trabajo sin cambios vencen después de un día.
 const VENCIMIENTO: Duration = Duration::from_secs(24 * 3600);
 
 /// La carpeta de eSign en la cuenta de la persona.
@@ -32,6 +36,36 @@ pub fn carpeta_gaudi() -> PathBuf {
     }
 }
 
+/// Solo para las carpetas propias de eSign. También protege perfiles de versiones anteriores.
+/// El cambio de permisos se hace sobre la carpeta abierta, sin seguir un enlace en su lugar.
+#[cfg(unix)]
+pub fn preparar_perfil(carpeta: &Path) -> io::Result<()> {
+    if !carpeta.is_absolute() {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    fs::DirBuilder::new().recursive(true).mode(0o700).create(carpeta)?;
+    let directorio = File::options().read(true).custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW).open(carpeta)?;
+    let datos = directorio.metadata()?;
+    if datos.uid() != unsafe { libc::geteuid() } {
+        return Err(io::ErrorKind::PermissionDenied.into());
+    }
+    if datos.permissions().mode() & 0o777 != 0o700 {
+        directorio.set_permissions(fs::Permissions::from_mode(0o700))?;
+    }
+    Ok(())
+}
+
+/// El temporal se crea de forma exclusiva junto al destino, con modo 0600 en Unix.
+/// Si falla la escritura o el reemplazo, se conserva la versión anterior.
+pub fn guardar_privado(ruta: &Path, datos: &[u8]) -> io::Result<()> {
+    let carpeta = ruta.parent().unwrap_or(Path::new("."));
+    fs::create_dir_all(carpeta)?;
+    let mut temporal = tempfile::NamedTempFile::new_in(carpeta)?;
+    temporal.write_all(datos)?;
+    temporal.persist(ruta).map_err(|e| e.error)?;
+    Ok(())
+}
+
 /// Un archivo en su propia carpeta, porque GAUDI puede dejar el firmado al lado con otro nombre.
 pub struct Copia {
     pub archivo: PathBuf,
@@ -42,13 +76,32 @@ impl Copia {
     /// `nombre` recibe el identificador de la solicitud, para que dos copias no se confundan en la lista del agente.
     pub fn crear(base: &Path, contenido: &[u8], origen: Option<&Path>, nombre: impl FnOnce(&str) -> String) -> R<Self> {
         let zona = origen.map(leer_zona).transpose()?.flatten();
+        #[cfg(unix)]
+        if base.parent().is_some_and(Path::is_symlink) {
+            return falla("La carpeta de GAUDI no puede estar en un enlace.");
+        }
+        #[cfg(unix)]
+        preparar_perfil(base)?;
+        #[cfg(windows)]
         fs::create_dir_all(base)?;
         let id = al_azar()?;
         let carpeta = base.join(format!("firma-{id}"));
+        #[cfg(unix)]
+        fs::DirBuilder::new().mode(0o700).create(&carpeta)?;
+        #[cfg(windows)]
         fs::create_dir(&carpeta)?;
-        let archivo = carpeta.join(nombre(&id));
+        let nombre = nombre(&id);
+        if Path::new(&nombre).file_name() != Some(nombre.as_ref()) || nombre == MARCA {
+            _ = fs::remove_dir(&carpeta);
+            return falla("El nombre de la copia de GAUDI no es válido.");
+        }
+        let archivo = carpeta.join(&nombre);
         let copia = Self { archivo, zona };
-        match escribir_nuevo(&copia.archivo, contenido).and_then(|()| copia.marcar(&copia.archivo)) {
+        let marca = huella_copia(&nombre).chain_update(contenido).finalize();
+        match escribir_nuevo(&copia.archivo, contenido)
+            .and_then(|()| copia.marcar(&copia.archivo))
+            .and_then(|()| escribir_nuevo(&carpeta.join(MARCA), &marca))
+        {
             Ok(()) => Ok(copia),
             Err(e) => {
                 copia.borrar();
@@ -69,9 +122,8 @@ impl Copia {
     pub fn publicar(&self, contenido: &[u8], destino: &Path) -> R<()> {
         let carpeta = destino.parent().ok_or("El destino no tiene carpeta.")?;
         let temporal = carpeta.join(format!(".firma-{}.tmp", al_azar()?));
-        let hecho = escribir_nuevo(&temporal, contenido)
-            .and_then(|()| self.marcar(&temporal))
-            .and_then(|()| mover_sin_reemplazar(&temporal, destino));
+        escribir_nuevo(&temporal, contenido)?;
+        let hecho = self.marcar(&temporal).and_then(|()| mover_sin_reemplazar(&temporal, destino));
         _ = fs::remove_file(&temporal);
         match hecho {
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists => falla("Ya existe un archivo con ese nombre."),
@@ -96,9 +148,14 @@ fn al_azar() -> R<String> {
 }
 
 fn escribir_nuevo(ruta: &Path, contenido: &[u8]) -> io::Result<()> {
-    let mut archivo = OpenOptions::new().write(true).create_new(true).open(ruta)?;
-    archivo.write_all(contenido)?;
-    archivo.sync_all()
+    let mut opciones = OpenOptions::new();
+    #[cfg(unix)]
+    opciones.mode(0o600);
+    let mut archivo = opciones.write(true).create_new(true).open(ruta)?;
+    // Si falló la creación, el archivo era de otro y nunca se intenta borrarlo.
+    let hecho = archivo.write_all(contenido).and_then(|()| archivo.sync_all());
+    drop(archivo);
+    hecho.inspect_err(|_| _ = fs::remove_file(ruta))
 }
 
 #[cfg(windows)]
@@ -116,11 +173,7 @@ fn mover_sin_reemplazar(temporal: &Path, destino: &Path) -> io::Result<()> {
     match fs::hard_link(temporal, destino) {
         Err(e) if e.kind() != io::ErrorKind::AlreadyExists => {
             // Las unidades FAT y exFAT, comunes en memorias USB, no admiten enlaces duros.
-            escribir_nuevo(destino, &fs::read(temporal)?).inspect_err(|e| {
-                if e.kind() != io::ErrorKind::AlreadyExists {
-                    _ = fs::remove_file(destino);
-                }
-            })
+            escribir_nuevo(destino, &fs::read(temporal)?)
         }
         otro => otro,
     }
@@ -156,22 +209,70 @@ fn conservar_zona(ruta: &Path, zona: &[u8]) -> io::Result<()> {
     }
 }
 
-/// Borra las solicitudes de más de un día. Solo toca carpetas con el nombre que les pone eSign.
+/// La marca identifica la copia de trabajo. Si GAUDI ya la reemplazó por una respuesta,
+/// se conserva, aunque la aplicación se haya cerrado antes de verificarla.
+fn huella_copia(nombre: &str) -> Sha256 {
+    Sha256::new().chain_update(nombre.as_bytes()).chain_update([0])
+}
+
+fn carpeta_real(ruta: &Path) -> bool {
+    fs::symlink_metadata(ruta).is_ok_and(|m| {
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::MetadataExt;
+            use windows::Win32::Storage::FileSystem::FILE_ATTRIBUTE_REPARSE_POINT;
+            if m.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT.0 != 0 {
+                return false;
+            }
+        }
+        m.is_dir()
+    })
+}
+
+fn limpiar_solicitud(carpeta: &Path) -> io::Result<()> {
+    let marca = carpeta.join(MARCA);
+    let datos = fs::symlink_metadata(&marca)?;
+    if !datos.is_file() || datos.len() != 32 || !datos.modified()?.elapsed().is_ok_and(|d| d > VENCIMIENTO) {
+        return Ok(());
+    }
+    let esperada = fs::read(&marca)?;
+    for entrada in fs::read_dir(carpeta)? {
+        let entrada = entrada?;
+        let nombre = entrada.file_name();
+        let Some(nombre) = nombre.to_str() else { continue };
+        if nombre == MARCA || !entrada.file_type()?.is_file() {
+            continue;
+        }
+        let mut huella = huella_copia(nombre);
+        io::copy(&mut File::open(entrada.path())?, &mut huella)?;
+        if huella.finalize()[..] == esperada {
+            fs::remove_file(entrada.path())?;
+            fs::remove_file(marca)?;
+            // Solo si quedó vacía. La persona puede haber guardado otros archivos al lado.
+            _ = fs::remove_dir(carpeta);
+            break;
+        }
+    }
+    Ok(())
+}
+
+/// Al iniciar, solo se retiran copias reconocidas y sin cambios de hace más de un día.
 pub fn limpiar_copias(base: &Path) {
+    if !base.is_absolute() || base.parent().is_some_and(Path::is_symlink) || !carpeta_real(base) {
+        return;
+    }
     for carpeta in [base.to_path_buf(), base.join("Office")] {
+        if !carpeta_real(&carpeta) {
+            continue;
+        }
         for entrada in fs::read_dir(carpeta).into_iter().flatten().flatten() {
             let nombre = entrada.file_name();
-            let propia = nombre.to_str().and_then(|n| n.strip_prefix("firma-")).is_some_and(|id| {
-                id.len() == 8 && id.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
-            });
-            // `file_type` no sigue enlaces: una carpeta enlazada desde otro lado no se borra.
-            let es_carpeta = entrada.file_type().is_ok_and(|t| t.is_dir());
-            let vencida = entrada
-                .metadata()
-                .and_then(|m| m.modified())
-                .is_ok_and(|m| m.elapsed().is_ok_and(|pasado| pasado > VENCIMIENTO));
-            if propia && es_carpeta && vencida {
-                _ = fs::remove_dir_all(entrada.path());
+            let propia = nombre
+                .to_str()
+                .and_then(|n| n.strip_prefix("firma-"))
+                .is_some_and(|id| id.len() == 8 && id.bytes().all(|b| b.is_ascii_hexdigit()));
+            if propia && carpeta_real(&entrada.path()) {
+                _ = limpiar_solicitud(&entrada.path());
             }
         }
     }
@@ -340,7 +441,10 @@ mod pruebas {
     use std::time::SystemTime;
 
     fn base() -> PathBuf {
-        let base = std::env::temp_dir().join(format!("esign-{}", al_azar().unwrap()));
+        let temporal = std::env::temp_dir();
+        #[cfg(unix)]
+        let temporal = temporal.canonicalize().unwrap();
+        let base = temporal.join(format!("esign-{}", al_azar().unwrap()));
         fs::create_dir(&base).unwrap();
         base
     }
@@ -378,37 +482,82 @@ mod pruebas {
         fs::remove_dir_all(base).unwrap();
     }
 
+    fn vencer(copia: &Copia) {
+        let ayer = SystemTime::now() - Duration::from_secs(25 * 3600);
+        OpenOptions::new().write(true).open(copia.carpeta().join(MARCA)).unwrap().set_modified(ayer).unwrap();
+    }
+
     #[test]
     fn limpia_solo_lo_vencido_y_propio() {
-        let base = base();
-        let ayer = SystemTime::now() - Duration::from_secs(25 * 3600);
-        for (nombre, vieja) in [
-            ("firma-vencida1", true),
-            ("Office/firma-vencida2", true),
-            ("firma-reciente", false),
-            ("firma-documentos", true),
-            ("otra", true),
-        ] {
-            let carpeta = base.join(nombre);
-            fs::create_dir_all(&carpeta).unwrap();
-            fs::write(carpeta.join("a.pdf"), b"a").unwrap();
-            if vieja {
-                // En Windows hace falta permiso de escritura y FILE_FLAG_BACKUP_SEMANTICS para abrir una carpeta.
-                #[cfg(windows)]
-                let carpeta = {
-                    use std::os::windows::fs::OpenOptionsExt;
-                    OpenOptions::new().write(true).custom_flags(0x0200_0000).open(&carpeta).unwrap()
-                };
-                #[cfg(not(windows))]
-                let carpeta = File::open(&carpeta).unwrap();
-                carpeta.set_modified(ayer).unwrap();
-            }
+        let temporal = tempfile::tempdir().unwrap();
+        let base = temporal.path().join("GAUDI");
+        let preparar = || Copia::crear(&base, b"original", None, |id| format!("para-gaudi-{id}.pdf")).unwrap();
+        let vencida = preparar();
+        let reciente = preparar();
+        let firmada = preparar();
+        let con_otro = preparar();
+        let office = Copia::crear(&base.join("Office"), b"original", None, |_| "notas.xlsx".into()).unwrap();
+        for copia in [&vencida, &firmada, &con_otro, &office] {
+            vencer(copia);
         }
+        fs::write(&firmada.archivo, b"respuesta").unwrap();
+        let otro = con_otro.carpeta().join("otro.pdf");
+        fs::write(&otro, b"original").unwrap();
+        let ajena = base.join("firma-01234567");
+        fs::create_dir(&ajena).unwrap();
+        fs::write(ajena.join("personal.pdf"), b"personal").unwrap();
+
         limpiar_copias(&base);
-        assert!(!base.join("firma-vencida1").exists() && !base.join("Office/firma-vencida2").exists());
-        for nombre in ["firma-reciente", "firma-documentos", "otra"] {
-            assert!(base.join(nombre).is_dir(), "{nombre}");
+        assert!(!vencida.carpeta().exists() && !office.carpeta().exists());
+        assert!(!con_otro.archivo.exists());
+        assert_eq!(fs::read(otro).unwrap(), b"original");
+        assert_eq!(fs::read(firmada.archivo).unwrap(), b"respuesta");
+        assert_eq!(fs::read(reciente.archivo).unwrap(), b"original");
+        assert_eq!(fs::read(ajena.join("personal.pdf")).unwrap(), b"personal");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn el_perfil_las_copias_y_el_resultado_son_privados() {
+        let temporal = tempfile::tempdir().unwrap();
+        let perfil = temporal.path().join("eSign");
+        fs::create_dir(&perfil).unwrap();
+        fs::set_permissions(&perfil, fs::Permissions::from_mode(0o755)).unwrap();
+        preparar_perfil(&perfil).unwrap();
+        let datos = perfil.join("identidad.json");
+        fs::write(&datos, b"antes").unwrap();
+        fs::set_permissions(&datos, fs::Permissions::from_mode(0o644)).unwrap();
+        guardar_privado(&datos, b"ahora").unwrap();
+        let base = perfil.join("GAUDI");
+        let copia = Copia::crear(&base, b"copia", None, |_| "copia.pdf".into()).unwrap();
+        let salida = temporal.path().join("resultado.pdf");
+        copia.publicar(b"firmado", &salida).unwrap();
+        for carpeta in [perfil.as_path(), &base, copia.carpeta()] {
+            assert_eq!(fs::metadata(carpeta).unwrap().permissions().mode() & 0o777, 0o700);
         }
-        fs::remove_dir_all(base).unwrap();
+        for archivo in [datos, copia.archivo, salida] {
+            assert_eq!(fs::metadata(archivo).unwrap().permissions().mode() & 0o777, 0o600);
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn no_sigue_enlaces_en_el_perfil_ni_en_la_limpieza() {
+        use std::os::unix::fs::symlink;
+        let temporal = tempfile::tempdir().unwrap();
+        let base = temporal.path().join("GAUDI");
+        let otra = temporal.path().join("otra");
+        let copia = Copia::crear(&otra, b"copia", None, |_| "copia.pdf".into()).unwrap();
+        vencer(&copia);
+        symlink(&otra, &base).unwrap();
+        assert!(preparar_perfil(&base).is_err());
+        limpiar_copias(&base);
+        assert!(copia.archivo.exists());
+        fs::remove_file(&base).unwrap();
+        fs::create_dir(&base).unwrap();
+        symlink(&otra, base.join("Office")).unwrap();
+        symlink(copia.carpeta(), base.join("firma-01234567")).unwrap();
+        limpiar_copias(&base);
+        assert!(copia.archivo.exists());
     }
 }
