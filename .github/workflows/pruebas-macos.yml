@@ -7,6 +7,10 @@ on:
   pull_request:
     paths-ignore: ['docs/**', '**.md']
   workflow_dispatch:
+    inputs:
+      escenas:
+        description: Qué probar con la ventana
+        default: tarjeta gaudi inicio mac
 
 permissions:
   contents: read
@@ -41,7 +45,8 @@ jobs:
       - name: Firmar usando la ventana, con teclado y mouse
         env:
           TMPDIR: /tmp
-        run: python -W ignore rust/pruebas/usar.py tarjeta gaudi inicio mac
+          ESCENAS: ${{ inputs.escenas || 'tarjeta gaudi inicio mac' }}
+        run: python -W ignore rust/pruebas/usar.py $ESCENAS
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ always() }}
         with:

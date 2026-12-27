@@ -128,6 +128,9 @@ class Ventana:
     def __exit__(self, tipo, *_):
         if tipo:
             foto("fallo-" + "-".join(sys.argv[1:]))
+        salida = self.p.poll()
+        if salida is not None and salida < 0:
+            print(f"  eSign se cayó con la señal {-salida}:", manos_mac.informe_de_fallo(self.p.pid) if MAC else "", flush=True)
         self.p.kill()
         self.p.wait()
         self.errores.seek(0)

@@ -1,7 +1,9 @@
 """Teclado, mouse y capturas en una Mac, para `usar.py`."""
 
+import json
+from pathlib import Path
 import subprocess
-from time import sleep
+from time import monotonic, sleep
 
 import Quartz as Q
 
@@ -67,6 +69,24 @@ def tecla(nombre):
 def escribir(texto):
     for letra in texto:
         pulsar(0, letra)
+
+
+def informe_de_fallo(pid, espera=20):
+    """En qué estaba el programa cuando se cayó, según macOS. El informe tarda unos segundos."""
+    fin = monotonic() + espera
+    while monotonic() < fin:
+        for ruta in (Path.home() / "Library" / "Logs" / "DiagnosticReports").glob("*.ips"):
+            try:
+                i = json.loads(ruta.read_text().split("\n", 1)[1])
+            except (ValueError, IndexError):
+                continue  # Todavía se está escribiendo.
+            if i.get("pid") != pid:
+                continue
+            hilo = i["threads"][i["faultingThread"]]
+            partes = [f"{i['usedImages'][f['imageIndex']].get('name', '?')}: {f.get('symbol', hex(f['imageOffset']))}" for f in hilo["frames"][:30]]
+            return "\n    ".join([f"{i.get('exception')} {i.get('termination')} {i.get('asi', '')}", *partes])
+        sleep(1)
+    return "macOS no dejó un informe"
 
 
 def foto(ruta):
