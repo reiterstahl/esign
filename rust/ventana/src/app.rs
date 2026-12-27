@@ -1309,6 +1309,10 @@ pub fn ejecutar(
     if unica && let Err(e) = instancia::escuchar(&carpeta, |rutas| en_la_ventana(move |a| a.recibir(rutas))) {
         eprintln!("eSign no va a recibir archivos de otras ventanas: {e}");
     }
+    // Solo la instancia principal. Leer las copias vencidas no debe demorar la ventana.
+    if unica {
+        std::thread::spawn(|| sistema::limpiar_copias(&sistema::carpeta_gaudi()));
+    }
     let dibujante = Dibujante::nuevo(biblioteca());
     let ventana = Ventana::new()?;
     let personal = std::fs::read(carpeta.join("aviso-personal.json")).ok().and_then(|c| AvisoPersonal::leer(&c));

@@ -28,6 +28,7 @@ rfd = { version = "0.18", default-features = false }
 ureq = { version = "3", default-features = false, features = ["rustls"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
+libc = "0.2"
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3", default-features = false, features = [
     "std", "objc2-core-foundation", "NSApplication", "NSMenu", "NSMenuItem", "NSResponder", "NSScreen", "NSWindow", "NSWorkspace",

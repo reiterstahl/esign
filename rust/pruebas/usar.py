@@ -254,6 +254,9 @@ def con_gaudi():
                 foto("gaudi-datos")
                 clic(ABAJO, 1.5)
                 copia = copia_para_gaudi(".pdf")
+                if MAC:
+                    assert copia.parent.stat().st_mode & 0o777 == 0o700
+                    assert copia.stat().st_mode & 0o777 == 0o600
                 foto("gaudi-esperando")
                 respuesta = gaudi.sellar(gaudi.con_evidencia(gaudi.firmar(copia.read_bytes(), autor), gaudi.evidencia(autor)))
                 copia.write_bytes(respuesta)
@@ -265,6 +268,9 @@ def con_gaudi():
         sleep(1.5)
         foto("gaudi-lista")
         assert not copia.exists(), "quedó la copia"
+        if MAC:
+            for ruta in (DATOS / "identidad.json", DATOS / "recientes.json", origen.with_name("carta-firmado-gaudi.pdf")):
+                assert ruta.stat().st_mode & 0o777 == 0o600, ruta
         guardada = json.loads((DATOS / "identidad.json").read_text())
         assert guardada["identificacion"] == "1-0123-0456", guardada
 
@@ -454,6 +460,25 @@ def con_mac():
             clic(GAUDI, 0.8)
             foto("mac-gaudi")
 
+    def privacidad():
+        from hashlib import sha256
+
+        documento("nota.pdf")
+        DATOS.chmod(0o755)  # Un perfil de la versión anterior.
+        solicitud = PARA_GAUDI / "firma-01234567"
+        solicitud.mkdir(parents=True)
+        copia = solicitud / "para-gaudi-01234567.pdf"
+        copia.write_bytes(b"copia")
+        marca = solicitud / ".esign"
+        marca.write_bytes(sha256(copia.name.encode() + b"\0" + copia.read_bytes()).digest())
+        ayer = time() - 25 * 3600
+        os.utime(marca, (ayer, ayer))
+        with Ventana(**en_mac):
+            assert DATOS.stat().st_mode & 0o777 == 0o700
+            esperar("la limpieza de la copia vencida", lambda: not solicitud.exists())
+
+    if MAC:
+        caso("protege el perfil anterior y retira una copia vencida al abrir", privacidad)
     caso("explica la red local una sola vez, antes de buscar la tarjeta", tarjeta)
     caso("avisa la versión nueva y el software que falta", avisos)
 
