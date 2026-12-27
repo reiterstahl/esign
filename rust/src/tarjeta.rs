@@ -104,11 +104,17 @@ pub fn controladores() -> Vec<PathBuf> {
     }
 }
 
-/// Deja cargada la DLL buscando sus dependencias en su propia carpeta y no en la del programa.
+/// Para las dependencias solo se consulta la carpeta del controlador y System32.
 #[cfg(windows)]
 fn precargar(ruta: &Path) -> R<()> {
-    use windows::Win32::System::LibraryLoader::{LOAD_WITH_ALTERED_SEARCH_PATH, LoadLibraryExW};
-    unsafe { LoadLibraryExW(&windows::core::HSTRING::from(ruta), None, LOAD_WITH_ALTERED_SEARCH_PATH) }
+    use windows::Win32::System::LibraryLoader::{
+        LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR, LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW,
+    };
+    if !ruta.is_absolute() {
+        return crate::falla("La ruta del controlador de la tarjeta no está completa.");
+    }
+    let busqueda = LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32;
+    unsafe { LoadLibraryExW(&windows::core::HSTRING::from(ruta), None, busqueda) }
         .map_err(|e| format!("No se pudo cargar {}: {}", ruta.display(), e.message()))?;
     Ok(())
 }
@@ -204,4 +210,11 @@ impl Tarjeta {
         _ = sesion.logout();
         firma.map_err(al_usar)
     }
+}
+
+#[cfg(all(windows, test))]
+#[test]
+fn exige_ruta_completa_del_controlador() {
+    let error = precargar(Path::new("controlador.dll")).unwrap_err();
+    assert!(error.to_string().contains("ruta del controlador"));
 }
