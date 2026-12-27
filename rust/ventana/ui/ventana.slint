@@ -110,7 +110,12 @@ component Lote inherits Rectangle {
 export component Ventana inherits Window {
     title: Estado.documento != "" ? "eSign · " + Estado.documento : "eSign";
     icon: @image-url("../../../web/eSign-icono.svg");
-    preferred-width: 1280px; preferred-height: 860px; min-width: 820px; min-height: 620px;
+    // En un monitor chico se achican antes de mostrarla.
+    in property <length> ancho: 1280px;
+    in property <length> alto: 860px;
+    in property <length> ancho-minimo: 820px;
+    in property <length> alto-minimo: 620px;
+    preferred-width: root.ancho; preferred-height: root.alto; min-width: root.ancho-minimo; min-height: root.alto-minimo;
     background: Tema.mesa;
     default-font-family: Tema.normal; default-font-size: 15px;
     forward-focus: teclas;

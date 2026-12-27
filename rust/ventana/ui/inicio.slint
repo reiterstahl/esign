@@ -4,15 +4,18 @@ import { Estado, Reciente } from "estado.slint";
 
 component Abrir inherits Rectangle {
     public function enfocar() { abrir.enfocar(); }
+    property <bool> baja: root.height < 520px;
     background: Tema.campo;
     VerticalLayout {
-        padding: 44px; padding-top: 52px; padding-bottom: 24px; spacing: 18px;
+        // Con su lugar fijo, la altura del panel no depende de lo que lleva adentro.
+        x: 0px; y: 0px; width: root.width; height: root.height;
+        padding: 44px; padding-top: root.baja ? 28px : 52px; padding-bottom: root.baja ? 18px : 24px; spacing: root.baja ? 12px : 18px;
         Text {
             text: "Abrí tus PDFs para firmarlos"; color: Tema.sobre-campo; font-family: Tema.fuerte;
-            font-size: 44px; letter-spacing: -1.3px; wrap: word-wrap; accessible-role: text;
+            font-size: root.baja ? 31px : 44px; letter-spacing: root.baja ? -0.8px : -1.3px; wrap: word-wrap; accessible-role: text;
         }
         Text {
-            text: "Soltalos sobre esta ventana o elegilos de tu equipo."; color: Tema.sobre-campo; font-size: 18px; wrap: word-wrap;
+            text: "Soltalos sobre esta ventana o elegilos de tu equipo."; color: Tema.sobre-campo; font-size: root.baja ? 16px : 18px; wrap: word-wrap;
         }
         HorizontalLayout {
             alignment: start; padding-top: 12px;

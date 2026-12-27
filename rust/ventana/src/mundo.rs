@@ -1,6 +1,7 @@
 //! Con qué servicios se trabaja. El programa que se publica usa siempre los oficiales; solo la compilación de pruebas,
 //! con `--features pruebas`, puede apuntar a una autoridad y una tarjeta de mentira.
 
+use crate::pantalla::Monitor;
 use esign_motor::pki::Cert;
 use esign_motor::red::Red;
 use esign_motor::{R, RAIZ_NACIONAL, TSA_SINPE};
@@ -32,6 +33,13 @@ pub fn red() -> Red {
 #[cfg(not(windows))]
 pub fn actualizacion() -> Option<String> {
     de_prueba("ACTUALIZACION")
+}
+
+/// Un monitor de «ancho x alto», sin marco ni escala.
+pub fn monitor() -> Option<Monitor> {
+    let texto = de_prueba("MONITOR")?;
+    let (ancho, alto) = texto.split_once('x')?;
+    Some(Monitor { origen: (0, 0), libre: (ancho.parse().ok()?, alto.parse().ok()?), marco: (0, 0), escala: 1.0 })
 }
 
 /// Lo que «elige» la persona donde no hay diálogos del sistema.

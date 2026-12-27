@@ -64,6 +64,8 @@ function Comprobar-Menu($momento) {
     Write-Output "OK: clic derecho y «Abrir con» $momento."
 }
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+Add-Type -Namespace eSign -Name Marco -MemberDefinition '[StructLayout(LayoutKind.Sequential)] public struct Zona { public int Izquierda, Arriba, Derecha, Abajo; }
+[DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr ventana, out Zona zona);'
 function Abrir-Ventana($nombre, $argumentos) {
     $reloj = [Diagnostics.Stopwatch]::StartNew()
     $proceso = if ($argumentos) { Start-Process -FilePath $exe -ArgumentList $argumentos -PassThru } else { Start-Process -FilePath $exe -PassThru }
@@ -75,6 +77,12 @@ function Abrir-Ventana($nombre, $argumentos) {
     $tiempo = $reloj.ElapsedMilliseconds
     if ($proceso.HasExited -or $proceso.MainWindowHandle -eq 0) { throw "La ventana no abrió ($nombre)." }
     Start-Sleep -Seconds 3
+    $libre = [Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+    $marco = New-Object eSign.Marco+Zona
+    if (![eSign.Marco]::GetWindowRect($proceso.MainWindowHandle, [ref]$marco)) { throw 'No se pudo medir la ventana.' }
+    if ($marco.Izquierda -lt $libre.Left -or $marco.Arriba -lt $libre.Top -or $marco.Derecha -gt $libre.Right -or $marco.Abajo -gt $libre.Bottom) {
+        throw "La ventana se sale del monitor ($($marco.Izquierda), $($marco.Arriba), $($marco.Derecha), $($marco.Abajo) en $libre)."
+    }
     $zona = [Windows.Forms.Screen]::PrimaryScreen.Bounds
     $foto = New-Object Drawing.Bitmap $zona.Width, $zona.Height
     $lienzo = [Drawing.Graphics]::FromImage($foto)

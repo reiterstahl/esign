@@ -44,11 +44,22 @@ def esperar(que, condicion, limite=20):
     raise AssertionError(f"no llegó: {que}")
 
 
+def enfocar(ventana):
+    # Sin un escritorio que reparta el foco, el primer pedido se puede perder si la ventana recién aparece.
+    def tiene():
+        x("windowfocus", ventana)
+        sleep(0.05)
+        return x("getwindowfocus") == ventana
+    fin = monotonic() + 10
+    while not tiene():
+        assert monotonic() < fin, "la ventana no recibe el teclado"
+
+
 def foto(nombre):
     subprocess.run(["import", "-window", "root", FOTOS / f"usar-{nombre}.png"], env=ENTORNO, capture_output=True)
     # La captura le quita el teclado a la ventana.
     if ventana := x("search", "--name", "^eSign"):
-        x("windowfocus", ventana)
+        enfocar(ventana)
 
 
 def clic(donde, espera=0.35):
@@ -75,8 +86,16 @@ class Ventana:
     def __init__(self, *archivos, **entorno):
         self.errores = (T / "errores.txt").open("w+")
         self.p = subprocess.Popen([PROGRAMA / "esign", *archivos], env={**ENTORNO, **entorno}, stderr=self.errores)
-        self.id = esperar("la ventana", lambda: x("search", "--name", "^eSign"))
-        x("windowmove", self.id, 0, 0, "windowfocus", self.id)
+        try:
+            self.id = esperar("la ventana", lambda: x("search", "--name", "^eSign"))
+        except AssertionError as e:
+            estado = self.p.poll()
+            hilos = [h.joinpath("wchan").read_text() for h in Path(f"/proc/{self.p.pid}/task").glob("*")] if estado is None else []
+            self.p.kill()
+            self.errores.seek(0)
+            raise AssertionError(f"{e}; salida {estado}, hilos {hilos}, dijo: {self.errores.read()[-600:]}") from None
+        x("windowmove", self.id, 0, 0)
+        enfocar(self.id)
         sleep(1.5)
 
     def __enter__(self):
@@ -167,9 +186,9 @@ def con_tarjeta():
                 clic(CONTINUAR, 1.5)
                 escribir(PIN)
                 tecla("Return")
+                esperar("la comprobación de revocación", lambda: "/ocsp" in comun.pedidos)
                 sleep(2.5)
                 foto("tarjeta-revocada")
-                assert "/ocsp" in comun.pedidos, "ni siquiera llegó a comprobar la revocación"
         finally:
             modo.clear()
         assert not list(origen.parent.glob("revocado-*")), "firmó con un certificado revocado"
@@ -354,5 +373,45 @@ def con_inicio():
     caso("anota lo que se firma", anotado)
 
 
-{"inicio": con_inicio, "tarjeta": con_tarjeta, "gaudi": con_gaudi, "office": con_office, "acerca": con_acerca}[sys.argv[1]]()
+# --- Monitores chicos ---
+
+def con_monitor():
+    def probar(medida):
+        def una():
+            ancho, alto = map(int, medida.split("x"))
+            chica = {"ESIGN_PRUEBA_MONITOR": medida}
+            documento("nota.pdf")
+            with Ventana(**chica) as v:
+                hay = dict(l.split("=") for l in x("getwindowgeometry", "--shell", v.id).splitlines())
+                foto(f"monitor-{medida}-inicio")
+                assert int(hay["WIDTH"]) <= ancho and int(hay["HEIGHT"]) <= alto, hay
+            with Ventana(documento("contrato.pdf"), **chica):
+                foto(f"monitor-{medida}-editor")
+                x("mousemove", ancho - 150, alto - 120, "click", "--repeat", 25, "--delay", 15, 5)
+                sleep(0.5)
+                foto(f"monitor-{medida}-abajo")
+                clic((ancho - 170, alto - 79), 1.5)
+                foto(f"monitor-{medida}-tarjeta")
+                escribir(PIN)
+                tecla("Return")
+                firmado(T / "documentos" / "contrato.pdf")
+            # Con la lista llena y un error a la vez.
+            documento("nota.pdf")
+            (CASA / "eSign").mkdir(parents=True, exist_ok=True)
+            (CASA / "eSign" / "recientes.json").write_text(json.dumps({"documentos": [
+                {"ruta": f"/no/esta/Contrato {i}-firmado.pdf", "cuando": int(time()), "metodo": "gaudi"} for i in range(20)]}))
+            with Ventana(**chica):
+                clic((ancho - 300, 196), 0.8)
+                foto(f"monitor-{medida}-lleno")
+            with Ventana(documento("contrato.pdf"), **chica):
+                clic((ancho - 224, 30), 0.8)
+                foto(f"monitor-{medida}-acerca")
+        return una
+
+    caso("Full HD al 100 %", probar("1264x860"))
+    caso("laptop de 1366 × 768 al 125 %", probar("1080x535"))
+    caso("Full HD al 200 %", probar("945x455"))
+
+
+{"monitor": con_monitor, "inicio": con_inicio, "tarjeta": con_tarjeta, "gaudi": con_gaudi, "office": con_office, "acerca": con_acerca}[sys.argv[1]]()
 terminar()

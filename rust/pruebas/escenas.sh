@@ -1,6 +1,7 @@
 # Escenas de ventana.sh; corren dentro del contenedor.
 mkdir -p "$HOME" /tmp/p; cp /programa/{esign.exe,pdfium.dll} /tmp/p/; cd /tmp/p || exit 1
-(Xvfb :9 -screen 0 1290x900x24 >/dev/null 2>&1 &); export DISPLAY=:9; sleep 0.7
+medida=1290x900; [ "$1" = chica ] && medida=1024x720
+(Xvfb :9 -screen 0 ${medida}x24 >/dev/null 2>&1 &); export DISPLAY=:9; sleep 0.7
 wineboot -i >/dev/null 2>&1
 datos=$(winepath -u "$(wine cmd /c 'echo %LOCALAPPDATA%' 2>/dev/null | tr -d '\r')")/eSign
 
@@ -52,6 +53,13 @@ guardado() { cat "$datos/$1" 2>/dev/null && echo || echo "(no hay $1)"; }
 
 inicio() { (wine esign.exe 2>/tmp/p/errores.txt &); espera_titulo eSign; foto inicio 2.5; }
 editor() { con_pdf; foto editor; }
+# En un monitor chico entra entera, con el marco.
+chica() {
+  con_pdf; foto chica
+  eval "$(xdotool getwindowgeometry --shell "$(xdotool search --name '^eSign' | head -1)")"
+  echo "$X,$Y $WIDTH x $HEIGHT"
+  [ "$X" -ge 0 ] && [ "$Y" -ge 0 ] && [ $((X + WIDTH)) -le 1024 ] && [ $((Y + HEIGHT)) -le 720 ] || echo "FALLA: la ventana se sale del monitor"
+}
 pagina() {
   con_pdf
   clic 700 60; foto pagina-2 1.2                       # página siguiente
