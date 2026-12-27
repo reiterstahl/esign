@@ -1258,8 +1258,6 @@ fn conectar(v: &Ventana) {
     v.window().on_winit_window_event(move |ventana, evento| {
         if !vestida && let Some(tema) = ventana.with_winit_window(|w| w.theme()) {
             vestida = true;
-            #[cfg(target_os = "macos")]
-            crate::mac::menu();
             con_app(move |a| {
                 a.tema_del_sistema(tema.unwrap_or(Theme::Light));
                 a.vestir_marco();
@@ -1271,6 +1269,9 @@ fn conectar(v: &Ventana) {
                 let tema = *tema;
                 con_app(move |a| a.tema_del_sistema(tema));
             }
+            // Slint pone su menú al atender este mismo evento.
+            #[cfg(target_os = "macos")]
+            WindowEvent::Focused(true) => slint::Timer::single_shot(Duration::ZERO, crate::mac::menu),
             WindowEvent::HoveredFile(_) => arrastrando(true),
             WindowEvent::HoveredFileCancelled => arrastrando(false),
             WindowEvent::DroppedFile(ruta) => {

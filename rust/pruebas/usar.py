@@ -18,6 +18,8 @@ from comun import BASE, COMPILADO, MODULO, PIN, T, caso, modo, pdf_de_prueba, ra
 MAC = sys.platform == "darwin"
 if MAC:
     import manos_mac
+    # La ventana, su barra de título, la barra de menús y el Dock.
+    manos_mac.agrandar(1280, 1020)
 FOTOS = COMPILADO / "ventana"
 FOTOS.mkdir(exist_ok=True)
 PANTALLA = f":{20 + os.getpid() % 50}"

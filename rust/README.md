@@ -1,6 +1,6 @@
 # eSign en Rust
 
-El motor de eSign y su ventana nativa. Desde la 2.0.0 es la aplicación de Windows; en Mac sigue la versión en Python.
+El motor de eSign y su ventana nativa. Es la aplicación de Windows desde la 2.0.0 y la de Mac desde la 2.1.0.
 
 - `src/` es el motor: avisos vectoriales, firma con tarjeta, GAUDI y Office. Trae un programa de consola, `esign-motor`.
 - `ventana/` es la aplicación, `esign`. La interfaz está en `ventana/ui`, en Slint, y es la misma para Windows y macOS.
@@ -29,7 +29,18 @@ pruebas/ventana.sh target/programa                        # la usa en Wine y dej
 Cada prueba tiene un árbitro que no es el motor: pyHanko, Poppler, qpdf y la versión en Python para los PDF; Apache POI,
 Santuario y lxml para Office.
 
+En una Mac, `pruebas/usar.py` maneja la ventana con el teclado y el mouse del sistema. Es lo que corre el flujo
+`pruebas-macos.yml`; no la uses mientras corre:
+
+```
+brew install softhsm qpdf poppler && pip install --require-hashes -r ../requirements.txt
+cargo build -p esign --features pruebas && TMPDIR=/tmp python pruebas/usar.py tarjeta gaudi inicio mac
+```
+
 ## Decisiones
+
+- En macOS eSign no busca la tarjeta al abrir: cargar el controlador de Idopte puede hacer que el sistema pida permiso para
+  usar la red local, y antes hay que explicarlo.
 
 - La red solo sale a direcciones públicas por http, como en `red_certificados.py`. Los certificados del BCCR publican
   sus listas así; cada respuesta va firmada y se comprueba.

@@ -21,6 +21,18 @@ def pantalla():
     return int(r.size.width), int(r.size.height)
 
 
+def agrandar(ancho, alto):
+    """Las Mac de GitHub arrancan en 1024 × 768: elige el modo más chico donde entre la ventana de siempre."""
+    monitor = Q.CGMainDisplayID()
+    modos = [(Q.CGDisplayModeGetWidth(m), Q.CGDisplayModeGetHeight(m), i, m)
+             for i, m in enumerate(Q.CGDisplayCopyAllDisplayModes(monitor, None))]
+    sirven = sorted(m for m in modos if m[0] >= ancho and m[1] >= alto)
+    assert sirven, f"no hay un modo de {ancho} × {alto}: {[m[:2] for m in modos]}"
+    Q.CGDisplaySetDisplayMode(monitor, sirven[0][3], None)
+    sleep(2)
+    print("pantalla de", *pantalla(), flush=True)
+
+
 def mandar(evento):
     Q.CGEventPost(Q.kCGHIDEventTap, evento)
     sleep(0.03)

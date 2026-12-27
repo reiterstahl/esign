@@ -32,35 +32,30 @@ pub fn monitor() -> Option<Monitor> {
     })
 }
 
-/// El menú que pone winit está en inglés, y su «Salir» cierra eSign aunque haya una firma en curso.
+/// El menú que pone Slint al activarse la ventana está en inglés, y su «Salir» cierra eSign aunque haya una firma en curso.
 pub fn menu() {
     let Some(hilo) = MainThreadMarker::new() else { return };
     let programa = NSApplication::sharedApplication(hilo);
     let Some(menu) = programa.mainMenu().and_then(|m| m.itemAtIndex(0)).and_then(|i| i.submenu()) else { return };
     for uno in menu.itemArray() {
-        let accion = uno.action();
-        let titulo = if accion == Some(sel!(orderFrontStandardAboutPanel:)) {
-            "Acerca de eSign"
-        } else if accion == Some(sel!(hide:)) {
-            "Ocultar eSign"
-        } else if accion == Some(sel!(hideOtherApplications:)) {
-            "Ocultar otros"
-        } else if accion == Some(sel!(unhideAllApplications:)) {
-            "Mostrar todo"
-        } else if accion == Some(sel!(terminate:)) {
-            // Igual que el botón rojo de la ventana: pregunta antes si se puede cerrar.
-            if let Some(ventana) = programa.windows().firstObject() {
-                // SAFETY: NSWindow tiene ese método con esa forma, y vive tanto como el programa.
-                unsafe {
-                    uno.setTarget(Some(&ventana));
-                    uno.setAction(Some(sel!(performClose:)));
+        let titulo = match uno.title().to_string().as_str() {
+            "About eSign" => "Acerca de eSign",
+            "Services" => "Servicios",
+            "Hide eSign" => "Ocultar eSign",
+            "Hide Others" => "Ocultar otros",
+            "Show All" => "Mostrar todo",
+            "Quit eSign" => {
+                // Igual que el botón rojo de la ventana: pregunta antes si se puede cerrar.
+                if let Some(ventana) = programa.windows().firstObject() {
+                    // SAFETY: NSWindow tiene ese método con esa forma, y vive tanto como el programa.
+                    unsafe {
+                        uno.setTarget(Some(&ventana));
+                        uno.setAction(Some(sel!(performClose:)));
+                    }
                 }
+                "Salir de eSign"
             }
-            "Salir de eSign"
-        } else if uno.submenu().is_some() {
-            "Servicios"
-        } else {
-            continue;
+            _ => continue,
         };
         uno.setTitle(&NSString::from_str(titulo));
     }
