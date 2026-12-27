@@ -10,7 +10,7 @@ mod propia;
 
 pub use lienzo::Lienzo;
 pub use personal::AvisoPersonal;
-pub use propia::{Ajustes, Distribucion, FirmaPropia, preparar_imagen};
+pub use propia::{Ajustes, BYTES_MAXIMOS, Distribucion, FirmaPropia, preparar_imagen};
 
 use std::sync::Arc;
 

@@ -1,6 +1,7 @@
 //! El estado de eSign y lo que pasa con cada acción. La interfaz solo muestra lo que `mostrar` le cuenta.
 
 use crate::con_gaudi::{self, LoteGaudi, Sesion};
+use crate::con_office::{self, Office};
 use crate::con_tarjeta::{self, Fallo, Leida};
 use crate::dialogos;
 use crate::formularios::nombre_libre;
@@ -8,13 +9,14 @@ use crate::dibujante::{Dibujante, Lugar};
 use crate::guardado::{Preferencias, TIPOS, cargar_persona};
 use crate::interfaz::{Dialogo, Estado, Miniatura, Muestra, Pantalla, PasoDeFirma, Resultado, Tema, Ventana};
 use crate::lugar::{self, Lugares, ajustar, siguiente_zoom};
+use crate::mi_firma::{self, Edicion};
 use crate::pdfium::Mapa;
 use esign_motor::aviso::{AvisoPersonal, Datos, Diseno, Estilo, FirmaPropia, Formato, Momento, dibujar};
 use esign_motor::pagina::Recuadro;
 use esign_motor::persona::Persona;
 use esign_motor::{ahora, gaudi, sistema};
 use sha2::{Digest, Sha256};
-use slint::winit_030::{EventResult, WinitWindowAccessor, winit::event::WindowEvent};
+use slint::winit_030::{EventResult, WinitWindowAccessor, winit::{event::WindowEvent, window::Theme}};
 use slint::{ComponentHandle, Global, Image, Model, ModelRc, Rgb8Pixel, Rgba8Pixel, SharedPixelBuffer, SharedString, VecModel};
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
@@ -24,7 +26,7 @@ use std::time::Duration;
 
 const NOMBRE_MUESTRA: &str = "Andrea Morales Vega";
 const CEDULA_MUESTRA: &str = "0-0000-0000";
-const FORMATOS: [Formato; 3] = [Formato::Estandar, Formato::Franja, Formato::Cuadro];
+pub const FORMATOS: [Formato; 3] = [Formato::Estandar, Formato::Franja, Formato::Cuadro];
 const ESTILOS: [(&str, &str); 12] = [
     ("roseta", "Roseta"),
     ("mosaico", "Mosaico"),
@@ -209,8 +211,11 @@ pub struct App {
     copia: Option<PathBuf>,
     fallo_del_lote: Option<usize>,
 
+    sistema_oscuro: bool,
     pub dialogo: Dialogo,
     pub error_dialogo: String,
+    pub edicion: Edicion,
+    pub office: Office,
 
     pub muestras: Rc<VecModel<Muestra>>,
     miniaturas: Rc<VecModel<Miniatura>>,
@@ -375,6 +380,8 @@ impl App {
         self.mostrar_lote();
         self.mostrar_pasos();
         self.mostrar_tarjeta();
+        self.mostrar_firma();
+        self.mostrar_office();
         if let (Some(d), Some((ancho, alto))) = (&self.documento, medidas) {
             let nombre: SharedString = self.archivos[d.archivo].nombre.as_str().into();
             let (paginas, escala) = (d.medidas.len(), self.zoom * densidad);
@@ -403,7 +410,21 @@ impl App {
     }
 
     fn oscuro(&self) -> bool {
-        self.preferencias.oscuro.unwrap_or(false)
+        self.preferencias.oscuro.unwrap_or(self.sistema_oscuro)
+    }
+
+    /// La barra de título la dibuja el sistema: se le dice qué tema eligió la persona, o que siga el suyo.
+    fn vestir_marco(&self) {
+        let tema = self.preferencias.oscuro.map(|o| if o { Theme::Dark } else { Theme::Light });
+        self.ver(|v, _| v.window().with_winit_window(|w| w.set_theme(tema)));
+    }
+
+    fn tema_del_sistema(&mut self, tema: Theme) {
+        // Con un tema elegido, lo que llega es ese mismo y no el del sistema.
+        if self.preferencias.oscuro.is_none() {
+            self.sistema_oscuro = tema == Theme::Dark;
+            self.mostrar();
+        }
     }
 
     fn pedir_pagina(&mut self, escala: f64) {
@@ -952,6 +973,18 @@ impl App {
         self.mostrar();
     }
 
+    /// Cambió la imagen de un estilo: hay que dibujarlo otra vez y revisar los avisos del lote que lo usaban.
+    pub fn olvidar_estilo(&mut self, id: &str, sigue: bool) {
+        self.aviso_pedido.clear();
+        self.muestras_pedidas.clear();
+        for a in &mut self.archivos {
+            a.aviso.take_if(|v| v.estilo == id);
+            if let Some(b) = a.borrador.as_mut().filter(|b| !sigue && b.estilo == id) {
+                b.estilo = Preferencias::default().estilo;
+            }
+        }
+    }
+
     /// Aplica una elección y la recuerda para la próxima vez.
     pub fn elegir(&mut self, cambio: impl FnOnce(&mut Preferencias)) {
         cambio(&mut self.preferencias);
@@ -1019,7 +1052,7 @@ fn conectar(v: &Ventana) {
     e.set_razones(ModelRc::new(VecModel::from_iter(RAZONES.map(SharedString::from))));
     e.on_abrir(|| slint::Timer::single_shot(Duration::ZERO, elegir_archivos));
     e.on_buscar_tarjeta(|| con_app(App::buscar_tarjeta));
-    e.on_cambiar_tema(|| con_app(|a| { let nuevo = !a.oscuro(); a.elegir(|p| p.oscuro = Some(nuevo)) }));
+    e.on_cambiar_tema(|| con_app(|a| { let nuevo = !a.oscuro(); a.elegir(|p| p.oscuro = Some(nuevo)); a.vestir_marco() }));
     e.on_ir_a_pagina(|i| con_app(move |a| a.ir_a_pagina(i)));
     e.on_acercar(|cerca| {
         con_app(move |a| {
@@ -1149,6 +1182,8 @@ fn conectar(v: &Ventana) {
     e.set_version(env!("CARGO_PKG_VERSION").into());
     e.on_cerrar_dialogo(|| con_app(App::cerrar_dialogo));
     e.on_abrir_acerca(|| con_app(|a| a.abrir_dialogo(Dialogo::Acerca)));
+    mi_firma::conectar(&e);
+    con_office::conectar(&e);
     e.on_ver_licencia(|| con_app(|a| a.abrir_afuera(Some(LICENCIA.into()))));
 
     // Cerrar a mitad de una firma dejaría a la persona sin saber qué pasó.
@@ -1159,9 +1194,21 @@ fn conectar(v: &Ventana) {
 
     // Los archivos que se sueltan llegan de a uno, todos seguidos: se juntan antes de abrirlos.
     let soltados = Rc::new(RefCell::new(Vec::new()));
-    v.window().on_winit_window_event(move |_, evento| {
+    let mut vestida = false;
+    v.window().on_winit_window_event(move |ventana, evento| {
+        if !vestida && let Some(tema) = ventana.with_winit_window(|w| w.theme()) {
+            vestida = true;
+            con_app(move |a| {
+                a.tema_del_sistema(tema.unwrap_or(Theme::Light));
+                a.vestir_marco();
+            });
+        }
         let arrastrando = |si: bool| con_app(move |a| _ = a.ver(|_, e| e.set_arrastrando(si)));
         match evento {
+            WindowEvent::ThemeChanged(tema) => {
+                let tema = *tema;
+                con_app(move |a| a.tema_del_sistema(tema));
+            }
             WindowEvent::HoveredFile(_) => arrastrando(true),
             WindowEvent::HoveredFileCancelled => arrastrando(false),
             WindowEvent::DroppedFile(ruta) => {
@@ -1263,8 +1310,11 @@ pub fn ejecutar(archivos: Vec<PathBuf>) -> Result<(), slint::PlatformError> {
         error_pasos: String::new(),
         copia: None,
         fallo_del_lote: None,
+        sistema_oscuro: false,
         dialogo: Dialogo::Ninguno,
         error_dialogo: String::new(),
+        edicion: Edicion::default(),
+        office: Office::default(),
         muestras,
         miniaturas,
         pagina_pedida: String::new(),

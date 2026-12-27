@@ -10,6 +10,8 @@ pub enum Lugar {
     Documento,
     Pagina,
     Aviso,
+    /// Los datos de «Mi firma» en cada formato, dentro de su diálogo.
+    Firma(usize),
     Muestra(usize),
     Miniatura(usize),
 }

@@ -13,7 +13,7 @@ use std::path::Path;
 
 const ARCHIVO_IMAGEN: &str = "mi-firma.png";
 const ARCHIVO_AJUSTES: &str = "mi-firma.json";
-const BYTES_MAXIMOS: usize = 15 * 1024 * 1024;
+pub const BYTES_MAXIMOS: usize = 15 * 1024 * 1024;
 const PIXELES_MAXIMOS: u64 = 40_000_000;
 /// Lados mínimos de la imagen que se carga.
 const MINIMO: (u32, u32) = (800, 200);
@@ -80,6 +80,7 @@ pub fn distribucion_real(formato: Formato, pedida: Distribucion) -> Distribucion
     }
 }
 
+#[derive(Clone)]
 pub struct FirmaPropia {
     png: Vec<u8>,
     pub imagen: Imagen,
@@ -99,8 +100,34 @@ impl FirmaPropia {
         Ok(Self { png, imagen: Imagen { ancho, alto, rgb: comprimir(&rgb), alfa: comprimir(&alfa) }, ajustes })
     }
 
+    /// Los mismos datos sin el trazo: la vista previa pone la imagen encima, para moverla sin dibujar todo otra vez.
+    pub fn sin_trazo(&self) -> Self {
+        let imagen = Imagen { ancho: 1, alto: 1, rgb: comprimir(&[255; 3]), alfa: comprimir(&[0]) };
+        Self { png: Vec::new(), imagen, ajustes: self.ajustes }
+    }
+
+    /// Ancho, alto y píxeles RGBA de la imagen.
+    pub fn pixeles(&self) -> R<(u32, u32, Vec<u8>)> {
+        let imagen = abrir(&self.png, &[ImageFormat::Png], PIXELES_MAXIMOS)?;
+        Ok((imagen.width(), imagen.height(), imagen.into_raw()))
+    }
+
     /// Recuadro (x, y, ancho, alto) de la imagen. Los datos ocupan el resto y nunca quedan tapados.
     pub fn ubicar(&self, formato: Formato) -> (f64, f64, f64, f64) {
+        let (x, y, ancho, alto, libre_x, libre_y) = self.espacio(formato);
+        (x + libre_x * self.ajustes.horizontal, y + libre_y * self.ajustes.vertical, ancho, alto)
+    }
+
+    /// Mueve la firma desde `inicio`, sin salir de su espacio.
+    pub fn mover(&mut self, formato: Formato, inicio: Ajustes, dx: f64, dy: f64) {
+        let (.., libre_x, libre_y) = self.espacio(formato);
+        let correr = |antes: f64, d: f64, libre: f64| if libre > 0.5 { (antes + d / libre).clamp(0.0, 1.0) } else { antes };
+        self.ajustes.horizontal = correr(inicio.horizontal, dx, libre_x);
+        self.ajustes.vertical = correr(inicio.vertical, dy, libre_y);
+    }
+
+    /// Esquina de su espacio, tamaño de la imagen y lugar que le sobra a cada lado.
+    fn espacio(&self, formato: Formato) -> (f64, f64, f64, f64, f64, f64) {
         let (zx, zy, zancho, zalto) = match (formato, distribucion_real(formato, self.ajustes.distribucion)) {
             (Formato::Estandar, Distribucion::Arriba) => (6.0, 3.0, 254.0, 50.0),
             (Formato::Estandar, Distribucion::Izquierda) => (4.0, 6.0, 118.0, 84.0),
@@ -110,7 +137,7 @@ impl FirmaPropia {
         let (pixeles_ancho, pixeles_alto) = (f64::from(self.imagen.ancho), f64::from(self.imagen.alto));
         let escala = (zancho / pixeles_ancho).min(zalto / pixeles_alto) * self.ajustes.tamano;
         let (ancho, alto) = (pixeles_ancho * escala, pixeles_alto * escala);
-        (zx + (zancho - ancho) * self.ajustes.horizontal, zy + (zalto - alto) * self.ajustes.vertical, ancho, alto)
+        (zx, zy, ancho, alto, zancho - ancho, zalto - alto)
     }
 
     pub fn cargar(carpeta: &Path) -> Option<Self> {

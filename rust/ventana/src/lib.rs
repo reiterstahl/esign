@@ -2,12 +2,14 @@
 
 pub mod app;
 pub mod con_gaudi;
+pub mod con_office;
 pub mod con_tarjeta;
 pub mod dialogos;
 pub mod dibujante;
 pub mod formularios;
 pub mod guardado;
 pub mod lugar;
+pub mod mi_firma;
 pub mod mundo;
 pub mod pdfium;
 

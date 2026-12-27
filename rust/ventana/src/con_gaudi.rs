@@ -212,6 +212,10 @@ impl App {
         if self.ocupado {
             return;
         }
+        if self.office.sesion.is_some() {
+            self.error_gaudi = "Terminá o cancelá la solicitud de Office antes de enviar este PDF.".into();
+            return self.mostrar();
+        }
         let persona = match self.persona_completa() {
             Ok(p) => p,
             Err(e) => {

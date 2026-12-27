@@ -41,8 +41,67 @@ P
 }
 con_pdf() { hacer_pdf /tmp/p/contrato.pdf; (wine esign.exe contrato.pdf 2>/tmp/p/errores.txt &); espera_titulo 'eSign · contrato.pdf'; sleep 2; }
 
+# Compara el color de un punto de la pantalla: punto x y color
+punto() {
+  local hay; hay=$(import -window root -crop "1x1+$1+$2" -depth 8 txt:- | grep -o '#[0-9A-F]\{6\}' | tail -1)
+  [ "$hay" = "$3" ] || echo "FALLA: en $1,$2 se esperaba $3 y hay $hay"
+}
+# Elige un archivo en el diálogo de Windows.
+en_dialogo() { sleep 1.5; xdotool type --delay 15 "$1"; sleep 0.3; tecla Return; sleep "${2:-1.5}"; }
+guardado() { cat "$datos/$1" 2>/dev/null && echo || echo "(no hay $1)"; }
+
 inicio() { (wine esign.exe 2>/tmp/p/errores.txt &); espera_titulo eSign; foto inicio 2.5; }
 editor() { con_pdf; foto editor; }
+pagina() {
+  con_pdf
+  clic 700 60; foto pagina-2 1.2                       # página siguiente
+  clic 540 60; sleep 0.8
+  xdotool mousemove 395 780 mousedown 1; for i in 1 2 3 4 5 6; do xdotool mousemove_relative -- 40 -40; sleep 0.05; done
+  xdotool mouseup 1; foto pagina-mover 0.8
+  clic 1120 495; sleep 0.8                             # formato franja
+  xdotool mousemove 590 400 keydown ctrl click 4 click 4 click 4 keyup ctrl; foto pagina-zoom 1.5
+  clic 1115 700; sleep 0.4; clic 1080 758; foto pagina-razon 1
+}
+temas() {
+  con_pdf; clic 1097 60; foto temas-oscuro 1
+  clic 1190 618; foto temas-gaudi 1
+  clic 735 590; sleep 0.4; guardado preferencias.json
+}
+gaudi() {
+  con_pdf; clic 1190 618; foto gaudi-conectar 1
+  clic 690 520; sleep 0.8; foto gaudi-listo
+  clic 1115 811; foto gaudi-persona 1
+}
+rechazos() {
+  echo 'esto no es un PDF' > roto.pdf
+  (wine esign.exe roto.pdf 2>/tmp/p/errores.txt &); espera_titulo eSign; foto rechazos-roto 2.5
+}
+lote() {
+  hacer_pdf uno.pdf 1; hacer_pdf dos.pdf 2; hacer_pdf tres.pdf 3; echo malo > malo.pdf
+  (wine esign.exe uno.pdf dos.pdf malo.pdf tres.pdf 2>/tmp/p/errores.txt &); espera_titulo 'eSign · uno.pdf'; foto lote-1 2.5
+  clic 1115 280; foto lote-2 2
+}
+firma() {
+  convert -size 1200x400 xc:white -fill none -stroke '#14306b' -strokewidth 9 \
+    -draw "path 'M 90,250 C 200,20 260,60 240,240 S 330,330 420,170 S 520,90 540,230 S 700,320 760,150 S 900,120 930,230 S 1040,270 1120,130'" firma.jpg
+  con_pdf
+  clic 1115 417; foto firma-vacia
+  clic 451 503; en_dialogo 'Z:\tmp\p\firma.jpg' 3; foto firma-lista
+}
+hacer_docx() {
+  python3 - "$1" <<'P'
+import sys, zipfile
+R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument"
+with zipfile.ZipFile(sys.argv[1], "w") as z:
+    z.writestr("[Content_Types].xml", '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>')
+    z.writestr("_rels/.rels", f'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="{R}" Target="word/document.xml"/></Relationships>')
+    z.writestr("word/document.xml", '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Hola</w:t></w:r></w:p></w:body></w:document>')
+P
+}
+office() {
+  hacer_docx carta.docx
+  con_pdf; clic 983 60; en_dialogo 'Z:\tmp\p\carta.docx' 1.5; foto office-elegido
+}
 
 "$1"
 [ -s /tmp/p/errores.txt ] && { echo "FALLA: errores al correr"; tail -5 /tmp/p/errores.txt; }

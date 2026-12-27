@@ -4,6 +4,8 @@ use std::path::{Path, PathBuf};
 
 pub type Filtro = (&'static str, &'static [&'static str]);
 pub const PDF: Filtro = ("Documentos PDF", &["pdf"]);
+pub const OFFICE: Filtro = ("Documentos de Office", &["docx", "xlsx", "pptx"]);
+pub const IMAGENES: Filtro = ("Imágenes PNG o JPG", &["png", "jpg", "jpeg"]);
 
 #[cfg(any(windows, target_os = "macos"))]
 fn dialogo(ventana: &slint::Window, (nombre, extensiones): Filtro, carpeta: Option<&Path>) -> rfd::FileDialog {

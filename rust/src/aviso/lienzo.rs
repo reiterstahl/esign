@@ -142,6 +142,7 @@ impl Letra<'_> {
 }
 
 /// Píxeles ya comprimidos para el PDF.
+#[derive(Clone)]
 pub struct Imagen {
     pub ancho: u32,
     pub alto: u32,

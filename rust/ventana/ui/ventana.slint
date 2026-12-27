@@ -65,7 +65,7 @@ component Barra inherits Rectangle {
         VerticalLayout {
             alignment: center;
             HorizontalLayout {
-                spacing: 8px;
+                spacing: 8px; alignment: end;
                 if Estado.con-office: Boton { texto: "Office"; relleno: 12px; activo: !Estado.ocupado && Estado.pie != 1; pulsado => { Estado.abrir-office(); } }
                 Icono {
                     nombre: "Acerca de eSign"; pulsado => { Estado.abrir-acerca(); }
