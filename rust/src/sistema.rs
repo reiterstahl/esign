@@ -112,10 +112,10 @@ impl Copia {
         let copia = Self { archivo, zona, modo };
         let marca = huella_copia(&nombre).chain_update(contenido).finalize();
         match escribir_nuevo(&copia.archivo, contenido)
-            .and_then(|()| copia.marcar(&copia.archivo))
+            .and_then(|_| copia.marcar(&copia.archivo))
             .and_then(|()| escribir_nuevo(&carpeta.join(MARCA), &marca))
         {
-            Ok(()) => Ok(copia),
+            Ok(_) => Ok(copia),
             Err(e) => {
                 copia.borrar();
                 Err(e.into())
@@ -135,14 +135,22 @@ impl Copia {
     pub fn publicar(&self, contenido: &[u8], destino: &Path) -> R<()> {
         let carpeta = destino.parent().ok_or("El destino no tiene carpeta.")?;
         let temporal = carpeta.join(format!(".firma-{}.tmp", al_azar()?));
-        escribir_nuevo(&temporal, contenido)?;
-        let hecho = self.marcar(&temporal).and_then(|()| mover_sin_reemplazar(&temporal, destino));
+        let archivo = escribir_nuevo(&temporal, contenido)?;
+        #[cfg(windows)]
+        let hecho = {
+            drop(archivo);
+            self.marcar(&temporal).and_then(|()| mover_sin_reemplazar(&temporal, destino))
+        };
+        #[cfg(unix)]
+        let hecho = mover_sin_reemplazar(&temporal, destino, archivo, contenido);
         _ = fs::remove_file(&temporal);
         #[cfg(unix)]
-        if let (Ok(()), Some(modo)) = (&hecho, self.modo) {
-            // Quien podía leer el original también puede leer el firmado. Una memoria USB no tiene permisos que cambiar.
-            _ = fs::set_permissions(destino, fs::Permissions::from_mode(modo | 0o600));
-        }
+        let hecho = hecho.map(|salida| {
+            // El nombre en una carpeta compartida puede cambiar. Ajustar solo el archivo que creamos.
+            if let Some(modo) = self.modo {
+                _ = salida.set_permissions(fs::Permissions::from_mode(modo | 0o600));
+            }
+        });
         match hecho {
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists => falla("Ya existe un archivo con ese nombre."),
             otro => Ok(otro?),
@@ -176,15 +184,18 @@ fn al_azar() -> R<String> {
     Ok(crate::pdf::hexadecimal(&azar))
 }
 
-fn escribir_nuevo(ruta: &Path, contenido: &[u8]) -> io::Result<()> {
+fn escribir_nuevo(ruta: &Path, contenido: &[u8]) -> io::Result<File> {
     let mut opciones = OpenOptions::new();
     #[cfg(unix)]
     opciones.mode(0o600);
     let mut archivo = opciones.write(true).create_new(true).open(ruta)?;
     // Si falló la creación, el archivo era de otro y nunca se intenta borrarlo.
-    let hecho = archivo.write_all(contenido).and_then(|()| archivo.sync_all());
-    drop(archivo);
-    hecho.inspect_err(|_| _ = fs::remove_file(ruta))
+    if let Err(e) = archivo.write_all(contenido).and_then(|()| archivo.sync_all()) {
+        drop(archivo);
+        _ = fs::remove_file(ruta);
+        return Err(e);
+    }
+    Ok(archivo)
 }
 
 #[cfg(windows)]
@@ -196,15 +207,14 @@ fn mover_sin_reemplazar(temporal: &Path, destino: &Path) -> io::Result<()> {
         .map_err(|e| io::Error::from_raw_os_error(e.code().0 & 0xffff))
 }
 
-#[cfg(not(windows))]
-fn mover_sin_reemplazar(temporal: &Path, destino: &Path) -> io::Result<()> {
-    // Un enlace duro publica el archivo completo de una vez y no reemplaza nada.
+#[cfg(unix)]
+fn mover_sin_reemplazar(temporal: &Path, destino: &Path, archivo: File, contenido: &[u8]) -> io::Result<File> {
+    // El enlace duro publica de una vez el mismo archivo que seguimos teniendo abierto.
     match fs::hard_link(temporal, destino) {
-        Err(e) if e.kind() != io::ErrorKind::AlreadyExists => {
-            // Las unidades FAT y exFAT, comunes en memorias USB, no admiten enlaces duros.
-            escribir_nuevo(destino, &fs::read(temporal)?)
-        }
-        otro => otro,
+        Ok(()) => Ok(archivo),
+        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => Err(e),
+        // En FAT y exFAT hay que crear otro archivo. Se usan los bytes ya verificados en memoria.
+        Err(_) => escribir_nuevo(destino, contenido),
     }
 }
 
@@ -579,6 +589,44 @@ mod pruebas {
         for archivo in [datos, copia.archivo] {
             assert_eq!(fs::metadata(archivo).unwrap().permissions().mode() & 0o777, 0o600);
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn con_o_sin_enlace_se_conserva_abierto_el_archivo_publicado() {
+        let carpeta = tempfile::tempdir().unwrap();
+        let temporal = carpeta.path().join("temporal");
+        let destino = carpeta.path().join("firmado.pdf");
+        for sin_enlace in [false, true] {
+            let archivo = escribir_nuevo(&temporal, b"original").unwrap();
+            if sin_enlace {
+                // Sin nombre, no se puede crear el enlace y hay que escribir la copia.
+                fs::remove_file(&temporal).unwrap();
+            }
+            let salida = mover_sin_reemplazar(&temporal, &destino, archivo, b"original").unwrap();
+            let publicado = fs::metadata(&destino).unwrap();
+            assert_eq!(salida.metadata().unwrap().ino(), publicado.ino());
+            assert_eq!(fs::read(&destino).unwrap(), b"original");
+            fs::remove_file(&destino).unwrap();
+            if !sin_enlace {
+                fs::remove_file(&temporal).unwrap();
+            }
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn un_destino_existente_conserva_sus_permisos() {
+        let carpeta = tempfile::tempdir().unwrap();
+        let original = carpeta.path().join("original.pdf");
+        let salida = carpeta.path().join("firmado.pdf");
+        fs::write(&original, b"original").unwrap();
+        fs::set_permissions(&original, fs::Permissions::from_mode(0o664)).unwrap();
+        fs::write(&salida, b"anterior").unwrap();
+        fs::set_permissions(&salida, fs::Permissions::from_mode(0o600)).unwrap();
+        assert!(guardar_firmado(b"nuevo", &salida, &original).is_err());
+        assert_eq!(fs::metadata(&salida).unwrap().permissions().mode() & 0o777, 0o600);
+        assert_eq!(fs::read(salida).unwrap(), b"anterior");
     }
 
     #[cfg(unix)]
