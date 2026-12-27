@@ -79,12 +79,16 @@ pub fn guardar_privado(ruta: &Path, datos: &[u8]) -> io::Result<()> {
 pub struct Copia {
     pub archivo: PathBuf,
     zona: Option<Vec<u8>>,
+    /// Los permisos del original. Solo se usan en Unix.
+    #[cfg_attr(windows, allow(dead_code))]
+    modo: Option<u32>,
 }
 
 impl Copia {
     /// `nombre` recibe el identificador de la solicitud, para que dos copias no se confundan en la lista del agente.
     pub fn crear(base: &Path, contenido: &[u8], origen: Option<&Path>, nombre: impl FnOnce(&str) -> String) -> R<Self> {
         let zona = origen.map(leer_zona).transpose()?.flatten();
+        let modo = origen.and_then(leer_modo);
         #[cfg(unix)]
         if base.parent().is_some_and(Path::is_symlink) {
             return falla("La carpeta de GAUDI no puede estar en un enlace.");
@@ -105,7 +109,7 @@ impl Copia {
             return falla("El nombre de la copia de GAUDI no es válido.");
         }
         let archivo = carpeta.join(&nombre);
-        let copia = Self { archivo, zona };
+        let copia = Self { archivo, zona, modo };
         let marca = huella_copia(&nombre).chain_update(contenido).finalize();
         match escribir_nuevo(&copia.archivo, contenido)
             .and_then(|()| copia.marcar(&copia.archivo))
@@ -134,6 +138,11 @@ impl Copia {
         escribir_nuevo(&temporal, contenido)?;
         let hecho = self.marcar(&temporal).and_then(|()| mover_sin_reemplazar(&temporal, destino));
         _ = fs::remove_file(&temporal);
+        #[cfg(unix)]
+        if let (Ok(()), Some(modo)) = (&hecho, self.modo) {
+            // Quien podía leer el original también puede leer el firmado. Una memoria USB no tiene permisos que cambiar.
+            _ = fs::set_permissions(destino, fs::Permissions::from_mode(modo | 0o600));
+        }
         match hecho {
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists => falla("Ya existe un archivo con ese nombre."),
             otro => Ok(otro?),
@@ -147,7 +156,18 @@ impl Copia {
 
 /// Guarda la copia firmada de `origen`: completa o nada, sin reemplazar ningún archivo y con su misma procedencia.
 pub fn guardar_firmado(contenido: &[u8], destino: &Path, origen: &Path) -> R<()> {
-    Copia { archivo: origen.to_path_buf(), zona: leer_zona(origen)? }.publicar(contenido, destino)
+    Copia { archivo: origen.to_path_buf(), zona: leer_zona(origen)?, modo: leer_modo(origen) }.publicar(contenido, destino)
+}
+
+/// Solo lectura y escritura: un PDF no se ejecuta.
+#[cfg(unix)]
+fn leer_modo(ruta: &Path) -> Option<u32> {
+    fs::metadata(ruta).ok().map(|m| m.permissions().mode() & 0o666)
+}
+
+#[cfg(windows)]
+fn leer_modo(_: &Path) -> Option<u32> {
+    None
 }
 
 fn al_azar() -> R<String> {
@@ -527,7 +547,7 @@ mod pruebas {
 
     #[cfg(unix)]
     #[test]
-    fn el_perfil_las_copias_y_el_resultado_son_privados() {
+    fn el_perfil_y_las_copias_son_privados_y_el_resultado_sigue_al_original() {
         let temporal = tempfile::tempdir().unwrap();
         let perfil = temporal.path().join("eSign");
         fs::create_dir(&perfil).unwrap();
@@ -538,13 +558,25 @@ mod pruebas {
         fs::set_permissions(&datos, fs::Permissions::from_mode(0o644)).unwrap();
         guardar_privado(&datos, b"ahora").unwrap();
         let base = perfil.join("GAUDI");
+        let original = temporal.path().join("contrato.pdf");
+        fs::write(&original, b"original").unwrap();
+        for (modo, esperado) in [(0o644, 0o644), (0o600, 0o600), (0o664, 0o664), (0o444, 0o644), (0o755, 0o644)] {
+            fs::set_permissions(&original, fs::Permissions::from_mode(modo)).unwrap();
+            let copia = Copia::crear(&base, b"copia", Some(&original), |_| "copia.pdf".into()).unwrap();
+            assert_eq!(fs::metadata(&copia.archivo).unwrap().permissions().mode() & 0o777, 0o600);
+            let salidas = [temporal.path().join("con-gaudi.pdf"), temporal.path().join("con-tarjeta.pdf")];
+            copia.publicar(b"firmado", &salidas[0]).unwrap();
+            guardar_firmado(b"firmado", &salidas[1], &original).unwrap();
+            for salida in salidas {
+                assert_eq!(fs::metadata(&salida).unwrap().permissions().mode() & 0o777, esperado, "{modo:o}");
+                fs::remove_file(salida).unwrap();
+            }
+        }
         let copia = Copia::crear(&base, b"copia", None, |_| "copia.pdf".into()).unwrap();
-        let salida = temporal.path().join("resultado.pdf");
-        copia.publicar(b"firmado", &salida).unwrap();
         for carpeta in [perfil.as_path(), &base, copia.carpeta()] {
             assert_eq!(fs::metadata(carpeta).unwrap().permissions().mode() & 0o777, 0o700);
         }
-        for archivo in [datos, copia.archivo, salida] {
+        for archivo in [datos, copia.archivo] {
             assert_eq!(fs::metadata(archivo).unwrap().permissions().mode() & 0o777, 0o600);
         }
     }

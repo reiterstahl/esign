@@ -269,8 +269,10 @@ def con_gaudi():
         foto("gaudi-lista")
         assert not copia.exists(), "quedó la copia"
         if MAC:
-            for ruta in (DATOS / "identidad.json", DATOS / "recientes.json", origen.with_name("carta-firmado-gaudi.pdf")):
+            for ruta in (DATOS / "identidad.json", DATOS / "recientes.json"):
                 assert ruta.stat().st_mode & 0o777 == 0o600, ruta
+            firmada = origen.with_name("carta-firmado-gaudi.pdf")
+            assert firmada.stat().st_mode & 0o666 == origen.stat().st_mode & 0o666, "el firmado no sigue al original"
         guardada = json.loads((DATOS / "identidad.json").read_text())
         assert guardada["identificacion"] == "1-0123-0456", guardada
 
