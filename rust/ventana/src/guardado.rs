@@ -27,11 +27,7 @@ pub fn leer(ruta: &Path) -> Value {
 
 /// Un corte a mitad de camino deja el archivo anterior entero.
 pub fn guardar(ruta: &Path, valor: &Value) -> std::io::Result<()> {
-    let carpeta = ruta.parent().unwrap_or(Path::new("."));
-    std::fs::create_dir_all(carpeta)?;
-    let temporal = ruta.with_extension(format!("{}.tmp", std::process::id()));
-    std::fs::write(&temporal, valor.to_string())?;
-    std::fs::rename(&temporal, ruta).inspect_err(|_| _ = std::fs::remove_file(&temporal))
+    esign_motor::sistema::guardar_privado(ruta, valor.to_string().as_bytes())
 }
 
 impl Preferencias {

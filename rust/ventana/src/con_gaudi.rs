@@ -178,8 +178,8 @@ impl App {
             let abierto = sistema::abrir_agente();
             en_la_ventana(move |app| {
                 app.desocupar();
-                app.error_dialogo =
-                    if abierto { "" } else { "Abrí el Agente GAUDI desde el área de notificaciones de Windows." }.into();
+                let donde = if mundo::en_mac() { "la barra de menús de macOS" } else { "el área de notificaciones de Windows" };
+                app.error_dialogo = if abierto { String::new() } else { format!("Abrí el Agente GAUDI desde {donde}.") };
                 app.mostrar();
             });
         });
@@ -289,7 +289,7 @@ impl App {
     fn esperar_aprobacion(&mut self, abierto: bool) {
         let Some(s) = self.sesion.clone() else { return };
         let (archivo, carpeta) = partes(&s.copia.archivo);
-        let asistida = cfg!(target_os = "macos");
+        let asistida = mundo::en_mac();
         let titulo = if asistida { "Firmá la copia en el Agente GAUDI" } else { "Aprobá la firma en tu teléfono" };
         self.firmando(titulo, &PASOS, 1);
         self.pie = 1;

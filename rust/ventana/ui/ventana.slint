@@ -5,7 +5,7 @@ import { Inicio } from "inicio.slint";
 import { Mesa, Miniaturas } from "mesa.slint";
 import { Editor } from "panel.slint";
 import { Avance, Con-gaudi, Con-tarjeta } from "firma.slint";
-import { Acceso-gaudi, Acerca, Mi-firma, Office } from "dialogos.slint";
+import { Acceso-gaudi, Acerca, Mi-firma, Office, Red-local, Requisitos } from "dialogos.slint";
 
 export { Tema, Dialogo, Escritura, Estado, Pantalla, Miniatura, Muestra, PasoDeFirma, Resultado, VistaFirma }
 
@@ -68,10 +68,13 @@ component Barra inherits Rectangle {
                 spacing: 8px; alignment: end;
                 if Estado.con-office: Boton { texto: "Office"; relleno: 12px; activo: !Estado.ocupado && Estado.pie != 1; pulsado => { Estado.abrir-office(); } }
                 Icono {
-                    nombre: "Acerca de eSign"; pulsado => { Estado.abrir-acerca(); }
+                    nombre: Estado.hay-novedad ? "Acerca de eSign. Hay una actualización disponible" : "Acerca de eSign"; pulsado => { Estado.abrir-acerca(); }
                     Rectangle { width: 15px; height: 15px; border-radius: 7.5px; border-width: 2px; border-color: Tema.texto; }
                     Rectangle { x: 19px; y: 19px; width: 2px; height: 5px; background: Tema.texto; }
                     Rectangle { x: 19px; y: 16px; width: 2px; height: 2px; background: Tema.texto; }
+                    if Estado.hay-novedad: Rectangle {
+                        x: 25px; y: 7px; width: 9px; height: 9px; border-radius: 4.5px; background: Tema.accion;
+                    }
                 }
                 Icono {
                     nombre: Tema.oscuro ? "Cambiar a tema claro" : "Cambiar a tema oscuro";
@@ -153,6 +156,8 @@ export component Ventana inherits Window {
         if Estado.dialogo == Dialogo.acceso-gaudi: Acceso-gaudi { }
         if Estado.dialogo == Dialogo.mi-firma: Mi-firma { }
         if Estado.dialogo == Dialogo.office: Office { }
+        if Estado.dialogo == Dialogo.red-local: Red-local { }
+        if Estado.dialogo == Dialogo.requisitos: Requisitos { }
         if Estado.arrastrando: Rectangle {
             background: Tema.panel.with-alpha(0.9);
             Rectangle {

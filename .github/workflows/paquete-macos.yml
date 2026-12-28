@@ -11,10 +11,13 @@ on:
 permissions:
   contents: read
 
+env:
+  CARGO_TERM_COLOR: never
+
 jobs:
   empaquetar:
     runs-on: macos-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -23,12 +26,18 @@ jobs:
         with:
           python-version: '3.11'
           architecture: arm64
-      - name: Preparar el entorno
-        run: python -m venv .venv
+      - name: Instalar Rust
+        run: rustup toolchain install 1.100.1 --profile minimal && rustup default 1.100.1
       - name: Empaquetar eSign
         run: bash macos/empaquetar.sh
       - name: Probar la app desde el .dmg
-        run: bash macos/probar-app.sh
+        run: bash macos/probar-app.sh dist/eSign-macOS.dmg capturas
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ always() }}
+        with:
+          name: capturas-del-paquete
+          path: capturas/
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           path: dist/eSign-macOS.dmg

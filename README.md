@@ -266,10 +266,11 @@ Los datos quedan en tu cuenta: `%LOCALAPPDATA%\eSign` en Windows y `~/Library/Ap
 | --- | --- |
 | `identidad.json` | Nombre e identificación de la última firma verificada con GAUDI |
 | `preferencias.json` | Diseño del aviso, tema y forma de firmar |
-| `recientes.json` | Los últimos 30 documentos firmados que muestra la pantalla de inicio: ruta, fecha y método. Se borra o se apaga desde esa pantalla. (Windows) |
+| `recientes.json` | Los últimos 30 documentos firmados que muestra la pantalla de inicio: ruta, fecha y método. Se borra o se apaga desde esa pantalla. |
 | `mi-firma.png`, `mi-firma.json` | La imagen de **Mi firma** y su ubicación en el aviso, si la cargaste |
+| `avisos.json` | Si ya viste la explicación del permiso de red local (Mac) |
 | `instancia.lock`, `actualizacion.lock` | Evitan abrir eSign dos veces o actualizarlo dos veces a la vez |
-| `GAUDI\` | Copias de trabajo que eSign elimina al completar la firma. Al abrir eSign se barren las solicitudes de más de 24 horas. En Mac están en `~/eSign/GAUDI`, una carpeta que el Agente GAUDI puede ver. |
+| `GAUDI\` | Copias de trabajo que eSign elimina al completar la firma. Al abrir la aplicación instalada, eSign elimina las copias de más de 24 horas cuyo nombre y contenido coinciden con la huella guardada en `.esign`. Conserva respuestas modificadas y copias de versiones anteriores sin esa marca. En Mac están en `~/eSign/GAUDI`, una carpeta que el Agente GAUDI puede ver. |
 | `actualizaciones.json` | Preferencia de actualizaciones automáticas (Windows) |
 | `actualizacion-verificada.json` | El manifiesto firmado de la versión descargada, que se comprueba otra vez antes de instalarla (Windows) |
 | `actualizaciones.log` | Errores al descargar actualizaciones (Windows) |
@@ -280,24 +281,15 @@ Los datos quedan en tu cuenta: `%LOCALAPPDATA%\eSign` en Windows y `~/Library/Ap
 
 ### Arquitectura
 
-Hay dos versiones de eSign con el mismo aspecto y las mismas reglas de firma:
+eSign es un programa nativo en Rust, en [`rust/`](rust), y es el mismo para Windows y Mac. La ventana usa Slint y las páginas las dibuja PDFium.
 
-- **Windows:** un programa nativo en Rust, en [`rust/`](rust). La ventana usa Slint y las páginas las dibuja PDFium.
-- **Mac:** la versión en Python, con la interfaz web de [`web/`](web) en WKWebView. La versión en Rust también la va a reemplazar.
-
-La versión en Python además es el árbitro de las pruebas del motor en Rust: los avisos se comparan entre las dos, y pyHanko valida cada firma.
+La versión anterior, en Python, sigue en el repositorio como árbitro de las pruebas: los avisos se comparan entre las dos, y pyHanko valida cada firma.
 
 ```mermaid
 flowchart TB
-    subgraph W["Windows · Rust"]
+    subgraph W["Windows y Mac · Rust"]
         ventana["rust/ventana<br>interfaz y operaciones"]
         motor["rust/src<br>avisos, PAdES, GAUDI y Office"]
-    end
-
-    subgraph M["Mac · Python"]
-        web["web/<br>HTML, CSS y JavaScript"]
-        app["firma_app.py<br>ventana y operaciones"]
-        nucleo["firma_*.py, aviso_*.py<br>avisos, PAdES y GAUDI"]
     end
 
     subgraph EXT["Firma digital de Costa Rica"]
@@ -307,26 +299,24 @@ flowchart TB
     end
 
     ventana --> motor
-    web <-->|pywebview| app
-    app --> nucleo
-    motor & nucleo --> tarjeta & tsa & gaudi
+    motor --> tarjeta & tsa & gaudi
 ```
 
 | Ruta | Contenido |
 | --- | --- |
 | [`rust/src/`](rust/src) | El motor: avisos vectoriales, tarjeta, sellos de tiempo, GAUDI y Office |
-| [`rust/ventana/`](rust/ventana) | La aplicación de Windows, su interfaz y las actualizaciones |
+| [`rust/ventana/`](rust/ventana) | La aplicación de Windows y de Mac, su interfaz y las actualizaciones |
 | [`rust/pruebas/`](rust/pruebas) | Pruebas del motor y de la ventana, con árbitros independientes |
-| [`firma_app.py`](firma_app.py) | Ventana de la versión en Python y métodos que usa la interfaz |
+| [`firma_app.py`](firma_app.py) | Ventana de la versión en Python, que ya no se publica y sirve para comparar en las pruebas |
 | [`firmar_pdf.py`](firmar_pdf.py), [`firma_visible.py`](firma_visible.py) | Firma con tarjeta, sellos de tiempo y uso desde la terminal |
 | [`firma_movil.py`](firma_movil.py), [`gaudi_etiquetas.py`](gaudi_etiquetas.py) | Preparación de la copia para GAUDI y comprobación de la respuesta |
 | [`firma_office.py`](firma_office.py) | Firmas nativas en Word, Excel y PowerPoint |
 | [`aviso_dibujo.py`](aviso_dibujo.py) y los demás `aviso_*.py` | Diseños, geometría y ubicación del aviso |
 | [`firma_propia.py`](firma_propia.py) | Limpieza, validación y guardado de la imagen de **Mi firma** |
-| [`plataforma.py`](plataforma.py), [`inicio_macos.py`](inicio_macos.py) | Lo propio de Mac y la entrada de su aplicación |
-| [`datos/`](datos), [`web/`](web) | Estrellas del aviso Cielo, logos, fuentes e interfaz de Mac |
+| [`plataforma.py`](plataforma.py), [`inicio_macos.py`](inicio_macos.py) | Lo propio de Mac en la versión en Python |
+| [`datos/`](datos), [`web/`](web) | Estrellas del aviso Cielo, logos, fuentes e interfaz de la versión en Python |
 | [`windows/`](windows) | Empaquetado, instalador y prueba de actualización de Windows |
-| [`macos/`](macos) | Lanzador, empaquetado del `.dmg` y diagnóstico de Mac |
+| [`macos/`](macos) | Empaquetado del `.dmg`, su prueba y el diagnóstico de Mac |
 
 ### Abrir desde el código
 
@@ -341,7 +331,12 @@ cd esign
 
 En [`rust/README.md`](rust/README.md) está cómo compilarla desde Linux y correr sus pruebas.
 
-En Mac necesitás Python 3.11 para Apple Silicon. Abrí `macos/Abrir-eSign.command` con doble clic, o desde la terminal: prepara `.venv` la primera vez y los argumentos pasan a `firma_app.py`. Sin `--modulo`, busca el controlador de Idopte que instala «Usuarios MAC».
+En Mac necesitás un chip de Apple, [Rust](https://rustup.rs), las herramientas de línea de comandos de Xcode y Python 3 con pip, que solo descarga PDFium y reúne las licencias:
+
+```bash
+bash macos/empaquetar.sh
+open dist/eSign.app
+```
 
 <details>
 <summary><b>Firmar desde la terminal</b></summary>
@@ -375,7 +370,7 @@ Con Rust, Python 3.11 y el SDK de .NET. Python solo descarga PDFium y reúne las
 
 El primer comando crea `dist\eSign-Windows.zip`, la versión portátil. El segundo deja el instalador y los archivos del canal de actualización en `dist\velopack`.
 
-En Mac, con `.venv` preparado:
+En Mac:
 
 ```bash
 bash macos/empaquetar.sh

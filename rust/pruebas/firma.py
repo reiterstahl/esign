@@ -24,7 +24,7 @@ from pyhanko_certvalidator.policy_decl import REQUIRE_REVINFO, CertRevTrustPolic
 from pyhanko_certvalidator.registry import SimpleTrustManager
 
 from comun import (
-    BASE, MODULO, PIN, RAIZ_REPO, SALIDA, T, caso, certificado, con_formulario, con_metadatos, girado, modo, muestras,
+    BASE, COMPILADO, MODULO, PIN, RAIZ_REPO, SALIDA, T, caso, certificado, con_formulario, con_metadatos, girado, modo, muestras,
     pdf_de_prueba, persona, qpdf, raiz, terminar, ver,
 )
 from aviso_pdf import Diseno, Recuadro, exportar_aviso
@@ -32,7 +32,7 @@ from firma_visible import datos_certificado
 from firmar_pdf import _tabla_con_huecos
 
 SINPE = "--sinpe" in sys.argv
-BINARIO = Path("/salida/debug/esign-motor")
+BINARIO = COMPILADO / "debug" / "esign-motor"
 
 
 def firmar(contenido, nombre, *extra, pin=PIN, raiz_="raiz.pem", local=True):

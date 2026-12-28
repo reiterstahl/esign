@@ -40,7 +40,7 @@ export component Acerca inherits Rectangle {
         titulo: "Acerca de eSign";
         Text { text: "Versión " + Estado.version; color: Tema.tenue; }
         HorizontalLayout { alignment: start; Enlace { texto: "Licencia GNU GPL 3.0"; alineado: left; pulsado => { Estado.ver-licencia(); } } }
-        if Estado.puede-actualizar: Casilla {
+        if Estado.puede-actualizar && !Estado.solo-avisa: Casilla {
             texto: "Instalar actualizaciones automáticamente"; marcada: Estado.automaticas;
             pulsado => { Estado.alternar-automaticas(); }
         }
@@ -56,15 +56,16 @@ export component Acerca inherits Rectangle {
         }
         if Estado.descarga-manual: HorizontalLayout {
             alignment: start;
-            Enlace { texto: "Descargar el instalador"; alineado: left; pulsado => { Estado.descargar-instalador(); } }
+            Enlace { texto: Estado.solo-avisa ? "Ir a la descarga" : "Descargar el instalador"; alineado: left; pulsado => { Estado.descargar-instalador(); } }
         }
         Acciones {
             if Estado.puede-reiniciar: Boton {
                 texto: "Reiniciar para instalar"; principal: true; height: 44px; pulsado => { Estado.reiniciar-para-instalar(); }
             }
             if Estado.puede-actualizar && !Estado.puede-reiniciar: Boton {
-                texto: Estado.buscar-texto; principal: true; height: 44px; activo: !Estado.buscando;
-                pulsado => { Estado.buscar-actualizacion(); }
+                texto: Estado.hay-novedad ? "Ir a la descarga" : Estado.buscar-texto; principal: true; height: 44px;
+                activo: !Estado.buscando;
+                pulsado => { if (Estado.hay-novedad) { Estado.descargar-instalador(); } else { Estado.buscar-actualizacion(); } }
             }
             Boton { texto: "Cerrar"; pulsado => { Estado.cerrar-dialogo(); } }
         }
@@ -75,12 +76,37 @@ export component Acceso-gaudi inherits Rectangle {
     Marco {
         titulo: "Conectate a GAUDI";
         if Estado.gaudi-reenvio: Parrafo { text: "Cerrá la solicitud anterior en el Agente si falló o ya venció."; }
-        Parrafo { text: "Abrí el Agente GAUDI en Windows y elegí Conectar. Continuá cuando diga «Conectado (Móvil)»."; }
-        Ayuda { text: "También podés conectar el Agente con Ctrl + Alt + C."; }
+        Parrafo { text: "Abrí el Agente GAUDI " + (Estado.gaudi-asistida ? "desde la barra de menús" : "en Windows") + " y elegí Conectar. Continuá cuando diga «Conectado (Móvil)»."; }
+        Ayuda { text: "También podés conectar el Agente con " + (Estado.gaudi-asistida ? "Control + Option + C." : "Ctrl + Alt + C."); }
         if Estado.error-dialogo != "": Aviso-error { texto: Estado.error-dialogo; }
         Acciones {
             Boton { texto: "Abrir Agente GAUDI"; activo: !Estado.ocupado; pulsado => { Estado.abrir-agente(); } }
             Boton { texto: "Ya me conecté"; principal: true; height: 44px; pulsado => { Estado.gaudi-conectado(); } }
+        }
+        HorizontalLayout { alignment: start; Enlace { texto: "Ahora no"; alineado: left; pulsado => { Estado.cerrar-dialogo(); } } }
+    }
+}
+
+// macOS: cargar el controlador de la tarjeta puede hacer que el sistema pida permiso para usar la red local.
+export component Red-local inherits Rectangle {
+    Marco {
+        titulo: "Antes de buscar tu tarjeta"; ancho: 460px;
+        Parrafo { text: "Es posible que macOS te pregunte si eSign puede buscar dispositivos en las redes locales. Ese pedido viene del controlador oficial de la tarjeta, de Soporte Firma Digital, que eSign usa para leerla. eSign no se conecta a tu red local."; }
+        Ayuda { text: "Podés elegir «No permitir». Si después la tarjeta no aparece, activá eSign en Configuración del Sistema › Privacidad y seguridad › Red local."; }
+        Acciones { Boton { texto: "Entendido"; principal: true; height: 44px; pulsado => { Estado.cerrar-dialogo(); } } }
+    }
+}
+
+// macOS: ahí no hay un instalador que revise el software oficial.
+export component Requisitos inherits Rectangle {
+    Marco {
+        titulo: "Falta el software de Firma Digital"; ancho: 480px;
+        Parrafo { text: "Para firmar, eSign usa el software oficial: el de Soporte Firma Digital para la tarjeta, o el Agente GAUDI del BCCR para firmar con el teléfono."; }
+        Parrafo { text: "Cuando lo instalés, volvé a abrir eSign."; }
+        if Estado.error-dialogo != "": Aviso-error { texto: Estado.error-dialogo; }
+        Acciones {
+            Boton { texto: "Soporte Firma Digital"; principal: true; height: 44px; pulsado => { Estado.ir-a-soporte(); } }
+            Boton { texto: "Agente GAUDI"; pulsado => { Estado.ir-a-gaudi(); } }
         }
         HorizontalLayout { alignment: start; Enlace { texto: "Ahora no"; alineado: left; pulsado => { Estado.cerrar-dialogo(); } } }
     }

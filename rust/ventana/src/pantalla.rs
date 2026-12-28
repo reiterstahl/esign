@@ -76,7 +76,12 @@ fn actual() -> Option<Monitor> {
     })
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+fn actual() -> Option<Monitor> {
+    crate::mac::monitor()
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
 fn actual() -> Option<Monitor> {
     None
 }

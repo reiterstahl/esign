@@ -1,4 +1,4 @@
-"""Junta las licencias de lo que va dentro de eSign.exe: licencias.py destino.txt [pypdfium2.whl]
+"""Junta las licencias de lo que va dentro de eSign: licencias.py destino.txt [pypdfium2.whl [plataforma]]
 
 Falla si alguna biblioteca tiene una licencia que no se revisó o que no es compatible con la GPL 3.
 """
@@ -44,8 +44,8 @@ def alternativas(expresion):
     return suma()
 
 
-def bibliotecas():
-    orden = ["cargo", "metadata", "--locked", "--format-version", "1", "--filter-platform", "x86_64-pc-windows-msvc"]
+def bibliotecas(plataforma):
+    orden = ["cargo", "metadata", "--locked", "--format-version", "1", "--filter-platform", plataforma]
     datos = json.loads(subprocess.run(orden, cwd=AQUI, check=True, stdout=subprocess.PIPE).stdout)
     paquetes = {p["id"]: p for p in datos["packages"]}
     nodos = {n["id"]: n for n in datos["resolve"]["nodes"]}
@@ -69,9 +69,9 @@ def textos(paquete):
     return [r.read_text(encoding="utf-8", errors="replace").strip() for r in sorted(rutas)]
 
 
-def main(destino, rueda=None):
+def main(destino, rueda=None, plataforma="x86_64-pc-windows-msvc"):
     grupos, titulos, malas = {}, [], []
-    for p in bibliotecas():
+    for p in bibliotecas(plataforma):
         nombre = f"{p['name']} {p['version']}"
         licencia = p["license"] or "ver el texto"
         if p["license"] and not any(a <= ACEPTADAS for a in alternativas(p["license"])):

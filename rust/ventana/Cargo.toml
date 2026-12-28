@@ -1,7 +1,7 @@
 # La ventana de eSign en Rust. La interfaz está en `ui/` y es la misma para Windows y macOS.
 [package]
 name = "esign"
-version = "2.0.1"
+version = "2.1.0"
 edition = "2024"
 license = "GPL-3.0-only"
 publish = false
@@ -25,8 +25,17 @@ slint = { version = "1.19", default-features = false, features = [
 [target.'cfg(any(windows, target_os = "macos"))'.dependencies]
 rfd = { version = "0.18", default-features = false }
 
-[target.'cfg(windows)'.dependencies]
 ureq = { version = "3", default-features = false, features = ["rustls"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+libc = "0.2"
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = [
+    "std", "objc2-core-foundation", "NSApplication", "NSMenu", "NSMenuItem", "NSResponder", "NSScreen", "NSWindow", "NSWorkspace",
+] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSGeometry", "NSString", "NSURL"] }
+
+[target.'cfg(windows)'.dependencies]
 velopack = "1.2.161"
 windows = { version = "0.101", features = [
     "Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_IO", "Win32_System_Pipes",

@@ -3,6 +3,7 @@
 use crate::actualizar::{self, Canal, Estado as Busqueda, Modo};
 use crate::app::{App, con_app, en_la_ventana};
 use crate::interfaz::{Dialogo, Estado};
+use crate::mundo;
 use std::time::Duration;
 
 const INSTALADOR: &str = if cfg!(target_os = "macos") {
@@ -62,6 +63,9 @@ impl App {
             e.set_estado_actualizacion(a.texto().into());
             e.set_puede_reiniciar(!a.buscando && a.estado == Some(Busqueda::Preparada));
             let nueva = a.estado == Some(Busqueda::Disponible);
+            let en_mac = mundo::en_mac();
+            e.set_solo_avisa(en_mac);
+            e.set_hay_novedad(en_mac && nueva);
             e.set_buscar_texto(if nueva { "Descargar e instalar" } else { "Buscar actualizaciones" }.into());
             let manual = a.canal.is_none() || a.estado == Some(Busqueda::Error);
             e.set_descarga_manual(manual && !a.buscando);
@@ -111,7 +115,7 @@ impl App {
 pub fn buscar_mas_tarde() {
     slint::Timer::single_shot(ESPERA, || {
         con_app(|a| {
-            if a.acerca.automaticas && a.acerca.estado.is_none() {
+            if (a.acerca.automaticas || mundo::en_mac()) && a.acerca.estado.is_none() {
                 a.buscar_actualizacion(Modo::Automatica);
             }
         })

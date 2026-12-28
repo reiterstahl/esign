@@ -47,7 +47,7 @@ component Abrir inherits Rectangle {
                 if Estado.puede-buscar-tarjeta: HorizontalLayout {
                     alignment: start;
                     Enlace {
-                        texto: "Buscar de nuevo"; alineado: left; tinta: Tema.sobre-campo; tinta-viva: Tema.sobre-campo;
+                        texto: Estado.texto-buscar-tarjeta; alineado: left; tinta: Tema.sobre-campo; tinta-viva: Tema.sobre-campo;
                         color-foco: Tema.sobre-campo; pulsado => { Estado.buscar-tarjeta(); }
                     }
                 }
