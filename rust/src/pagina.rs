@@ -99,8 +99,12 @@ pub fn heredado<'a>(pdf: &'a Pdf, pagina: ObjectId, clave: &[u8]) -> Option<&'a 
     None
 }
 
-/// Falla si el PDF está certificado sin permiso para nada más, ni siquiera otra firma.
+/// Falla si el PDF está certificado sin permiso para nada más, ni siquiera otra firma, o si quien le puso la contraseña no
+/// deja firmarlo.
 pub fn admite_firmas(pdf: &Pdf) -> R<()> {
+    if !pdf.permite_firmar()? {
+        return falla("Quien protegió el PDF no permite firmarlo. Se puede con la contraseña de permisos.");
+    }
     let permiso = || -> Option<f64> {
         let perms = pdf.resolver(pdf.doc.catalog().ok()?.get(b"Perms").ok()?).ok()?.as_dict().ok()?;
         let firma = pdf.resolver(perms.get(b"DocMDP").ok()?).ok()?.as_dict().ok()?;

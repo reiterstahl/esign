@@ -3,7 +3,7 @@
 use crate::aviso::{Datos, Diseno, Momento, dibujar};
 use crate::cms_pades::{armar, atributos_firmados, pedir_sello};
 use crate::pagina::{Pagina, Recuadro, admite_firmas};
-use crate::pdf::{Edicion, Pdf, flujo, hexadecimal, serializar, texto};
+use crate::pdf::{Edicion, Pdf, flujo, hexadecimal, texto};
 use crate::persona::{Persona, cadena};
 use crate::pki::{Cert, Evidencia, Validador, verificar};
 use crate::red::Red;
@@ -25,6 +25,8 @@ pub struct Opciones<'a> {
     pub red: &'a Red,
     pub raices: &'a [Cert],
     pub tsa: &'a str,
+    /// La del PDF, si está cifrado. La copia firmada queda con la misma.
+    pub clave: Option<&'a str>,
     /// Queda guardada en la firma.
     pub razon: Option<&'a str>,
     /// Sin aviso, la firma no se ve en la página.
@@ -70,12 +72,12 @@ impl Etapas {
 
 pub fn firmar(original: Vec<u8>, tarjeta: &Tarjeta, pin: AuthPin, o: &Opciones, etapas: &mut Etapas) -> R<Vec<u8>> {
     let huella = Sha256::digest(&original).into();
-    let mut pdf = Pdf::abrir(original)?;
+    let mut pdf = Pdf::abrir_con(original, o.clave)?;
     admite_firmas(&pdf)?;
     let firmado = tiene_firmas(&pdf);
     // Reescribir invalidaría las firmas y los permisos que ya tenga el PDF.
     if !firmado && !pdf.doc.catalog()?.has(b"Perms") && pdf.tiene_huecos() {
-        pdf = Pdf::abrir(pdf.reescribir()?)?;
+        pdf = Pdf::abrir_con(pdf.reescribir()?, o.clave)?;
     }
     etapas.marcar("leer el PDF");
 
@@ -103,11 +105,11 @@ pub fn firmar(original: Vec<u8>, tarjeta: &Tarjeta, pin: AuthPin, o: &Opciones, 
 
     v.conocidos.extend(sello.otros);
     v.validar(&sello.autoridad)?;
-    let pdf = Pdf::abrir(preparado.bytes)?;
-    let pdf = Pdf::abrir(agregar_evidencia(&pdf, &v.evidencia)?)?;
+    let pdf = Pdf::abrir_con(preparado.bytes, o.clave)?;
+    let pdf = Pdf::abrir_con(agregar_evidencia(&pdf, &v.evidencia)?, o.clave)?;
     etapas.marcar("datos de validación");
 
-    let detalle = "/Type /DocTimeStamp /Filter /Adobe.PPKLite /SubFilter /ETSI.RFC3161";
+    let detalle = detalle("DocTimeStamp", "ETSI.RFC3161");
     let mut preparado = preparar(Edicion::nueva(&pdf), "Sello", detalle, ESPACIO_SELLO, 0, |_, _| Ok(()))?;
     let final_ = pedir_sello(o.red, o.tsa, &preparado.contenido())?;
     if final_.autoridad.der != sello.autoridad.der {
@@ -168,14 +170,13 @@ fn preparar_firma(pdf: &Pdf, cert: &Cert, huella: [u8; 32], firmado: bool, o: &O
         e.as_dict_mut()?.set("ESIC", esic);
         Ok(())
     })?;
-    let mut detalle =
-        format!("/Type /Sig /Filter /Adobe.PPKLite /SubFilter /ETSI.CAdES.detached /M (D:{}Z)", fecha(instante));
+    let mut detalle = detalle("Sig", "ETSI.CAdES.detached");
+    detalle.set("M", Object::string_literal(format!("D:{}Z", fecha(instante))));
     if let Some(razon) = o.razon {
-        detalle.push_str(" /Reason ");
-        detalle.push_str(std::str::from_utf8(&serializar(&texto(razon)))?);
+        detalle.set("Reason", texto(razon));
     }
     let indice = o.aviso.map_or(0, |a| a.pagina);
-    preparar(edicion, "Firma", &detalle, ESPACIO_FIRMA, indice, |edicion, campo| {
+    preparar(edicion, "Firma", detalle, ESPACIO_FIRMA, indice, |edicion, campo| {
         let Some(aviso) = o.aviso else { return Ok(()) };
         let persona = Persona::del_certificado(cert)?;
         let datos = Datos {
@@ -196,11 +197,17 @@ fn preparar_firma(pdf: &Pdf, cert: &Cert, huella: [u8; 32], firmado: bool, o: &O
     })
 }
 
+/// Cómo empieza un diccionario de firma.
+fn detalle(tipo: &str, formato: &str) -> Dictionary {
+    let nombre = |n: &str| Object::Name(n.as_bytes().to_vec());
+    Dictionary::from_iter([("Type", nombre(tipo)), ("Filter", nombre("Adobe.PPKLite")), ("SubFilter", nombre(formato))])
+}
+
 /// Agrega un campo de firma en blanco. `vestir` le pone el aviso; sin él, es invisible.
 fn preparar(
     mut edicion: Edicion,
     prefijo: &str,
-    detalle: &str,
+    mut detalle: Dictionary,
     espacio: usize,
     pagina: usize,
     vestir: impl FnOnce(&mut Edicion, &mut Dictionary) -> R<()>,
@@ -222,7 +229,7 @@ fn preparar(
         ("Rect", [0, 0, 0, 0].map(Object::from).to_vec().into()),
     ]);
     vestir(&mut edicion, &mut campo)?;
-    let campo = edicion.agregar(serializar(&campo.into()));
+    let campo = edicion.agregar(campo);
 
     // El catálogo lleva el formulario; la página, la lista de anotaciones.
     let raiz = pdf.raiz()?;
@@ -249,9 +256,11 @@ fn preparar(
     })?;
 
     const RANGO: &str = "/ByteRange [0 ";
-    let ancho = 3 * 11;
-    let cuerpo = format!("<<{detalle} {RANGO}{:ancho$}] /Contents <{}>>>", "", "0".repeat(espacio * 2));
-    edicion.poner(numero, cuerpo.into_bytes());
+    // Tres números de diez cifras: guardan el lugar de los verdaderos.
+    let lugar = Object::from(9_999_999_999_i64);
+    detalle.set("ByteRange", vec![0.into(), lugar.clone(), lugar.clone(), lugar]);
+    detalle.set("Contents", Object::string_literal(vec![0; espacio]));
+    edicion.poner(numero, detalle);
 
     let mut bytes = edicion.terminar()?;
     // Se busca solo en lo recién agregado: el original puede contener el mismo texto.
@@ -266,7 +275,7 @@ fn preparar(
     let rango = buscar(RANGO, inicio)? + RANGO.len();
     let hueco = buscar("/Contents <", rango)? + "/Contents ".len();
     let hueco = hueco..hueco + espacio * 2 + 2;
-    let valores = format!("{} {} {}", hueco.start, hueco.end, bytes.len() - hueco.end);
+    let valores = format!("{:<32}", format!("{} {} {}", hueco.start, hueco.end, bytes.len() - hueco.end));
     bytes[rango..rango + valores.len()].copy_from_slice(valores.as_bytes());
     Ok(Preparado { bytes, hueco })
 }
@@ -302,12 +311,12 @@ fn agregar_evidencia(pdf: &Pdf, evidencia: &Evidencia) -> R<Vec<u8>> {
             Ok(l) => pdf.resolver(l)?.as_array()?.clone(),
             Err(_) => Vec::new(),
         };
-        lista.extend(datos.iter().map(|d| edicion.agregar(flujo(Dictionary::new(), d))));
+        lista.extend(datos.iter().map(|d| edicion.agregar(flujo(Dictionary::new(), d.clone()))));
         if !lista.is_empty() {
             dss.set(clave, lista);
         }
     }
-    let dss = edicion.agregar(serializar(&dss.into()));
+    let dss = edicion.agregar(dss);
     edicion.dicc(raiz)?.set("DSS", dss);
     edicion.terminar()
 }

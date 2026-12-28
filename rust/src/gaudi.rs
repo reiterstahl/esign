@@ -82,7 +82,7 @@ pub fn preparar(original: &[u8], p: &Pedido) -> R<Vec<u8>> {
         ("Contents", texto("Abrir el panel de firmas digitales")),
         ("A", Dictionary::from_iter([("S", nombre("Named")), ("N", nombre("ShowHideSignatures"))]).into()),
     ]);
-    let enlace = edicion.agregar(crate::pdf::serializar(&enlace.into()));
+    let enlace = edicion.agregar(enlace);
     edicion.cambiar(pagina.id, "Annots", Object::Array(Vec::new()), |lista| {
         lista.as_array_mut()?.push(enlace);
         Ok(())
@@ -158,9 +158,9 @@ fn poner_en_pagina(edicion: &mut Edicion, id: ObjectId, forma: Object, matriz: [
     let numeros: Vec<String> = matriz.iter().map(f64::to_string).collect();
     let abrir = "q ".repeat(faltan + 1);
     let cerrar = format!("\n{}q {} cm /{nombre} Do Q", "Q ".repeat(sobran + 1), numeros.join(" "));
-    let mut nuevas = vec![edicion.agregar(flujo(Dictionary::new(), abrir.as_bytes()))];
+    let mut nuevas = vec![edicion.agregar(flujo(Dictionary::new(), abrir))];
     nuevas.extend(partes);
-    nuevas.push(edicion.agregar(flujo(Dictionary::new(), cerrar.as_bytes())));
+    nuevas.push(edicion.agregar(flujo(Dictionary::new(), cerrar)));
     let pagina = edicion.dicc(id)?;
     pagina.set("Contents", nuevas);
     pagina.set("Resources", recursos);
