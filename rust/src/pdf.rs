@@ -77,6 +77,10 @@ impl Pdf {
         Ok(Self { bytes, doc, cifrado })
     }
 
+    pub fn esta_cifrado(&self) -> bool {
+        self.cifrado.is_some()
+    }
+
     /// Agregar una firma es crear un campo de formulario: hacen falta los dos permisos, o la contraseña de quien lo
     /// protegió (ISO 32000-1, tabla 22).
     pub fn permite_firmar(&self) -> R<bool> {
