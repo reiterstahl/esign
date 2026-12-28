@@ -111,7 +111,10 @@ fn ejecutar(args: Vec<String>) -> R<()> {
         Some(origen) => {
             let red = red::Red::nueva(local);
             let destino = libres.get(1).map(PathBuf::from);
-            let o = firmar::Opciones { red: &red, raices: &raices, tsa: &tsa, razon: p.razon.as_deref(), aviso: None, avance: None };
+            // Por el entorno: en la orden la vería cualquier programa.
+            let clave = std::env::var("ESIGN_CLAVE_PDF").ok();
+            let (razon, clave) = (p.razon.as_deref(), clave.as_deref());
+            let o = firmar::Opciones { red: &red, raices: &raices, tsa: &tsa, clave, razon, aviso: None, avance: None };
             firmar_archivo(Path::new(origen), destino, modulo, o, visible.then_some(&p))
         }
     }
@@ -295,7 +298,7 @@ fn firmar_archivo(
     let aviso = match pedido {
         Some(p) => {
             let pagina = p.pagina.checked_sub(1).ok_or("Las páginas se cuentan desde 1.")?;
-            let medidas = Pagina::leer(&Pdf::abrir(original.clone())?, pagina)?.medidas();
+            let medidas = Pagina::leer(&Pdf::abrir_con(original.clone(), o.clave)?, pagina)?.medidas();
             let recuadro = Recuadro::ubicar(formato, p.x, p.y, p.escala, medidas);
             Some(AvisoEnPagina { diseno: &diseno, pagina, recuadro, mostrar_razon: p.razon.is_some() })
         }

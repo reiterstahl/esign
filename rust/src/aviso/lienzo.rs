@@ -2,7 +2,7 @@
 
 use super::formas::{Orden, Punto, Trazo, circulo, rectangulo};
 use crate::R;
-use crate::pdf::{Cambio, flujo, hexadecimal, serializar};
+use crate::pdf::{Cambio, flujo, hexadecimal};
 use flate2::{Compression, write::ZlibEncoder};
 use harfrust::{Buffer, Font, ShapeOptions, ShaperFont, shape};
 use lopdf::{Dictionary, Object};
@@ -330,8 +330,8 @@ impl<'a> Lienzo<'a> {
 
     /// Los objetos del aviso, numerados desde `primero`. El primero es el dibujo, como Form XObject.
     pub fn objetos(self, primero: u32) -> R<Vec<Cambio>> {
-        let mut cambios = vec![Cambio { numero: primero, generacion: 0, cuerpo: Vec::new() }];
-        let mut agregar = |cuerpo: Vec<u8>| {
+        let mut cambios = vec![Cambio { numero: primero, generacion: 0, cuerpo: Object::Null }];
+        let mut agregar = |cuerpo: Object| {
             let numero = primero + cambios.len() as u32;
             cambios.push(Cambio { numero, generacion: 0, cuerpo });
             Object::Reference((numero, 0))
@@ -343,10 +343,10 @@ impl<'a> Lienzo<'a> {
         let mut recursos = Dictionary::from_iter([("Font", Object::Dictionary(fuentes))]);
         let mut imagenes = Dictionary::new();
         for (n, imagen) in self.imagenes.iter().enumerate() {
-            let mascara = agregar(flujo(cabecera(imagen, "DeviceGray"), &imagen.alfa));
+            let mascara = agregar(flujo(cabecera(imagen, "DeviceGray"), imagen.alfa.clone()));
             let mut color = cabecera(imagen, "DeviceRGB");
             color.set("SMask", mascara);
-            imagenes.set(format!("Im{n}"), agregar(flujo(color, &imagen.rgb)));
+            imagenes.set(format!("Im{n}"), agregar(flujo(color, imagen.rgb.clone())));
         }
         if !imagenes.is_empty() {
             recursos.set("XObject", imagenes);
@@ -358,7 +358,7 @@ impl<'a> Lienzo<'a> {
             ("Resources", recursos.into()),
             ("Filter", nombre("FlateDecode")),
         ]);
-        cambios[0].cuerpo = flujo(dibujo, &comprimir(self.ordenes.as_bytes()));
+        cambios[0].cuerpo = flujo(dibujo, comprimir(self.ordenes.as_bytes()));
         Ok(cambios)
     }
 
@@ -366,20 +366,24 @@ impl<'a> Lienzo<'a> {
     pub fn pdf(self) -> R<Vec<u8>> {
         let (ancho, alto) = self.pagina;
         let mut objetos = self.objetos(4)?;
+        let ultimo = objetos.len() as u32 + 4;
+        let referencia = |n: u32| Object::Reference((n, 0));
+        let aviso = Dictionary::from_iter([("Aviso", referencia(4))]);
+        let pagina = Dictionary::from_iter([
+            ("Type", nombre("Page")),
+            ("Parent", referencia(2)),
+            ("MediaBox", [0.0, 0.0, ancho, alto].map(Object::Real).to_vec().into()),
+            ("Contents", referencia(ultimo)),
+            ("Resources", Dictionary::from_iter([("XObject", Object::Dictionary(aviso))]).into()),
+        ]);
+        let paginas = [("Type", nombre("Pages")), ("Kids", vec![referencia(3)].into()), ("Count", 1.into())];
         for (numero, cuerpo) in [
-            (1, "<</Type /Catalog /Pages 2 0 R>>".to_string()),
-            (2, "<</Type /Pages /Kids [3 0 R] /Count 1>>".to_string()),
-            (
-                3,
-                format!(
-                    "<</Type /Page /Parent 2 0 R /MediaBox [0 0 {ancho} {alto}] /Contents {} 0 R \
-                     /Resources <</XObject <</Aviso 4 0 R>>>>>>",
-                    objetos.len() + 4
-                ),
-            ),
-            (objetos.len() as u32 + 4, String::from_utf8(flujo(Dictionary::new(), b"/Aviso Do"))?),
+            (1, Dictionary::from_iter([("Type", nombre("Catalog")), ("Pages", referencia(2))]).into()),
+            (2, Dictionary::from_iter(paginas).into()),
+            (3, pagina.into()),
+            (ultimo, flujo(Dictionary::new(), "/Aviso Do")),
         ] {
-            objetos.push(Cambio { numero, generacion: 0, cuerpo: cuerpo.into_bytes() });
+            objetos.push(Cambio { numero, generacion: 0, cuerpo });
         }
         crate::pdf::nuevo(objetos, Dictionary::from_iter([("Root", Object::Reference((1, 0)))]))
     }
@@ -415,7 +419,7 @@ fn cabecera(imagen: &Imagen, espacio: &str) -> Dictionary {
 }
 
 /// Incrusta solo los glifos usados. Los códigos del texto son los números de glifo del subconjunto.
-fn incrustar(uso: &Uso, agregar: &mut impl FnMut(Vec<u8>) -> Object) -> R<Object> {
+fn incrustar(uso: &Uso, agregar: &mut impl FnMut(Object) -> Object) -> R<Object> {
     let f = uso.fuente.cargada();
     let recorte = subset(uso.fuente.archivo(), 0, &uso.glifos)?;
     // La norma pide seis mayúsculas que distingan a cada subconjunto.
@@ -425,7 +429,7 @@ fn incrustar(uso: &Uso, agregar: &mut impl FnMut(Vec<u8>) -> Object) -> R<Object
 
     let mut archivo = Dictionary::from_iter([("Filter", nombre("FlateDecode"))]);
     archivo.set("Length1", i64::try_from(recorte.len())?);
-    let archivo = agregar(flujo(archivo, &comprimir(&recorte)));
+    let archivo = agregar(flujo(archivo, comprimir(&recorte)));
     let descriptor = Dictionary::from_iter([
         ("Type", nombre("FontDescriptor")),
         ("FontName", nombre(&base)),
@@ -438,7 +442,7 @@ fn incrustar(uso: &Uso, agregar: &mut impl FnMut(Vec<u8>) -> Object) -> R<Object
         ("StemV", (10 + 220 * (i64::from(f.grosor) - 50) / 900).into()),
         ("FontFile2", archivo),
     ]);
-    let descriptor = agregar(serializar(&descriptor.into()));
+    let descriptor = agregar(descriptor.into());
     let anchos: Vec<Object> = uso.glifos.remapped_gids().map(|g| i64::from(f.anchos[usize::from(g)]).into()).collect();
     let sistema = Dictionary::from_iter([
         ("Registry", Object::string_literal("Adobe")),
@@ -454,20 +458,18 @@ fn incrustar(uso: &Uso, agregar: &mut impl FnMut(Vec<u8>) -> Object) -> R<Object
         ("FontDescriptor", descriptor),
         ("W", vec![0.into(), anchos.into()].into()),
     ]);
-    let cid = agregar(serializar(&cid.into()));
+    let cid = agregar(cid.into());
     let mapa = Dictionary::from_iter([("Filter", nombre("FlateDecode"))]);
-    let mapa = agregar(flujo(mapa, &comprimir(a_unicode(&uso.textos).as_bytes())));
-    Ok(agregar(serializar(
-        &Dictionary::from_iter([
-            ("Type", nombre("Font")),
-            ("Subtype", nombre("Type0")),
-            ("BaseFont", nombre(&format!("{base}-Identity-H"))),
-            ("Encoding", nombre("Identity-H")),
-            ("DescendantFonts", vec![cid].into()),
-            ("ToUnicode", mapa),
-        ])
-        .into(),
-    )))
+    let mapa = agregar(flujo(mapa, comprimir(a_unicode(&uso.textos).as_bytes())));
+    let fuente = Dictionary::from_iter([
+        ("Type", nombre("Font")),
+        ("Subtype", nombre("Type0")),
+        ("BaseFont", nombre(&format!("{base}-Identity-H"))),
+        ("Encoding", nombre("Identity-H")),
+        ("DescendantFonts", vec![cid].into()),
+        ("ToUnicode", mapa),
+    ]);
+    Ok(agregar(fuente.into()))
 }
 
 /// El CMap con el que un lector copia y busca el texto.

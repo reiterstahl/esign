@@ -1,30 +1,107 @@
 //! Lee un PDF y le agrega revisiones sin tocar los bytes que ya tiene.
 
 use crate::{R, falla};
-use lopdf::xref::XrefType;
-use lopdf::{Dictionary, Document, LoadOptions, Object, ObjectId};
+use lopdf::encryption::encrypt_object;
+use lopdf::xref::{XrefEntry, XrefType};
+use lopdf::{Dictionary, Document, EncryptionState, Error, LoadOptions, Object, ObjectId, Permissions, Stream};
 use std::collections::{BTreeMap, HashMap};
 use std::io::Write;
 
 pub struct Pdf {
     pub bytes: Vec<u8>,
     pub doc: Document,
+    cifrado: Option<Cifrado>,
 }
 
-/// Un objeto nuevo o una versión nueva de uno existente, ya serializado.
+/// Con qué se cifra lo que se agrega a un PDF con contraseña. Al abrirlo, `doc` queda descifrado.
+struct Cifrado {
+    clave: String,
+    estado: EncryptionState,
+    /// Dónde está el diccionario /Encrypt.
+    id: ObjectId,
+}
+
+impl Cifrado {
+    fn cifrar(&self, c: &mut Cambio) -> R<()> {
+        Ok(encrypt_object(&self.estado, (c.numero, c.generacion), &mut c.cuerpo)?)
+    }
+}
+
+/// Un objeto nuevo o una versión nueva de uno existente.
 pub struct Cambio {
     pub numero: u32,
     pub generacion: u16,
-    pub cuerpo: Vec<u8>,
+    pub cuerpo: Object,
 }
 
 impl Pdf {
     pub fn abrir(bytes: Vec<u8>) -> R<Self> {
-        let doc = Document::load_mem_with_options(&bytes, LoadOptions { strict: true, ..Default::default() })?;
-        if doc.is_encrypted() || doc.was_encrypted() {
-            return falla("El PDF está protegido o cifrado. Guardá una copia sin protección para poder firmarla.");
+        Self::abrir_con(bytes, None)
+    }
+
+    /// Con la contraseña, lo que se agregue queda cifrado igual que el resto. Puede ser la de abrirlo o la de permisos,
+    /// o estar vacía si el PDF se abre sin escribir ninguna. Sin contraseña, un PDF cifrado se rechaza.
+    pub fn abrir_con(bytes: Vec<u8>, clave: Option<&str>) -> R<Self> {
+        const CIFRADO: &str = "El PDF está protegido o cifrado. Guardá una copia sin protección para poder firmarla.";
+        let leer = |clave: Option<&str>| {
+            let opciones = LoadOptions { strict: true, password: clave.map(String::from), ..Default::default() };
+            Document::load_mem_with_options(&bytes, opciones)
+        };
+        let mut doc = match leer(clave) {
+            // Si el cifrado está escrito en el mismo pie, la biblioteca no lo reconoce y culpa a la contraseña.
+            Err(Error::InvalidPassword) if leer(None).is_ok_and(|d| d.trailer.has(b"Encrypt") && !d.is_encrypted()) => {
+                return falla(CIFRADO);
+            }
+            Err(Error::InvalidPassword) => return falla("La contraseña del PDF no es correcta."),
+            doc => doc?,
+        };
+        let cifrado = match (doc.encryption_state.take(), clave) {
+            (None, _) if !doc.trailer.has(b"Encrypt") => None,
+            (Some(estado), Some(clave)) => {
+                let id = estado.encrypt_object_id().ok_or("No se encontró /Encrypt.")?;
+                // Al descifrar, saltea en silencio los objetos que no pudo leer.
+                let falta = doc.reference_table.entries.iter().find(|(n, e)| match e {
+                    XrefEntry::Normal { generation, .. } => {
+                        **n != id.0 && !doc.objects.contains_key(&(**n, *generation))
+                    }
+                    XrefEntry::Compressed { .. } => !doc.objects.contains_key(&(**n, 0)),
+                    _ => false,
+                });
+                if let Some((n, _)) = falta {
+                    return falla(format!("No se pudo leer el objeto {n} del PDF cifrado."));
+                }
+                Some(Cifrado { clave: clave.into(), estado, id })
+            }
+            _ => return falla(CIFRADO),
+        };
+        Ok(Self { bytes, doc, cifrado })
+    }
+
+    /// Agregar una firma es crear un campo de formulario: hacen falta los dos permisos, o la contraseña de quien lo
+    /// protegió (ISO 32000-1, tabla 22).
+    pub fn permite_firmar(&self) -> R<bool> {
+        let Some(c) = &self.cifrado else { return Ok(true) };
+        if c.estado.permissions().contains(Permissions::MODIFIABLE | Permissions::ANNOTABLE) {
+            return Ok(true);
         }
-        Ok(Self { bytes, doc })
+        let mut sin_abrir = Document::new();
+        sin_abrir.objects.insert(c.id, c.estado.encode()?.into());
+        sin_abrir.trailer.set("Encrypt", Object::Reference(c.id));
+        if let Ok(id) = self.doc.trailer.get(b"ID") {
+            sin_abrir.trailer.set("ID", self.resolver(id)?.clone());
+        }
+        // Una contraseña vacía no demuestra nada: es lo que queda cuando no se puso ninguna.
+        Ok(!c.clave.is_empty() && sin_abrir.authenticate_owner_password(&c.clave).is_ok())
+    }
+
+    /// El diccionario de cifrado, tal como está en el archivo.
+    fn dicc_de_cifrado(&self, id: ObjectId) -> R<Dictionary> {
+        match self.doc.reference_table.get(id.0) {
+            Some(XrefEntry::Normal { offset, .. }) => {
+                diccionario(self.bytes.get(*offset as usize..).unwrap_or_default())
+            }
+            _ => falla("No se encontró /Encrypt."),
+        }
     }
 
     /// Acrobat repara los huecos al abrir y después da por alterada la firma (eSign 1.3.8).
@@ -85,9 +162,17 @@ impl Pdf {
             }
             visitar(&mut objeto, &mut orden);
             siguiente += 1;
-            objetos.push(Cambio { numero: siguiente as u32, generacion: 0, cuerpo: serializar(&objeto) });
+            objetos.push(Cambio { numero: siguiente as u32, generacion: 0, cuerpo: objeto });
         }
-        let mut salida = nuevo(objetos, pie.as_dict()?.clone())?;
+        let mut pie = pie.as_dict()?.clone();
+        if let Some(c) = &self.cifrado {
+            // La clave de cada objeto depende de su número, que acaba de cambiar.
+            objetos.iter_mut().try_for_each(|o| c.cifrar(o))?;
+            let numero = objetos.len() as u32 + 1;
+            objetos.push(Cambio { numero, generacion: 0, cuerpo: self.dicc_de_cifrado(c.id)?.into() });
+            pie.set("Encrypt", Object::Reference((numero, 0)));
+        }
+        let mut salida = nuevo(objetos, pie)?;
         if self.doc.version.starts_with('2') {
             salida[..8].copy_from_slice(b"%PDF-2.0");
         }
@@ -105,7 +190,7 @@ impl Pdf {
         for c in &cambios {
             entradas.push((c.numero, c.generacion, salida.len()));
             writeln!(salida, "{} {} obj", c.numero, c.generacion)?;
-            salida.extend_from_slice(&c.cuerpo);
+            escribir(&mut salida, &c.cuerpo);
             salida.extend_from_slice(b"\nendobj\n");
         }
         let por_flujo = matches!(self.doc.reference_table.cross_reference_type, XrefType::CrossReferenceStream);
@@ -133,7 +218,13 @@ impl Pdf {
         let nuevo = Object::string_literal(nuevo.to_vec());
         let original =
             self.doc.trailer.get(b"ID").ok().and_then(|id| self.resolver(id).ok()?.as_array().ok()?.first().cloned());
-        pie.set("ID", vec![original.unwrap_or_else(|| nuevo.clone()), nuevo]);
+        if let Some(c) = &self.cifrado {
+            pie.set("Encrypt", Object::Reference(c.id));
+        }
+        // La clave de un PDF cifrado depende del primer /ID: si no lo tiene, agregarlo la cambiaría.
+        if original.is_some() || self.cifrado.is_none() {
+            pie.set("ID", vec![original.unwrap_or_else(|| nuevo.clone()), nuevo]);
+        }
 
         // Tramos de números seguidos.
         let mut tramos: Vec<Vec<(u32, u16, usize)>> = Vec::new();
@@ -158,7 +249,7 @@ impl Pdf {
             pie.set("W", vec![Object::from(1), Object::from(4), Object::from(2)]);
             pie.set("Index", indice);
             writeln!(salida, "{} 0 obj", tamano - 1)?;
-            salida.extend_from_slice(&flujo(pie, &datos));
+            escribir(&mut salida, &flujo(pie, datos));
             salida.extend_from_slice(b"\nendobj\n");
         } else {
             salida.extend_from_slice(b"xref\n");
@@ -207,11 +298,11 @@ impl<'a> Edicion<'a> {
         self.siguiente - 1
     }
 
-    pub fn poner(&mut self, numero: u32, cuerpo: Vec<u8>) {
-        self.nuevos.push(Cambio { numero, generacion: 0, cuerpo });
+    pub fn poner(&mut self, numero: u32, cuerpo: impl Into<Object>) {
+        self.nuevos.push(Cambio { numero, generacion: 0, cuerpo: cuerpo.into() });
     }
 
-    pub fn agregar(&mut self, cuerpo: Vec<u8>) -> Object {
+    pub fn agregar(&mut self, cuerpo: impl Into<Object>) -> Object {
         let numero = self.reservar();
         self.poner(numero, cuerpo);
         Object::Reference((numero, 0))
@@ -268,11 +359,10 @@ impl<'a> Edicion<'a> {
 
     pub fn terminar(self) -> R<Vec<u8>> {
         let mut cambios = self.nuevos;
-        cambios.extend(self.editados.iter().map(|(id, o)| Cambio {
-            numero: id.0,
-            generacion: id.1,
-            cuerpo: serializar(o),
-        }));
+        cambios.extend(self.editados.into_iter().map(|(id, cuerpo)| Cambio { numero: id.0, generacion: id.1, cuerpo }));
+        if let Some(c) = &self.pdf.cifrado {
+            cambios.iter_mut().try_for_each(|o| c.cifrar(o))?;
+        }
         self.pdf.agregar(cambios, self.info)
     }
 }
@@ -305,7 +395,7 @@ pub fn nuevo(mut objetos: Vec<Cambio>, mut pie: Dictionary) -> R<Vec<u8>> {
     for o in &objetos {
         tabla.push_str(&format!("{:010} 00000 n \n", salida.len()));
         writeln!(salida, "{} 0 obj", o.numero)?;
-        salida.extend_from_slice(&o.cuerpo);
+        escribir(&mut salida, &o.cuerpo);
         salida.extend_from_slice(b"\nendobj\n");
     }
     let inicio = salida.len();
@@ -317,19 +407,56 @@ pub fn nuevo(mut objetos: Vec<Cambio>, mut pie: Dictionary) -> R<Vec<u8>> {
     Ok(salida)
 }
 
-pub fn serializar(objeto: &Object) -> Vec<u8> {
-    let mut v = Vec::new();
-    escribir(&mut v, objeto);
-    v
+pub fn flujo(dicc: Dictionary, datos: impl Into<Vec<u8>>) -> Object {
+    Stream::new(dicc, datos.into()).into()
 }
 
-pub fn flujo(mut dicc: Dictionary, datos: &[u8]) -> Vec<u8> {
-    dicc.set("Length", datos.len() as i64);
-    let mut v = serializar(&Object::Dictionary(dicc));
-    v.extend_from_slice(b"\nstream\n");
-    v.extend_from_slice(datos);
-    v.extend_from_slice(b"\nendstream");
-    v
+/// El primer diccionario escrito en `bytes`, sin referencias a otros objetos. Lo lee la biblioteca, en un PDF aparte.
+fn diccionario(bytes: &[u8]) -> R<Dictionary> {
+    let desde = bytes.windows(2).position(|v| v == b"<<").ok_or("Falta un diccionario.")?;
+    let (mut nivel, mut i) = (0, desde);
+    loop {
+        match bytes.get(i..).unwrap_or_default() {
+            [b'<', b'<', ..] => (nivel, i) = (nivel + 1, i + 2),
+            [b'>', b'>', ..] => (nivel, i) = (nivel - 1, i + 2),
+            [b'(', ..] => {
+                // Los paréntesis de adentro van de a pares, o con una barra delante.
+                let mut abiertos = 0;
+                loop {
+                    match bytes.get(i) {
+                        Some(b'\\') => i += 1,
+                        Some(b'(') => abiertos += 1,
+                        Some(b')') => abiertos -= 1,
+                        Some(_) => {}
+                        None => return falla("Un texto no termina."),
+                    }
+                    i += 1;
+                    if abiertos == 0 {
+                        break;
+                    }
+                }
+            }
+            [_, ..] => i += 1,
+            [] => return falla("Un diccionario no termina."),
+        }
+        if nivel == 0 {
+            break;
+        }
+    }
+    let mut solo = b"%PDF-1.7\n1 0 obj\n".to_vec();
+    solo.extend_from_slice(&bytes[desde..i]);
+    solo.extend_from_slice(b"\nendobj\n");
+    let tabla = solo.len();
+    write!(solo, "xref\n0 2\n0000000000 65535 f \n0000000009 00000 n \n")?;
+    write!(solo, "trailer\n<</Size 2 /Root 1 0 R>>\nstartxref\n{tabla}\n%%EOF")?;
+    let mut leido = Document::load_mem_with_options(&solo, LoadOptions { strict: true, ..Default::default() })?;
+    let mut objeto = leido.objects.remove(&(1, 0)).ok_or("Falta un diccionario.")?;
+    let mut referencias = 0;
+    cada_referencia(&mut objeto, &mut |_| referencias += 1);
+    if referencias > 0 {
+        return falla("El diccionario de cifrado está repartido en varios objetos.");
+    }
+    Ok(objeto.as_dict()?.clone())
 }
 
 fn nombre(v: &mut Vec<u8>, texto: &[u8]) {
@@ -379,7 +506,14 @@ fn escribir(v: &mut Vec<u8>, objeto: &Object) {
             }
             v.extend_from_slice(b">>");
         }
-        Object::Stream(s) => v.extend_from_slice(&flujo(s.dict.clone(), &s.content)),
+        Object::Stream(s) => {
+            let mut dicc = s.dict.clone();
+            dicc.set("Length", s.content.len() as i64);
+            escribir(v, &Object::Dictionary(dicc));
+            v.extend_from_slice(b"\nstream\n");
+            v.extend_from_slice(&s.content);
+            v.extend_from_slice(b"\nendstream");
+        }
         Object::Reference((n, g)) => v.extend_from_slice(format!("{n} {g} R").as_bytes()),
     }
 }

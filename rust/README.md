@@ -6,7 +6,7 @@ El motor de eSign y su ventana nativa. Es la aplicación de Windows desde la 2.0
 - `ventana/` es la aplicación, `esign`. La interfaz está en `ventana/ui`, en Slint, y es la misma para Windows y macOS.
 
 Instalada, recibe en una sola ventana los PDF del clic derecho y se actualiza sola: comprueba la firma Sigstore del canal
-antes de descargar y otra vez antes de instalar (`ventana/src/actualizar.rs`). Los PDF cifrados se rechazan.
+antes de descargar y otra vez antes de instalar (`ventana/src/actualizar.rs`). La ventana rechaza los PDF cifrados; el motor los firma si se le da la contraseña, y la copia queda con la misma.
 
 ## Compilar y probar
 

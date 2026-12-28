@@ -117,6 +117,7 @@ fn firmar_uno(e: &Encargo, leida: &Leida, pin: &str, avance: &dyn Fn(Avance)) ->
         red: &red,
         raices: &raices,
         tsa: &tsa,
+        clave: None,
         razon: e.aviso.razon(),
         aviso: Some(AvisoEnPagina {
             diseno: &e.diseno,
