@@ -37,6 +37,8 @@ from test_tabla_con_huecos import pdf_de_prueba  # noqa: E402
 SALIDA = COMPILADO / "firmados"
 MODULO = next(r for r in ("/usr/lib/softhsm/libsofthsm2.so", "/opt/homebrew/lib/softhsm/libsofthsm2.so") if Path(r).is_file())
 PIN = "123456"
+# De quién es la tarjeta y quién la emitió. Las capturas del README usan otros nombres.
+NOMBRE, SERIE, EMISORA = os.environ.get("ESIGN_PRUEBA_PERSONA", "ANDREA MUÑOZ VEGA|CPF-01-0123-0456|CA EMISORA DE PRUEBA").split("|")
 AHORA = datetime.now(timezone.utc)
 T = Path(mkdtemp())
 SERVIDOR = ThreadingHTTPServer(("127.0.0.1", 0), type("H", (BaseHTTPRequestHandler,), {}))
@@ -82,7 +84,7 @@ class Autoridad:
 
 raiz = Autoridad("CA RAIZ DE PRUEBA", ca=True)
 politica = Autoridad("CA POLITICA DE PRUEBA", raiz, ca=True)
-emisora = Autoridad("CA EMISORA DE PRUEBA", politica, ca=True)
+emisora = Autoridad(EMISORA, politica, ca=True)
 respondedor = Autoridad("OCSP DE PRUEBA", emisora, eku=EKU.OCSP_SIGNING, sin_revision=True)
 impostor = Autoridad("OCSP IMPOSTOR", politica, eku=EKU.OCSP_SIGNING, sin_revision=True)
 tsa = Autoridad("TSA DE PRUEBA", politica, eku=EKU.TIME_STAMPING)
@@ -151,9 +153,9 @@ def crear_token():
     with pkcs11.lib(MODULO).get_token(token_label="BCCR").open(rw=True, user_pin=PIN) as sesion:
         publica, _ = sesion.generate_keypair(pkcs11.KeyType.RSA, 2048, label="Firma", id=b"\x01", store=True)
         spki = keys.PublicKeyInfo.wrap(keys.RSAPublicKey.load(encode_rsa_public_key(publica)), "rsa").dump()
-        firma = Autoridad("ANDREA MUÑOZ VEGA (FIRMA)", emisora, publica=ser.load_der_public_key(spki), ocsp_url=True,
-                          firma=True, serie="CPF-01-0123-0456")
-        autenticacion = Autoridad("ANDREA MUÑOZ VEGA (AUTENTICACION)", emisora)
+        firma = Autoridad(f"{NOMBRE} (FIRMA)", emisora, publica=ser.load_der_public_key(spki), ocsp_url=True,
+                          firma=True, serie=SERIE)
+        autenticacion = Autoridad(f"{NOMBRE} (AUTENTICACION)", emisora)
         for etiqueta, id_, c in (("Firma", b"\x01", firma), ("Autenticacion", b"\x02", autenticacion)):
             sesion.create_object({
                 A.CLASS: pkcs11.ObjectClass.CERTIFICATE, A.CERTIFICATE_TYPE: pkcs11.CertificateType.X_509, A.TOKEN: True,

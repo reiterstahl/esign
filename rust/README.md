@@ -21,6 +21,7 @@ pruebas/correr.sh gaudi                                   # copias y respuestas 
 pruebas/correr.sh office                                  # documentos firmados con Apache POI
 pruebas/correr.sh visor                                   # páginas contra pypdfium2, píxel por píxel
 pruebas/correr.sh usar tarjeta                            # firma usando la ventana; también gaudi, office y acerca
+pruebas/correr.sh capturas claro                          # las imágenes del README, en target/capturas; también oscuro y demo
 pruebas/ventana.sh target/programa                        # la usa en Wine y deja capturas en target/ventana
 ```
 

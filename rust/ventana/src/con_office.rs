@@ -160,7 +160,7 @@ impl App {
                 Ok(Sesion { origen, tipo, original, copia, persona })
             };
             let sesion = preparar().map_err(|e| e.to_string());
-            let abierto = sesion.as_ref().is_ok_and(|s| sistema::iniciar_gaudi(&s.copia.archivo));
+            let abierto = sesion.as_ref().is_ok_and(|s| mundo::iniciar_gaudi(&s.copia.archivo));
             en_la_ventana(move |app| {
                 app.desocupar();
                 match sesion {

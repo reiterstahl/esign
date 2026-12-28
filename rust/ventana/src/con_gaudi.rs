@@ -267,7 +267,7 @@ impl App {
                 Ok(Sesion { archivo, origen, preparado, copia, persona, conserva_etiquetas })
             };
             let sesion = preparar().map_err(|e| e.to_string());
-            let abierto = sesion.as_ref().is_ok_and(|s| sistema::iniciar_gaudi(&s.copia.archivo));
+            let abierto = sesion.as_ref().is_ok_and(|s| mundo::iniciar_gaudi(&s.copia.archivo));
             en_la_ventana(move |app| {
                 app.desocupar();
                 match sesion {
@@ -415,7 +415,7 @@ impl App {
             let revision = revisar_carpeta(&s).map_err(|e| e.to_string());
             let abierto = match &revision {
                 Ok(Revision::Firmada { .. }) => None,
-                _ => Some(sistema::iniciar_gaudi(&s.copia.archivo)),
+                _ => Some(mundo::iniciar_gaudi(&s.copia.archivo)),
             };
             drop(s);
             en_la_ventana(move |app| match (abierto, revision) {
