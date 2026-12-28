@@ -28,10 +28,13 @@
 - 🕒 **Validez en el tiempo.** Al firmar con tarjeta, el PDF guarda los sellos de tiempo del SINPE y los datos para verificar la firma años después.
 - 📄 **El original no se toca.** eSign siempre guarda una copia nueva y nunca reemplaza un archivo existente.
 - 🖱️ **Desde el Explorador.** En Windows, hacé clic derecho en uno o varios PDF y elegí **Firmar con eSign**.
+- 🗂️ **Lo último que firmaste, a mano.** La pantalla de inicio lista tus documentos recientes para volver a abrirlos. La lista queda solo en tu equipo, y podés borrarla o apagarla.
 - 🔄 **Se actualiza sola.** En Windows descarga la versión nueva en segundo plano y la aplica la próxima vez que la abrís. En Mac te avisa cuando hay una.
 
 <div align="center">
-<img src="docs/img/demo.webp" width="820" alt="Demostración: el aviso se arrastra por la página, cambia de formato al estirarlo y cambia de diseño desde el panel">
+<img src="docs/img/demo.webp" width="820" alt="Demostración: el aviso se arrastra por la página, cambia de formato al estirarlo y cambia de diseño desde el panel, y la ventana pasa a tema oscuro">
+<br><br>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/inicio-oscuro.webp"><img src="docs/img/inicio-claro.webp" width="820" alt="Pantalla de inicio de eSign: el botón para abrir PDFs, la tarjeta conectada y la lista de los últimos documentos firmados"></picture>
 </div>
 
 ### Más rápida desde la 2.0

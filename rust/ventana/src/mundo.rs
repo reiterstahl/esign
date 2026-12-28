@@ -5,7 +5,7 @@ use crate::pantalla::Monitor;
 use esign_motor::pki::Cert;
 use esign_motor::red::Red;
 use esign_motor::{R, RAIZ_NACIONAL, TSA_SINPE};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 #[cfg(feature = "pruebas")]
 fn de_prueba(nombre: &str) -> Option<String> {
@@ -55,6 +55,11 @@ pub fn monitor() -> Option<Monitor> {
     let texto = de_prueba("MONITOR")?;
     let (ancho, alto) = texto.split_once('x')?;
     Some(Monitor { origen: (0, 0), libre: (ancho.parse().ok()?, alto.parse().ok()?), marco: (0, 0), escala: 1.0 })
+}
+
+/// Le entrega la copia al Agente GAUDI. En Linux no hay agente: las capturas hacen como si lo hubiera.
+pub fn iniciar_gaudi(copia: &Path) -> bool {
+    de_prueba("AGENTE").is_some() || esign_motor::sistema::iniciar_gaudi(copia)
 }
 
 /// Lo que «elige» la persona donde no hay diálogos del sistema.
