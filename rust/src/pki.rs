@@ -8,9 +8,9 @@ use der::asn1::OctetString;
 use der::{Any, Decode, Encode, Tag, Tagged};
 use rsa::pkcs8::DecodePublicKey;
 use rsa::signature::Verifier;
-use rsa::{RsaPublicKey, pkcs1v15};
+use rsa::{PublicKey, pkcs1v15};
 use sha1::Sha1;
-use sha2::{Digest, Sha256, Sha384, Sha512};
+use sha2::{Digest, Sha256};
 use spki::AlgorithmIdentifierOwned;
 use std::collections::BTreeSet;
 use x509_cert::Certificate;
@@ -66,9 +66,9 @@ impl Cert {
         matches!(self.c.tbs_certificate.get::<ExtendedKeyUsage>(), Ok(Some((_, e))) if e.0.contains(&oid))
     }
 
-    pub fn clave(&self) -> R<RsaPublicKey> {
+    pub fn clave(&self) -> R<PublicKey> {
         let spki = self.c.tbs_certificate.subject_public_key_info.to_der()?;
-        Ok(RsaPublicKey::from_public_key_der(&spki).map_err(|_| "El certificado no usa una clave RSA.")?)
+        Ok(PublicKey::from_public_key_der(&spki).map_err(|_| "El certificado no usa una clave RSA.")?)
     }
 
     fn vigente(&self, t: u64) -> R<()> {
@@ -152,12 +152,14 @@ fn firmado_por(der: &[u8], algoritmo: &AlgorithmIdentifierOwned, firma: &[u8], e
 
 /// RSA PKCS#1 v1.5 con SHA-2. SHA-1 no se acepta. `resumen` hace falta cuando el algoritmo dice solo «RSA».
 pub fn verificar(
-    clave: &RsaPublicKey,
+    clave: &PublicKey,
     algoritmo: ObjectIdentifier,
     resumen: Option<ObjectIdentifier>,
     datos: &[u8],
     firma: &[u8],
 ) -> R<()> {
+    // `rsa` pide su propia versión de `sha2`, más nueva que la que admiten las bibliotecas de certificados.
+    use rsa::sha2::{Sha256, Sha384, Sha512};
     let firma = pkcs1v15::Signature::try_from(firma).map_err(|e| e.to_string())?;
     let clave = clave.clone();
     let resumen = if algoritmo == rfc5912::RSA_ENCRYPTION { resumen } else { None };
@@ -477,4 +479,26 @@ pub fn octetos(valor: &Any) -> R<&[u8]> {
         return falla("Se esperaba un OCTET STRING.");
     }
     Ok(valor.value())
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    /// Las demás pruebas usan una autoridad propia. Esta comprueba una firma del BCCR de verdad.
+    #[test]
+    fn la_raiz_nacional_se_firma_sola() {
+        let raiz = Cert::leer(crate::RAIZ_NACIONAL).unwrap();
+        let (clave, algoritmo) = (raiz.clave().unwrap(), raiz.c.signature_algorithm.oid);
+        let datos = raiz.c.tbs_certificate.to_der().unwrap();
+        let firma = raiz.c.signature.raw_bytes();
+        verificar(&clave, algoritmo, None, &datos, firma).unwrap();
+
+        let mut otra = firma.to_vec();
+        otra[100] ^= 1;
+        assert!(verificar(&clave, algoritmo, None, &datos, &otra).is_err());
+        assert!(verificar(&clave, algoritmo, None, &datos[1..], firma).is_err());
+        assert!(verificar(&clave, algoritmo, None, &datos, &firma[1..]).is_err());
+        assert!(verificar(&clave, rfc5912::SHA_1_WITH_RSA_ENCRYPTION, None, &datos, firma).is_err());
+    }
 }
