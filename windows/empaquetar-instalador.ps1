@@ -31,24 +31,27 @@ try {
         "[assembly: System.Reflection.AssemblyFileVersion(`"$Version`")]"
         "[assembly: System.Reflection.AssemblyInformationalVersion(`"$Version`")]"
     )
-    $compilador = Join-Path $env:WINDIR 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
+    # El compilador del SDK de .NET, con las bibliotecas de Windows: el de Windows pone una fecha y un identificador distintos cada vez.
+    $sdk = & dotnet --version
+    $compilador = & dotnet --list-sdks | Where-Object { $_.StartsWith("$sdk [") } | ForEach-Object { Join-Path $_.Split('[')[1].TrimEnd(']') "$sdk/Roslyn/bincore/csc.dll" }
+    if (!$compilador -or !(Test-Path -LiteralPath $compilador)) { throw 'No se encontró el compilador del SDK de .NET.' }
+    $marco = Join-Path $env:WINDIR 'Microsoft.NET/Framework64/v4.0.30319'
+    $opciones = @('/nologo', '/noconfig', '/nostdlib+', '/deterministic+', '/debug-', '/optimize+', '/target:winexe', '/platform:x64') +
+        ('mscorlib', 'System', 'System.Core', 'System.Windows.Forms', 'Microsoft.CSharp' | ForEach-Object { "/reference:$marco/$_.dll" })
     Push-Location $PSScriptRoot
     try {
         # El Setup.exe de Velopack recibe la misma identidad que el instalador que lo lleva adentro.
-        & $compilador /nologo /target:winexe /platform:x64 /reference:System.Windows.Forms.dll `
-            /reference:Microsoft.CSharp.dll "/out:$modelo" InstalarESign.cs $datos
+        & dotnet $compilador $opciones "/out:$modelo" InstalarESign.cs $datos
         if ($LASTEXITCODE -ne 0) { throw 'No se pudo preparar la identidad de Setup.exe.' }
         & (Join-Path $PSScriptRoot 'completar-identidad.ps1') -Setup $setup -Modelo $modelo
-        & $compilador /nologo /target:winexe /platform:x64 /optimize+ /reference:System.Windows.Forms.dll `
-            /reference:Microsoft.CSharp.dll /win32icon:firma.ico "/resource:$setup,SetupVelopack" `
-            "/out:$destino" InstalarESign.cs $datos
+        & dotnet $compilador $opciones /win32icon:firma.ico "/resource:$setup,SetupVelopack" "/out:$destino" InstalarESign.cs $datos
         if ($LASTEXITCODE -ne 0) { throw 'No se pudo compilar la comprobación de Firma Digital.' }
     } finally {
         Pop-Location
     }
     $paquete = Join-Path (Split-Path -Parent $setup) "$packId-$Version-full.nupkg"
     & (Join-Path $PSScriptRoot 'comprobar-identidad.ps1') -Archivos $destino, $setup, $paquete, 'dist/eSign-Windows.zip' -Version $Version
-    Write-Output $destino
+    Get-FileHash -LiteralPath $destino, $paquete, 'dist/eSign-Windows.zip' | Format-Table @{ n = 'Archivo'; e = { Split-Path -Leaf $_.Path } }, Hash -AutoSize | Out-String -Width 200 | Write-Output
 } finally {
     Pop-Location
 }

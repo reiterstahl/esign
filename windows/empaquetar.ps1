@@ -1,4 +1,5 @@
 ﻿# Compila eSign y arma dist/eSign y el ZIP portátil.
+# El mismo código debe dar los mismos archivos, byte por byte: así, lo que se prueba es lo que se publica.
 param([switch]$SinCompilar)
 
 $ErrorActionPreference = 'Stop'
@@ -11,8 +12,20 @@ try {
     if ($declarada -ne $version) { throw "VERSION dice $version y rust/ventana/Cargo.toml dice $declarada." }
 
     if (!$SinCompilar) {
-        # Sin bibliotecas de Visual C++ que instalar aparte.
-        $env:RUSTFLAGS = '-C target-feature=+crt-static'
+        # aws-lc-sys deja en el programa la ruta corta de su carpeta, AWS-LC~1 o AWS-LC~2 según cuál se descargó primero.
+        # Se descarga antes que aws-lc-rs, para que siempre le toque la misma.
+        $aws = [regex]::Match((Get-Content -LiteralPath rust/Cargo.lock -Raw), 'name = "aws-lc-sys"\s+version = "([^"]+)"').Groups[1].Value
+        if (!$aws) { throw 'Cargo.lock ya no trae aws-lc-sys: revisá si este paso sigue haciendo falta.' }
+        $previa = Join-Path $raiz 'build/aws-lc'
+        New-Item -ItemType Directory -Path "$previa/src" -Force | Out-Null
+        Set-Content -LiteralPath "$previa/src/lib.rs" -Value '' -Encoding ascii
+        Set-Content -LiteralPath "$previa/Cargo.toml" -Encoding ascii -Value @(
+            '[package]', 'name = "previa"', 'version = "0.0.0"', 'edition = "2021"', '[dependencies]', "aws-lc-sys = `"=$aws`"", '[workspace]')
+        cargo fetch --manifest-path "$previa/Cargo.toml"
+        if ($LASTEXITCODE -ne 0) { throw 'No se pudo descargar aws-lc-sys.' }
+
+        # Sin bibliotecas de Visual C++ que instalar aparte. Con /Brepro, el enlazador no pone la hora de compilación.
+        $env:RUSTFLAGS = '-C target-feature=+crt-static -C link-arg=/Brepro'
         $env:AWS_LC_SYS_PREBUILT_NASM = '1'
         cargo build --manifest-path rust/Cargo.toml --locked --release -p esign
         if ($LASTEXITCODE -ne 0) { throw 'No se pudo compilar eSign.' }
@@ -46,8 +59,9 @@ try {
     python rust/licencias.py (Join-Path $destino 'LICENCIAS-DE-TERCEROS.txt') $rueda
     if ($LASTEXITCODE -ne 0) { throw 'No se pudieron reunir las licencias.' }
 
+    Get-ChildItem -LiteralPath $destino | ForEach-Object { $_.LastWriteTime = [DateTime]'2026-01-01' }
     Compress-Archive -Path $destino -DestinationPath dist/eSign-Windows.zip -Force
-    Get-ChildItem -LiteralPath $destino | Format-Table Name, Length | Out-String | Write-Output
+    Get-ChildItem -LiteralPath $destino | Get-FileHash | Format-Table @{ n = 'Archivo'; e = { Split-Path -Leaf $_.Path } }, Hash -AutoSize | Out-String -Width 200 | Write-Output
 } finally {
     Pop-Location
 }
