@@ -25,6 +25,7 @@
 - 💳 **Firma con tarjeta.** Detecta el lector y el certificado de firma. Solo tenés que ingresar el PIN.
 - 📱 **Firma con GAUDI.** Prepara la copia, abre el Agente GAUDI y comprueba el archivo cuando aprobás en el teléfono.
 - 🎨 **Aviso visible a tu gusto.** Hay doce diseños vectoriales en tres formatos, o podés usar la imagen de tu firma manuscrita. Los arrastrás y estirás sobre la página, y podés repetirlos en otras con la misma firma.
+- ✍️ **También sobre un PDF ya firmado.** Agregás tu firma con tarjeta o con GAUDI y las anteriores siguen válidas. Con tarjeta se ve en la página; con GAUDI queda en el panel de firmas.
 - 🕒 **Validez en el tiempo.** Al firmar con tarjeta, el PDF guarda los sellos de tiempo del SINPE y los datos para verificar la firma años después.
 - 📄 **El original no se toca.** eSign siempre guarda una copia nueva y nunca reemplaza un archivo existente.
 - 🖱️ **Desde el Explorador.** En Windows, hacé clic derecho en uno o varios PDF y elegí **Firmar con eSign**.
