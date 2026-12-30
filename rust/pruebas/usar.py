@@ -301,7 +301,7 @@ def con_gaudi():
 # --- Un aviso en varios lugares ---
 
 def con_repetidos():
-    from firma import comprobar, firmar, pdf_valido
+    from firma import comprobar, pdf_valido
 
     # Con una página tamaño carta: el aviso empieza en (28, 668) y la barra va encima.
     REPETIR, QUITAR, AVISO, ZOOM = (345, 684), (482, 684), (390, 765), (800 - 46) / 792
@@ -365,7 +365,7 @@ def con_repetidos():
             clic(REPETIR, 0.8)
             clic(PAGINA[3], 1)
             for _ in range(3):
-                clic((862, 30))
+                clic((895 if MAC else 862, 30))  # En Mac no está el botón de Office.
             clic((67, 266), 0.8)  # La página 2 no tiene avisos: sigue elegido el de la 3.
             foto("repetir-sin-aviso")
             clic((1111, 465), 1)  # Franja: tiene que ir a la 3 y dejar el aviso a la vista.
@@ -374,7 +374,9 @@ def con_repetidos():
         comprobar(TRES, pdf, ("--x", "28", "--y", "668", "--repetir", "3,28,724,1,franja"))
 
     def ya_firmado():
-        primera = firmar(pdf_de_prueba(con_hueco=False), "primera")[1]
+        origen = documento("contrato.pdf")
+        with Ventana(origen):
+            primera = firmar_abierto(origen)
         origen = abrir(primera)
         with Ventana(origen):
             clic(REPETIR, 0.8)
