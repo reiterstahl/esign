@@ -134,6 +134,8 @@ pub struct Archivo {
     pub ruta: PathBuf,
     pub nombre: String,
     pub etiquetado: bool,
+    /// Ya trae una firma. El aviso no se puede repetir y con GAUDI va sin él.
+    pub firmado: bool,
     /// La posición que la persona dejó lista, en un lote.
     pub aviso: Option<AvisoElegido>,
     pub hecho: Option<Hecho>,
@@ -147,8 +149,6 @@ pub struct Documento {
     pub archivo: usize,
     pub medidas: Vec<(f64, f64)>,
     pub huella: [u8; 32],
-    /// Ya trae una firma: el aviso no se puede repetir.
-    firmado: bool,
 }
 
 /// La imagen de un aviso y con qué se pidió.
@@ -414,7 +414,7 @@ impl App {
             e.set_nota_editor(self.nota.as_str().into());
             e.set_dialogo(self.dialogo);
             e.set_error_dialogo(self.error_dialogo.as_str().into());
-            e.set_aviso_visible(self.pagina_lista && !self.firmada);
+            e.set_aviso_visible(self.pagina_lista && self.se_ve_el_aviso());
             e.set_gaudi_tipo(self.gaudi_tipo as i32);
             e.set_gaudi_etiquetado(self.gaudi_etiquetado);
             e.set_gaudi_acrobat(self.gaudi_acrobat);
@@ -439,12 +439,12 @@ impl App {
                 let [x, y, ancho, alto] = [l.x / ancho, l.y / alto, a / ancho, b / alto].map(|n| n as f32);
                 Marca { pagina: p.pagina as i32, x, y, ancho, alto }
             };
-            actualizar(&self.marcas, if self.firmada { Vec::new() } else { puestos.iter().map(marca).collect() });
+            let (firmado, sin_aviso) = (self.archivos[d.archivo].firmado, self.va_sin_aviso(d.archivo));
+            actualizar(&self.marcas, if self.firmada || sin_aviso { Vec::new() } else { puestos.iter().map(marca).collect() });
             let resumen = match puestos.len() {
                 0 | 1 => String::new(),
                 n => format!("Una firma, {n} avisos en {}.", nombrar_paginas(&puestos)),
             };
-            let firmado = d.firmado;
             self.dibujados.resize_with(puestos.len(), Default::default);
             let actual = self.pagina;
             for (i, p) in puestos.iter().enumerate().filter(|(_, p)| p.pagina == actual) {
@@ -478,6 +478,7 @@ impl App {
                 e.set_avisos_puestos(puestos.len() as i32);
                 e.set_resumen_avisos(resumen.into());
                 e.set_ya_firmado(firmado);
+                e.set_sin_aviso(sin_aviso);
                 e.set_traer_aviso(self.traer);
             });
             self.pedir_pagina(escala);
@@ -520,11 +521,15 @@ impl App {
                     app.pagina_lista = true;
                     app.ver(|_, e| {
                         e.set_imagen_pagina(imagen(&mapa));
-                        e.set_aviso_visible(!app.firmada);
+                        e.set_aviso_visible(app.se_ve_el_aviso());
                     });
                 }
             });
         });
+    }
+
+    fn se_ve_el_aviso(&self) -> bool {
+        !self.firmada && !self.sin_aviso()
     }
 
     fn clave_del_aviso(&self) -> String {
@@ -683,7 +688,7 @@ impl App {
             let i = self.archivos.iter().position(|a| a.ruta == ruta).unwrap_or_else(|| {
                 let nombre = partes(&ruta).0;
                 let nuevo =
-                    Archivo { ruta, nombre, etiquetado: false, aviso: None, hecho: None, borrador: None, quitado: false };
+                    Archivo { ruta, nombre, etiquetado: false, firmado: false, aviso: None, hecho: None, borrador: None, quitado: false };
                 self.archivos.push(nuevo);
                 self.archivos.len() - 1
             });
@@ -766,7 +771,7 @@ impl App {
         self.miniaturas.set_vec(
             a.medidas.iter().map(|m| Miniatura { alto: alto(*m), ..Default::default() }).collect::<Vec<_>>(),
         );
-        self.archivos[archivo].etiquetado = a.etiquetado;
+        (self.archivos[archivo].etiquetado, self.archivos[archivo].firmado) = (a.etiquetado, a.firmado);
         let paginas = a.medidas.len();
         (self.pagina, self.lugares, self.firmada) = (0, Lugares::default(), false);
         if let Some(mut b) = self.archivos[archivo].borrador.take() {
@@ -775,7 +780,7 @@ impl App {
             (self.lugares, self.razon, self.mostrar_razon) = (b.lugares, b.razon, b.mostrar_razon);
             (self.preferencias.estilo, self.preferencias.claro) = (b.estilo, b.claro);
         }
-        self.documento = Some(Documento { archivo, medidas: a.medidas, huella: a.huella, firmado: a.firmado });
+        self.documento = Some(Documento { archivo, medidas: a.medidas, huella: a.huella });
         self.pagina_nueva();
         self.ajustar_zoom();
         let error = std::mem::take(&mut self.error);
@@ -966,6 +971,9 @@ impl App {
             let paso = hecho(&format!("{} avisos", puestos.len()), &format!("En {}.", nombrar_paginas(&puestos)));
             self.pasos_hechos.insert(1, paso);
         }
+        if self.sin_aviso() {
+            self.pasos_hechos.insert(1, hecho("Firmas anteriores", "No se tocaron. La tuya va sin aviso visible."));
+        }
         (self.pie, self.nota_pasos, self.copia) = (3, nota, Some(ruta.clone()));
         self.mostrar();
         self.abrir_archivo(ruta, move |app, resultado| {
@@ -1114,7 +1122,7 @@ impl App {
         let Some(d) = &self.documento else { return };
         let (Some(aca), Some(alla)) = (d.medidas.get(self.pagina), d.medidas.get(destino)) else { return };
         let origen = self.lugares.elegido();
-        if self.ocupado || d.firmado || !self.lugares.repetir(self.pagina, *aca, destino, *alla) {
+        if self.ocupado || self.archivos[d.archivo].firmado || !self.lugares.repetir(self.pagina, *aca, destino, *alla) {
             return;
         }
         // Es igual al otro: así se ve desde el primer momento.

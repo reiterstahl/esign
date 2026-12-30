@@ -4,7 +4,7 @@ use crate::aviso::{Datos, Diseno, Estilo, Formato, Momento, dibujar};
 use crate::cambios::{Etiquetas, revisar};
 use crate::cms_pades::{verificar_firma, verificar_sello};
 use crate::firmar::{definir_productor, tiene_firmas};
-use crate::pagina::{Pagina, Sitio, heredado};
+use crate::pagina::{Pagina, Sitio, admite_firmas, heredado};
 use crate::pdf::{Edicion, Pdf, flujo, texto};
 use crate::persona::Persona;
 use crate::pki::{Cert, Evidencia, Validador, largo};
@@ -17,7 +17,8 @@ const CONTENIDO_MAXIMO: usize = 256 * 1024 * 1024;
 const DATO_MAXIMO: usize = 20 * 1024 * 1024;
 
 pub struct Pedido<'a> {
-    /// Dónde va el aviso. Puede repetirse.
+    /// Dónde va el aviso. Puede repetirse. Si no va en ningún lado, la copia es idéntica al original: es la única forma de
+    /// firmar un PDF que ya tiene firmas sin alterarlas.
     pub sitios: &'a [Sitio],
     pub estilo: &'a Estilo,
     pub persona: &'a Persona,
@@ -92,6 +93,10 @@ pub fn exportar_muestra(original: &[u8], sitios: &[Sitio], estilo: &Estilo, dato
 /// un campo invisible. Sale en una sola revisión y sin huecos, para que Acrobat no tenga nada que reparar.
 pub fn preparar(original: &[u8], p: &Pedido) -> R<Vec<u8>> {
     let pdf = Pdf::abrir(original.to_vec())?;
+    if p.sitios.is_empty() {
+        admite_firmas(&pdf)?;
+        return Ok(original.to_vec());
+    }
     if tiene_firmas(&pdf) {
         return falla("El PDF ya tiene una firma. Agregar el aviso de GAUDI cambiaría su contenido firmado.");
     }
@@ -335,7 +340,7 @@ pub fn verificar(preparado: &[u8], respuesta: &[u8], persona: &Persona, raices: 
         v.conocidos.extend(firma.otros);
         v.validar(&firma.firmante).map_err(|e| format!("No se pudo verificar la firma de GAUDI. {e}"))?;
         if !persona.coincide(&firma.firmante)? {
-            return falla("El nombre o la identificación del certificado difiere del aviso preparado.");
+            return falla("El nombre o la identificación del certificado difiere de los datos que indicaste.");
         }
     }
     let sello_del_documento = propias.is_empty();

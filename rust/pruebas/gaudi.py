@@ -19,6 +19,7 @@ from pyhanko.pdf_utils.reader import PdfFileReader
 from pyhanko.sign import signers
 from pyhanko.sign.fields import SigFieldSpec, SigSeedSubFilter, append_signature_field
 from pyhanko.sign.signers.pdf_signer import PdfTimeStamper
+from pyhanko.sign.validation import validate_pdf_signature
 from pyhanko.sign.validation.dss import DocumentSecurityStore
 from pyhanko_certvalidator.registry import SimpleCertificateStore
 
@@ -306,6 +307,8 @@ def tapar(e):
     pagina, _ = e.find_page_for_modification(0)
     hoja = pagina.get_object()
     partes = hoja.raw_get("/Contents")
+    if isinstance(hoja["/Contents"], g.StreamObject):
+        partes = lista([partes])
     partes = partes.get_object() if isinstance(partes, g.IndirectObject) else partes
     nuevo = e.add_object(g.StreamObject(stream_data=b"q 1 1 1 rg 300 300 200 200 re f 0 g 300 300 20 20 re f Q"))
     hoja["/Contents"] = lista([*(partes.raw_get(i) for i in range(len(partes))), nuevo])
@@ -418,7 +421,7 @@ def casos_de_respuesta():
     yield "sin hora certificada", copia, con_evidencia(sola, bien), "sello de tiempo verificable"
     yield "el sello es anterior a la firma", copia, con_evidencia(firmar(sellar(con_evidencia(sola, bien)), sello=False,
                                                                          nombre="Firma2"), bien), "sello de tiempo verificable"
-    yield "firmó otra persona", copia, sellar(con_evidencia(firmar(copia, ajeno), evidencia(ajeno))), "difiere del aviso"
+    yield "firmó otra persona", copia, sellar(con_evidencia(firmar(copia, ajeno), evidencia(ajeno))), "difiere de los datos"
     yield "certificado de autenticación", copia, sellar(con_evidencia(firmar(copia, sin_uso), evidencia(sin_uso))), "no es de firma"
     yield "raíz desconocida", copia, completa, "", {"raiz": otra_raiz}
     yield "sin datos de validación", copia, firmada, ""
@@ -479,9 +482,96 @@ def verificar_todos():
     print(f"  verificar tarda {sorted(r['ms'] for r in respuestas)[len(respuestas) // 2]:.0f} ms en Rust (sin optimizar)")
 
 
+def ya_firmados():
+    """Un PDF que ya tiene firmas va intacto, y tienen que seguir valiendo todas."""
+    sano, bien = pdf_de_prueba(con_hueco=False), evidencia(ajeno)
+
+    def firmado(original, autor=ajeno, visible=True):
+        return sellar(con_evidencia(firmar(original, autor, visible=visible), evidencia(autor)))
+
+    def pedir(original, respuesta, nombre="ya"):
+        for sufijo, contenido in (("original", original), ("respuesta", respuesta)):
+            (T / f"{nombre}-{sufijo}.pdf").write_bytes(contenido)
+        copia = T / f"{nombre}-copia.pdf"
+        copia.unlink(missing_ok=True)
+        lista_, = motor([dict(quien(YO), original=T / f"{nombre}-original.pdf", preparado=copia, sin_aviso=True, estilo="roseta",
+                              instante=int(INSTANTE.timestamp()))])
+        if "lista" not in lista_:
+            return lista_
+        assert copia.read_bytes() == original, "tocó el original"
+        (T / "raiz-ya.pem").write_bytes(pem.armor("CERTIFICATE", raiz.der))
+        r, = motor([dict(quien(YO), preparado=copia, respuesta=T / f"{nombre}-respuesta.pdf", raiz=T / "raiz-ya.pem")])
+        return r
+
+    def con_la_mia(original, autor=movil, **opciones):
+        return sellar(con_evidencia(firmar(original, autor, nombre="Firma2", **opciones), evidencia(autor)), campo="Sello2")
+
+    def buena(original, cuantas):
+        def probar():
+            respuesta = con_la_mia(original)
+            r = pedir(original, respuesta)
+            assert "hora" in r, r
+            lector = PdfFileReader(BytesIO(respuesta))
+            assert len(lector.embedded_regular_signatures) == cuantas
+            contexto = {"trust_roots": [raiz.asn1], "revocation_mode": "require"}
+            dss = DocumentSecurityStore.read_dss(lector)
+            for firma in lector.embedded_regular_signatures:
+                estado = validate_pdf_signature(firma, dss.as_validation_context(contexto))
+                assert estado.bottom_line, estado.pretty_print_details()
+        return probar
+
+    uno = firmado(sano)
+    caso("ya firmado: agrega la firma sin tocar la anterior", buena(uno, 2))
+    caso("ya firmado dos veces", buena(sellar(con_evidencia(firmar(uno, nombre="Otra"), evidencia()), campo="Sello3"), 3))
+    caso("ya firmado, sin datos de validación", buena(con_evidencia(firmar(sano, ajeno), bien), 2))
+    caso("ya firmado, con tabla comprimida", buena(firmado(qpdf(sano, "--object-streams=generate")), 2))
+    caso("ya firmado, con formulario", buena(firmado(con_formulario(sano)), 2))
+    caso("ya firmado, accesible", buena(firmado(etiquetado()), 2))
+
+    def rechaza(texto, original, respuesta):
+        def probar():
+            r = pedir(original, respuesta)
+            assert texto in r.get("error", r.get("pendiente", "—")), r
+        return probar
+
+    mia = firmado(sano, movil)
+    caso("ya firmado por la misma persona: la firma vieja no cuenta",
+         rechaza("todavía no contiene una firma", mia, sellar(mia, campo="Sello2")))
+    caso("ya firmado: firmó otra persona", rechaza("difiere de los datos", uno, con_la_mia(uno, ajeno)))
+    caso("ya firmado: tapa parte de la página", rechaza("Cambió una página", uno, con_la_mia(uno, antes=tapar)))
+
+    def listas_aparte(e):
+        """Algunos programas guardan cada lista de validación en su propio objeto."""
+        dss = e.root["/DSS"]
+        for clave in ("/Certs", "/OCSPs", "/CRLs", "/VRI"):
+            if not isinstance(dss.raw_get(clave), g.IndirectObject):
+                dss[clave] = e.add_object(dss[clave])
+        e.mark_update(e.root.raw_get("/DSS")) if isinstance(e.root.raw_get("/DSS"), g.IndirectObject) else e.update_root()
+
+    aparte = editar(uno, listas_aparte)
+    caso("ya firmado, con los datos de validación aparte", buena(aparte, 2))
+    ref = PdfFileReader(BytesIO(aparte)).root["/DSS"].raw_get("/Certs")
+
+    def cambiar_lista(cambio):
+        def cambiar(e):
+            antes = e.get_object(g.Reference(ref.idnum, ref.generation, e))
+            e.objects[(ref.generation, ref.idnum)] = lista(cambio([antes.raw_get(i) for i in range(len(antes))]))
+        return sellar(con_la_mia(aparte), cambiar, campo="Sello4")
+
+    def suma():
+        r = pedir(aparte, cambiar_lista(lambda x: [*x, x[0]]))
+        assert "hora" in r, r
+    caso("ya firmado: suma datos de validación a los anteriores", suma)
+    caso("ya firmado: saca datos de validación anteriores",
+         rechaza("datos de validación de una firma anterior", aparte, cambiar_lista(lambda x: x[1:])))
+    caso("certificado que no admite cambios",
+         rechaza("no permite cambios", certificado(sano, 1), sano))
+
+
 def principal():
     preparar_todos()
     repetidos()
+    ya_firmados()
     for nombre, contenido, texto in (("PDF ya firmado", None, "ya tiene una firma"),
                                      ("PDF certificado", certificado(pdf_de_prueba(con_hueco=False), 2), "")):
         def rechazar():
@@ -507,7 +597,7 @@ def principal():
 
 
     caso("el programa prepara, espera, comprueba y guarda", programa(movil, 0, "Firma comprobada"))
-    caso("el programa no guarda la firma de otra persona", programa(ajeno, 1, "difiere del aviso"))
+    caso("el programa no guarda la firma de otra persona", programa(ajeno, 1, "difiere de los datos"))
     terminar()
 
 

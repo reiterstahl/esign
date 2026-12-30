@@ -52,6 +52,8 @@ export global Estado {
     in property <int> avisos-puestos;
     in property <string> resumen-avisos;
     in property <bool> ya-firmado;
+    // Con GAUDI, un PDF que ya tiene firmas va sin aviso visible.
+    in property <bool> sin-aviso;
     // Cambia cuando hay que traer a la vista el aviso elegido.
     in property <int> traer-aviso;
 

@@ -233,7 +233,7 @@ sequenceDiagram
 - **Si venció la solicitud**, cerrala en el Agente y elegí **Reconectar y reenviar**. eSign comprueba si ya llegó una copia firmada antes de reenviar.
 - **Para consultar el certificado en Acrobat**, pulsá el aviso para abrir el panel de firmas. Elegí la firma y abrí los detalles del certificado.
 - **La hora del aviso es la de la solicitud.** La hora oficial queda en el sello del PDF y se muestra al terminar.
-- **Un PDF que ya tiene una firma** no se puede preparar para GAUDI, porque agregar el aviso cambiaría lo firmado.
+- **En un PDF que ya tiene una firma**, la tuya va sin aviso visible, porque dibujarlo alteraría la anterior. eSign le entrega a GAUDI el PDF intacto, y tu firma queda en el panel de firmas. Si necesitás que se vea en la página, firmá con la tarjeta.
 
 <details>
 <summary><b>Compatibilidad con Acrobat</b></summary>

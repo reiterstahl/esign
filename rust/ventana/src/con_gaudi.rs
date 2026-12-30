@@ -33,6 +33,8 @@ pub const PASOS: [(&str, &str); 3] = if cfg!(target_os = "macos") {
         ("Comprobación", "Empieza cuando GAUDI guarda la copia firmada."),
     ]
 };
+const PASOS_SIN_AVISO: [(&str, &str); 3] =
+    [("Copia preparada", "Es igual al original: no se toca lo que ya está firmado."), PASOS[1], PASOS[2]];
 const CADA: Duration = Duration::from_secs(2);
 
 /// Una copia que está esperando la aprobación.
@@ -105,6 +107,20 @@ fn hora_local(segundos: u64) -> String {
 }
 
 impl App {
+    /// GAUDI firma con un campo que no se ve, y dibujar el aviso en un PDF firmado alteraría las firmas que ya tiene.
+    pub fn va_sin_aviso(&self, archivo: usize) -> bool {
+        self.preferencias.gaudi && self.archivos[archivo].firmado
+    }
+
+    /// Lo mismo, para el documento que está a la vista.
+    pub fn sin_aviso(&self) -> bool {
+        self.documento.as_ref().is_some_and(|d| self.va_sin_aviso(d.archivo))
+    }
+
+    fn pasos_de_gaudi(&self) -> &'static [(&'static str, &'static str)] {
+        if self.sin_aviso() { &PASOS_SIN_AVISO } else { &PASOS }
+    }
+
     /// Abre el paso donde se confirman los datos del certificado.
     pub fn continuar_con_gaudi(&mut self) {
         if !self.gaudi_conectado {
@@ -113,9 +129,9 @@ impl App {
         self.llenar_persona();
         self.error_gaudi.clear();
         self.gaudi_etiquetado = if self.es_lote() {
-            self.pendientes().iter().any(|i| self.archivos[*i].etiquetado)
+            self.pendientes().iter().any(|i| self.archivos[*i].etiquetado && !self.archivos[*i].firmado)
         } else {
-            self.documento.as_ref().is_some_and(|d| self.archivos[d.archivo].etiquetado)
+            self.documento.as_ref().is_some_and(|d| self.archivos[d.archivo].etiquetado) && !self.sin_aviso()
         };
         self.gaudi_acrobat = self.gaudi_etiquetado;
         self.ir(Pantalla::Gaudi);
@@ -241,10 +257,14 @@ impl App {
     fn enviar(&mut self, archivo: usize, aviso: crate::app::AvisoElegido) {
         let (Some(persona), Some(estilo)) = (self.persona.clone(), self.estilo_de(&aviso)) else { return };
         self.ocupar(None);
-        self.firmando("Preparando el PDF para GAUDI", &PASOS, 0);
+        let pasos = self.pasos_de_gaudi();
+        self.firmando("Preparando el PDF para GAUDI", pasos, 0);
         let origen = self.archivos[archivo].ruta.clone();
-        let sin_etiquetas = self.gaudi_acrobat && self.archivos[archivo].etiquetado;
-        let conserva_etiquetas = self.archivos[archivo].etiquetado && !sin_etiquetas;
+        // En un PDF ya firmado no se cambia nada: ni el aviso ni las etiquetas.
+        let sitios = if self.va_sin_aviso(archivo) { Vec::new() } else { aviso.sitios() };
+        let etiquetado = self.archivos[archivo].etiquetado && !sitios.is_empty();
+        let sin_etiquetas = self.gaudi_acrobat && etiquetado;
+        let conserva_etiquetas = etiquetado && !sin_etiquetas;
         std::thread::spawn(move || {
             let preparar = || -> R<Sesion> {
                 let original = std::fs::read(&origen).map_err(|_| "No se pudo leer el archivo.")?;
@@ -252,7 +272,7 @@ impl App {
                     return falla("El PDF cambió desde que elegiste el aviso. Abrilo de nuevo y revisá la posición.");
                 }
                 let pedido = Pedido {
-                    sitios: &aviso.sitios(),
+                    sitios: &sitios,
                     estilo: &estilo,
                     persona: &persona,
                     sin_etiquetas,
@@ -288,7 +308,8 @@ impl App {
         let (archivo, carpeta) = partes(&s.copia.archivo);
         let asistida = mundo::en_mac();
         let titulo = if asistida { "Firmá la copia en el Agente GAUDI" } else { "Aprobá la firma en tu teléfono" };
-        self.firmando(titulo, &PASOS, 1);
+        let pasos = self.pasos_de_gaudi();
+        self.firmando(titulo, pasos, 1);
         self.pie = 1;
         self.nota_pasos = if asistida {
             format!("La copia es {archivo} y está en {carpeta}. Guardá la copia firmada en esa misma carpeta.")
@@ -330,7 +351,8 @@ impl App {
         self.ocupado = true;
         if pedido {
             self.error_pasos.clear();
-            self.firmando("Comprobando la firma", &PASOS, 2);
+            let pasos = self.pasos_de_gaudi();
+            self.firmando("Comprobando la firma", pasos, 2);
             self.pie = 1;
             self.mostrar();
         }
@@ -350,7 +372,8 @@ impl App {
         match revision {
             Ok(Revision::Pendiente) => {
                 if pedido {
-                    self.firmando("Esperando la copia firmada", &PASOS, 1);
+                    let pasos = self.pasos_de_gaudi();
+                    self.firmando("Esperando la copia firmada", pasos, 1);
                     self.pie = 1;
                     self.nota_pasos = "Todavía no aparece la copia firmada. Si GAUDI la guardó en otra carpeta, elegí el \
                                        archivo firmado."
@@ -360,7 +383,8 @@ impl App {
                 self.programar_revision();
             }
             Err(e) => {
-                self.firmando("Revisá la copia de GAUDI", &PASOS, 1);
+                let pasos = self.pasos_de_gaudi();
+                self.firmando("Revisá la copia de GAUDI", pasos, 1);
                 self.pasos_fallo = true;
                 self.pie = 1;
                 self.error_pasos = e;
@@ -393,7 +417,8 @@ impl App {
             if hechos == total {
                 return self.lote_terminado(None, None);
             }
-            self.firmando("PDF firmado", &PASOS, 3);
+            let pasos = self.pasos_de_gaudi();
+            self.firmando("PDF firmado", pasos, 3);
             self.pie = 2;
             self.en_firma(archivo, hechos, total);
             self.nota_pasos = "Cerrá el aviso de éxito del Agente GAUDI. Cuando esté listo, enviá el siguiente PDF.".into();

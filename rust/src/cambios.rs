@@ -178,6 +178,28 @@ fn datos_del_documento(antes: &Pdf, despues: &Pdf) -> R<Vec<ObjectId>> {
     for clave in [&b"Extensions"[..], b"DSS", b"MarkInfo"] {
         ids.extend(antes.doc.catalog()?.get(clave).and_then(Object::as_reference));
     }
+    ids.extend(datos_de_validacion(antes, despues)?);
+    Ok(ids)
+}
+
+/// Las listas de certificados y de revocación que ya traía un PDF firmado. Se les puede sumar, pero no sacar ni cambiar.
+fn datos_de_validacion(antes: &Pdf, despues: &Pdf) -> R<Vec<ObjectId>> {
+    let mut ids = Vec::new();
+    let dss = opcional(antes, antes.doc.catalog()?, b"DSS")?;
+    for clave in [&b"Certs"[..], b"OCSPs", b"CRLs", b"VRI"] {
+        let Ok(id) = dss.get(clave).and_then(Object::as_reference) else { continue };
+        let sigue = match (antes.doc.get_object(id)?, despues.doc.get_object(id)?) {
+            (Object::Array(a), Object::Array(b)) => a.iter().all(|x| b.iter().any(|y| iguales(x, y))),
+            (Object::Dictionary(a), Object::Dictionary(b)) => {
+                a.iter().all(|(clave, x)| b.get(clave).is_ok_and(|y| iguales(x, y)))
+            }
+            _ => false,
+        };
+        if !sigue {
+            return falla("Cambiaron los datos de validación de una firma anterior.");
+        }
+        ids.push(id);
+    }
     Ok(ids)
 }
 

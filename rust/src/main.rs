@@ -223,7 +223,13 @@ fn con_gaudi(
         let copia = Copia::crear(&base.join("Office"), &original, Some(origen), |_| nombre)?;
         (original, copia)
     } else {
-        let (sitios, estilo) = (p.sitios(&Pdf::abrir(original.clone())?)?, p.estilo()?);
+        let (pdf, estilo) = (Pdf::abrir(original.clone())?, p.estilo()?);
+        let sitios = if firmar::tiene_firmas(&pdf) {
+            println!("El PDF ya tiene firmas: va sin aviso visible, para no alterarlas.");
+            Vec::new()
+        } else {
+            p.sitios(&pdf)?
+        };
         let pedido =
             gaudi::Pedido { sitios: &sitios, estilo: &estilo, persona: &persona, sin_etiquetas, instante: ahora() };
         let preparado = gaudi::preparar(&original, &pedido)?;
