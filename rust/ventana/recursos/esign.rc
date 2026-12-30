@@ -14,7 +14,9 @@ BEGIN
   BEGIN
     BLOCK "080A04B0"
     BEGIN
+      VALUE "CompanyName", "Reiterstahl"
       VALUE "FileDescription", "eSign, firma digital"
+      VALUE "LegalCopyright", "Copyright © 2026 Rolando QR. Licencia GNU GPL 3.0."
       VALUE "ProductName", "eSign"
       VALUE "OriginalFilename", "eSign.exe"
       VALUE "FileVersion", TEXTO(VERSION)

@@ -4,6 +4,12 @@ using System.IO;
 using System.Reflection;
 using System.Windows.Forms;
 
+// Windows y los antivirus muestran estos datos. La versión la agrega empaquetar-instalador.ps1.
+[assembly: AssemblyTitle("Instalador de eSign, firma digital")]
+[assembly: AssemblyProduct("eSign")]
+[assembly: AssemblyCompany("Reiterstahl")]
+[assembly: AssemblyCopyright("Copyright © 2026 Rolando QR. Licencia GNU GPL 3.0.")]
+
 internal static class InstalarESign
 {
     private const string SoporteFirmaDigital = "https://edigital.soportefirmadigital.com/sfdj/index?lang=es";
