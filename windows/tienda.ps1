@@ -8,15 +8,7 @@ $raiz = Split-Path $PSScriptRoot
 $de = Get-Content "$raiz\tienda\identidad.json" -Raw -Encoding utf8 | ConvertFrom-Json
 $version = (Get-Content "$raiz\VERSION" -Raw).Trim()
 
-# Sin estos datos, el modelo automático de Microsoft Defender puede marcar un archivo que está bien.
 $programas = 'eSign.exe', 'esign_explorador.dll', 'pdfium.dll'
-foreach ($a in $programas) {
-  $v = (Get-Item "$Programa\$a").VersionInfo
-  foreach ($dato in 'CompanyName', 'FileDescription', 'LegalCopyright', 'ProductName', 'OriginalFilename', 'FileVersion', 'ProductVersion') {
-    if (-not "$($v.$dato)".Trim()) { throw "A $a le falta $dato." }
-  }
-  if ($a -ne 'pdfium.dll' -and $v.ProductVersion -ne $version) { throw "$a dice $($v.ProductVersion) y VERSION, $version." }
-}
 if (-not $Pruebas) {
   $contenido = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes((Resolve-Path "$Programa\eSign.exe")))
   if ($contenido.Contains('ESIGN_PRUEBA_')) { throw 'No se puede distribuir una compilación de pruebas.' }
@@ -43,4 +35,6 @@ try {
   Remove-Item "$c\Strings" -Recurse
   $dijo = & "$sdk\makeappx.exe" pack /o /d $c /p $Salida; if ($LASTEXITCODE) { throw "makeappx: $LASTEXITCODE`n$($dijo -join "`n")" }
 } finally { Remove-Item $c, "$c.xml" -Recurse -Force -ErrorAction Ignore }
+# Mira los que quedaron adentro.
+& "$PSScriptRoot\comprobar-identidad.ps1" -Archivos $Salida -Version $version
 Get-FileHash $Salida | Format-List Path, Hash

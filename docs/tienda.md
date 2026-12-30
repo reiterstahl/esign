@@ -17,7 +17,7 @@ Se llama **eSign: Firma Digital en Costa Rica**. Una vez instalado, en Windows a
 - **No cambia el programa con el que se abren los PDF.** eSign aparece en «Abrir con».
 - **Quien ya usaba el instalador empieza de cero en la Store,** porque son dos carpetas distintas. Conviene desinstalar el otro, para no ver dos veces «Firmar con eSign».
 - **El paquete se sube sin firmar.** Lo firma Microsoft al aprobarlo. Esa firma no sirve para el instalador de GitHub.
-- **El armado falla** si a `eSign.exe`, `esign_explorador.dll` o `pdfium.dll` le falta alguno de los datos de **Propiedades › Detalles**, o si `eSign.exe` es una compilación de pruebas.
+- **El armado falla** si a `eSign.exe`, `esign_explorador.dll` o `pdfium.dll` le falta alguno de los datos de **Propiedades › Detalles** (lo mira [comprobar-identidad.ps1](../windows/comprobar-identidad.ps1)), o si `eSign.exe` es una compilación de pruebas.
 
 ## Armarlo
 
