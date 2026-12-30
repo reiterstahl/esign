@@ -18,13 +18,14 @@ try {
     }
 
     $packId = 'Reiterstahl.eSign'
-    & $vpk pack --packId $packId --packTitle 'eSign' --packVersion $Version --packDir $Aplicacion `
+    & $vpk pack --packId $packId --packTitle 'eSign' --packAuthors Reiterstahl --packVersion $Version --packDir $Aplicacion `
         --mainExe eSign.exe --runtime win10-x64 --icon windows/firma.ico --outputDir $Salida
     if ($LASTEXITCODE -ne 0) { throw 'Velopack no pudo generar el instalador.' }
 
     $setup = Join-Path (Resolve-Path -LiteralPath $Salida) "$packId-win-Setup.exe"
     $destino = Join-Path (Split-Path -Parent $setup) 'Instalar-eSign.exe'
     $datos = Join-Path $raiz 'build/version-instalador.cs'
+    $modelo = Join-Path $raiz 'build/Setup.exe'
     Set-Content -LiteralPath $datos -Encoding ascii -Value @(
         "[assembly: System.Reflection.AssemblyVersion(`"$Version.0`")]"
         "[assembly: System.Reflection.AssemblyFileVersion(`"$Version`")]"
@@ -33,6 +34,11 @@ try {
     $compilador = Join-Path $env:WINDIR 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
     Push-Location $PSScriptRoot
     try {
+        # El Setup.exe de Velopack recibe la misma identidad que el instalador que lo lleva adentro.
+        & $compilador /nologo /target:winexe /platform:x64 /reference:System.Windows.Forms.dll `
+            /reference:Microsoft.CSharp.dll "/out:$modelo" InstalarESign.cs $datos
+        if ($LASTEXITCODE -ne 0) { throw 'No se pudo preparar la identidad de Setup.exe.' }
+        & (Join-Path $PSScriptRoot 'completar-identidad.ps1') -Setup $setup -Modelo $modelo
         & $compilador /nologo /target:winexe /platform:x64 /optimize+ /reference:System.Windows.Forms.dll `
             /reference:Microsoft.CSharp.dll /win32icon:firma.ico "/resource:$setup,SetupVelopack" `
             "/out:$destino" InstalarESign.cs $datos
@@ -40,10 +46,8 @@ try {
     } finally {
         Pop-Location
     }
-    $info = (Get-Item -LiteralPath $destino).VersionInfo
-    if ($info.ProductVersion -ne $Version -or $info.ProductName -ne 'eSign' -or !$info.CompanyName -or !$info.FileDescription.Trim()) {
-        throw 'El instalador no dice de quien es ni que version trae.'
-    }
+    $paquete = Join-Path (Split-Path -Parent $setup) "$packId-$Version-full.nupkg"
+    & (Join-Path $PSScriptRoot 'comprobar-identidad.ps1') -Archivos $destino, $setup, $paquete, 'dist/eSign-Windows.zip' -Version $Version
     Write-Output $destino
 } finally {
     Pop-Location

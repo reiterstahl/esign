@@ -188,3 +188,16 @@ $proceso = Start-Process -FilePath (Join-Path $instalado 'Update.exe') -Argument
 if ($proceso.ExitCode -ne 0) { throw "No se pudo desinstalar ($($proceso.ExitCode))." }
 if (Test-Path -LiteralPath $verbo) { throw 'Quedó el clic derecho después de desinstalar.' }
 Write-Output 'OK: se desinstaló sin dejar el clic derecho.'
+
+# 8. El instalador que se publica, sobre un equipo sin eSign. Se usa el que lleva dentro, porque acá no está el software de firma.
+$publicable = Join-Path $raiz 'dist/velopack/Instalar-eSign.exe'
+$setup = Join-Path $pruebas 'Setup-nuevo.exe'
+$recurso = [Reflection.Assembly]::Load([IO.File]::ReadAllBytes($publicable)).GetManifestResourceStream('SetupVelopack')
+$salida = [IO.File]::Create($setup); $recurso.CopyTo($salida); $salida.Dispose(); $recurso.Dispose()
+$proceso = Start-Process -FilePath $setup -ArgumentList '--silent' -PassThru -Wait
+if ($proceso.ExitCode -ne 0 -or (Version) -ne ($partes -join '.')) { throw "No se instaló la versión nueva ($($proceso.ExitCode))." }
+if ((Get-FileHash -LiteralPath $exe).Hash -ne (Get-FileHash -LiteralPath (Join-Path $Aplicacion 'eSign.exe')).Hash) { throw 'Se instaló otro eSign.exe.' }
+Comprobar-Menu 'después de instalar'
+Cerrar-Todo
+Stop-Process -Id (Abrir-Ventana 'recien-instalada').Id -Force
+Write-Output 'OK: el instalador que se publica instala y abre eSign.'
