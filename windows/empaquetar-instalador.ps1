@@ -24,15 +24,25 @@ try {
 
     $setup = Join-Path (Resolve-Path -LiteralPath $Salida) "$packId-win-Setup.exe"
     $destino = Join-Path (Split-Path -Parent $setup) 'Instalar-eSign.exe'
+    $datos = Join-Path $raiz 'build/version-instalador.cs'
+    Set-Content -LiteralPath $datos -Encoding ascii -Value @(
+        "[assembly: System.Reflection.AssemblyVersion(`"$Version.0`")]"
+        "[assembly: System.Reflection.AssemblyFileVersion(`"$Version`")]"
+        "[assembly: System.Reflection.AssemblyInformationalVersion(`"$Version`")]"
+    )
     $compilador = Join-Path $env:WINDIR 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
     Push-Location $PSScriptRoot
     try {
         & $compilador /nologo /target:winexe /platform:x64 /optimize+ /reference:System.Windows.Forms.dll `
             /reference:Microsoft.CSharp.dll /win32icon:firma.ico "/resource:$setup,SetupVelopack" `
-            "/out:$destino" InstalarESign.cs
+            "/out:$destino" InstalarESign.cs $datos
         if ($LASTEXITCODE -ne 0) { throw 'No se pudo compilar la comprobación de Firma Digital.' }
     } finally {
         Pop-Location
+    }
+    $info = (Get-Item -LiteralPath $destino).VersionInfo
+    if ($info.ProductVersion -ne $Version -or $info.ProductName -ne 'eSign' -or !$info.CompanyName -or !$info.FileDescription.Trim()) {
+        throw 'El instalador no dice de quien es ni que version trae.'
     }
     Write-Output $destino
 } finally {
