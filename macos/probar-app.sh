@@ -48,17 +48,25 @@ elif [[ $CODIGO != 0 && $CODIGO != 5 ]]; then
     echo "La búsqueda de versiones respondió $CODIGO."; exit 1
 fi
 
-# Como la abre una persona: desde Launch Services y con un PDF.
-open -n "$APP" --stderr "$TEMPORAL/errores.txt" --args "$PWD/rust/pruebas/contrato.pdf"
-sleep 8
-pgrep -x eSign >/dev/null || { cat "$TEMPORAL/errores.txt"; echo "eSign se cerró al abrirse."; exit 1; }
-screencapture -x "$CAPTURAS/app.png"
-osascript -e 'tell application "System Events" to tell process "eSign" to get {name of windows, position of windows, size of windows, name of menu items of menu 1 of menu bar item 2 of menu bar 1}' || true
-# Salir desde el menú cierra la ventana y termina el programa.
-osascript -e 'tell application "System Events" to tell process "eSign" to click menu item "Salir de eSign" of menu 1 of menu bar item 2 of menu bar 1'
-sleep 2
-if pgrep -x eSign >/dev/null; then echo "«Salir de eSign» no cerró el programa."; pkill -x eSign; exit 1; fi
-if [[ -s $TEMPORAL/errores.txt ]]; then cat "$TEMPORAL/errores.txt"; fi
+# Como la abre una persona: desde Launch Services y con un PDF. Sigue el idioma que macOS tenga para eSign.
+usar() {
+    local idioma=$1 salir=$2
+    defaults write com.reiterstahl.esign AppleLanguages -array "$idioma"
+    : > "$TEMPORAL/errores.txt"
+    open -n "$APP" --stderr "$TEMPORAL/errores.txt" --args "$PWD/rust/pruebas/contrato.pdf"
+    sleep 8
+    pgrep -x eSign >/dev/null || { cat "$TEMPORAL/errores.txt"; echo "eSign se cerró al abrirse ($idioma)."; exit 1; }
+    screencapture -x "$CAPTURAS/app-$idioma.png"
+    osascript -e 'tell application "System Events" to tell process "eSign" to get {name of windows, position of windows, size of windows, name of menu items of menu 1 of menu bar item 2 of menu bar 1}' || true
+    # Salir desde el menú cierra la ventana y termina el programa.
+    osascript -e "tell application \"System Events\" to tell process \"eSign\" to click menu item \"$salir\" of menu 1 of menu bar item 2 of menu bar 1"
+    sleep 2
+    if pgrep -x eSign >/dev/null; then echo "«$salir» no cerró el programa."; pkill -x eSign; exit 1; fi
+    if [[ -s $TEMPORAL/errores.txt ]]; then cat "$TEMPORAL/errores.txt"; fi
+}
+usar es-CR "Salir de eSign"
+usar en-US "Quit eSign"
+defaults delete com.reiterstahl.esign AppleLanguages
 
 # Sin notarización, Gatekeeper rechaza la app descargada hasta que la persona la autoriza (LEEME).
 xattr -w com.apple.quarantine "0081;$(printf %x "$(date +%s)");Safari;" "$APP"
@@ -67,4 +75,4 @@ if spctl --assess --type execute "$APP" 2>/dev/null; then
 else
     echo "Gatekeeper pide autorizar la primera apertura, como explica el LEEME."
 fi
-echo "eSign.app abrió con un PDF y se cerró desde el menú."
+echo "eSign.app abrió con un PDF y se cerró desde el menú, en español y en inglés."
