@@ -123,6 +123,11 @@ impl App {
 
     /// Abre el paso donde se confirman los datos del certificado.
     pub fn continuar_con_gaudi(&mut self) {
+        let elegidos = if self.es_lote() { self.pendientes() } else { self.documento.iter().map(|d| d.archivo).collect() };
+        if let Some(a) = elegidos.into_iter().map(|i| &self.archivos[i]).find(|a| a.protegido) {
+            let e = format!("{}: tiene contraseña, y esos PDF se firman con la tarjeta.", a.nombre);
+            return self.error(&e);
+        }
         if !self.gaudi_conectado {
             return self.pedir_conexion(false);
         }

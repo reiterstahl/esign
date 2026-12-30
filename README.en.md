@@ -165,6 +165,14 @@ With a card you enter the PIN once. With GAUDI, connect when you select that met
 
 When you finish, **Regresar** (Go back) keeps the PDFs and their positions. If the batch was interrupted, you can resume the pending ones or switch methods to sign them all again. **Nuevo** (New) opens an empty session and **Salir** (Exit) closes eSign.
 
+## Signing password-protected PDFs
+
+When you open a protected PDF, eSign asks for its password. It is used to open and sign the document, and it is never saved. The signed copy keeps the same password and the same permissions.
+
+Some PDFs open without a password, but whoever protected them doesn't allow signing. In that case eSign asks for the **contraseña de permisos** (permissions password).
+
+Password-protected PDFs are signed **with a card**. GAUDI is not supported for them yet.
+
 ## Signing Office documents
 
 1. Click **Office** in the eSign toolbar and choose a Word (`.docx`), Excel (`.xlsx`) or PowerPoint (`.pptx`) file.

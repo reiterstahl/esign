@@ -8,7 +8,7 @@ fn main() {
     for linea in std::io::stdin().lock().lines() {
         let linea = linea.unwrap();
         let [archivo, escala, tipo] = linea.split(' ').collect::<Vec<_>>()[..] else { panic!("{linea}") };
-        let documento = match pdfium.abrir(std::fs::read(archivo).unwrap()) {
+        let documento = match pdfium.abrir(std::fs::read(archivo).unwrap(), None) {
             Ok(d) => d,
             Err(e) => {
                 println!("error|{e}");

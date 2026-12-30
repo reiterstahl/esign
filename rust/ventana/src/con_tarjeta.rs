@@ -92,6 +92,7 @@ pub fn leer() -> Result<Leida, Fallo> {
 struct Encargo {
     archivo: usize,
     origen: PathBuf,
+    clave: Option<String>,
     /// `None` en un lote: se elige uno libre junto al original.
     destino: Option<PathBuf>,
     aviso: AvisoElegido,
@@ -117,7 +118,7 @@ fn firmar_uno(e: &Encargo, leida: &Leida, pin: &str, avance: &dyn Fn(Avance)) ->
         red: &red,
         raices: &raices,
         tsa: &tsa,
-        clave: None,
+        clave: e.clave.as_deref(),
         razon: e.aviso.razon(),
         aviso: Some(AvisoEnPagina {
             estilo: &e.estilo,
@@ -324,7 +325,8 @@ impl App {
 
     fn encargo(&self, archivo: usize, aviso: AvisoElegido, destino: Option<PathBuf>) -> Option<Encargo> {
         let estilo = self.estilo_de(&aviso)?;
-        Some(Encargo { archivo, origen: self.archivos[archivo].ruta.clone(), destino, aviso, estilo })
+        let a = &self.archivos[archivo];
+        Some(Encargo { archivo, origen: a.ruta.clone(), clave: a.clave(), destino, aviso, estilo })
     }
 
     fn firmado_con_tarjeta(&mut self, lote: bool, fallo: Option<(usize, usize, Fallo)>) {

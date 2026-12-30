@@ -1,6 +1,6 @@
 export enum Pantalla { inicio, editor, tarjeta, gaudi, pasos, lote-listo }
 
-export enum Dialogo { ninguno, acerca, acceso-gaudi, mi-firma, office, red-local, requisitos }
+export enum Dialogo { ninguno, acerca, acceso-gaudi, mi-firma, office, red-local, requisitos, clave }
 
 // 0 listo, 1 en curso, 2 pendiente, 3 requiere revisión.
 export struct PasoDeFirma { nombre: string, detalle: string, situacion: int }
@@ -180,6 +180,12 @@ export global Estado {
     in property <string> error-dialogo;
     in property <string> version;
     callback cerrar-dialogo();
+    // La contraseña de un PDF protegido.
+    in-out property <string> clave;
+    in property <string> clave-archivo;
+    in property <string> clave-texto;
+    in property <string> clave-nombre;
+    callback usar-clave();
     callback abrir-acerca();
     callback ver-licencia();
 

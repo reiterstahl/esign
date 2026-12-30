@@ -3,7 +3,7 @@
 //! PDFium no admite varios hilos: quien crea un `Pdfium` lo usa siempre desde el mismo, y por eso no es `Send`.
 
 use libloading::Library;
-use std::ffi::{c_char, c_int, c_ulong, c_void};
+use std::ffi::{CString, c_char, c_int, c_ulong, c_void};
 use std::marker::PhantomData;
 use std::path::Path;
 use std::ptr::null_mut;
@@ -16,6 +16,8 @@ const ORDEN_RGB: c_int = 0x10;
 const BGR: c_int = 2;
 const BGRA: c_int = 4;
 const FORMULARIO_ACROBAT: c_int = 1;
+/// El error de un PDF que no se abre sin contraseña, o con una equivocada.
+pub const PIDE_CLAVE: &str = "El PDF está protegido con contraseña.";
 /// Píxeles por lado de la imagen de una página.
 const LADO_MAXIMO: f64 = 5000.0;
 
@@ -87,12 +89,14 @@ impl Pdfium {
         Ok(Self { f: Rc::new(f), _un_solo_hilo: PhantomData })
     }
 
-    pub fn abrir(&self, contenido: Vec<u8>) -> Result<Documento, String> {
+    pub fn abrir(&self, contenido: Vec<u8>, clave: Option<&str>) -> Result<Documento, String> {
         let f = self.f.clone();
-        let doc = unsafe { (f.abrir)(contenido.as_ptr().cast(), contenido.len(), std::ptr::null()) };
+        let clave = clave.map(CString::new).transpose().map_err(|_| PIDE_CLAVE)?;
+        let puntero = clave.as_ref().map_or(std::ptr::null(), |c| c.as_ptr());
+        let doc = unsafe { (f.abrir)(contenido.as_ptr().cast(), contenido.len(), puntero) };
         if doc.is_null() {
             return Err(match unsafe { (f.ultimo_error)() } {
-                4 => "El PDF está protegido con contraseña.",
+                4 => PIDE_CLAVE,
                 5 => "El PDF usa una protección que eSign no admite.",
                 _ => "No se pudo leer el PDF. Puede estar dañado.",
             }
