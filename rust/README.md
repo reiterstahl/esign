@@ -4,6 +4,12 @@ El motor de eSign y su ventana nativa. Es la aplicación de Windows desde la 2.0
 
 - `src/` es el motor: avisos vectoriales, firma con tarjeta, GAUDI y Office. Trae un programa de consola, `esign-motor`.
 - `ventana/` es la aplicación, `esign`. La interfaz está en `ventana/ui`, en Slint, y es la misma para Windows y macOS.
+- `explorador/` pone «Firmar con eSign» en el Explorador cuando eSign viene de la [Microsoft Store](../docs/tienda.md). El
+  instalador no la lleva.
+
+La interfaz está escrita en español, y el inglés está en `ventana/idiomas/en/LC_MESSAGES/esign.po`. El mismo archivo sirve
+para los textos de Slint (`@tr`) y para los que arma Rust o devuelve el motor (`ventana/src/idioma.rs`): una prueba falla si a
+alguno le falta la traducción.
 
 Instalada, recibe en una sola ventana los PDF del clic derecho y se actualiza sola: comprueba la firma Sigstore del canal
 antes de descargar y otra vez antes de instalar (`ventana/src/actualizar.rs`). La ventana rechaza los PDF cifrados; el motor los firma si se le da la contraseña, y la copia queda con la misma.
@@ -20,7 +26,7 @@ pruebas/correr.sh firma --sinpe                           # con el sello de tiem
 pruebas/correr.sh gaudi                                   # copias y respuestas simuladas de GAUDI
 pruebas/correr.sh office                                  # documentos firmados con Apache POI
 pruebas/correr.sh visor                                   # páginas contra pypdfium2, píxel por píxel
-pruebas/correr.sh usar tarjeta                            # firma usando la ventana; también gaudi, repetir, office y acerca
+pruebas/correr.sh usar tarjeta                            # firma usando la ventana; también gaudi, repetir, office, acerca e ingles
 pruebas/correr.sh capturas claro                          # las imágenes del README, en target/capturas; también oscuro y demo
 pruebas/ventana.sh target/programa                        # la usa en Wine y deja capturas en target/ventana
 ```

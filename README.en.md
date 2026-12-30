@@ -22,7 +22,7 @@
 </div>
 
 > [!NOTE]
-> The eSign interface is in Spanish. This page keeps the names of its buttons as you see them in the app, with a translation the first time.
+> eSign follows your system's language: English or Spanish. You can also choose one in **About eSign**. The stamp and the reason for signing always go on the document in Spanish.
 
 ## What it does
 
@@ -33,8 +33,9 @@
 - ✍️ **Works on PDFs that are already signed.** Add your signature with your card or GAUDI, and the earlier ones stay valid. With a card, yours shows on the page; with GAUDI, it appears in the signature panel.
 - 🕒 **Valid over time.** When you sign with a card, the PDF keeps the SINPE timestamps and the data needed to verify the signature years later.
 - 📄 **Your original is never touched.** eSign always saves a new copy and never replaces an existing file.
-- 🖱️ **From File Explorer.** On Windows, right-click one or more PDFs and choose **Firmar con eSign** (Sign with eSign).
+- 🖱️ **From File Explorer.** On Windows, right-click one or more PDFs and choose **Sign with eSign**.
 - 🗂️ **Your latest signed documents at hand.** The home screen lists recent documents so you can open them again. The list stays on your computer, and you can clear it or turn it off.
+- 🌐 **In English and Spanish.** It follows your system's language, and you can change it in **About eSign**.
 - 🔄 **Updates itself.** On Windows it downloads the new version in the background and applies it the next time you open it. On Mac it tells you when there is one.
 
 <div align="center">
@@ -61,38 +62,38 @@ Each design takes its shape from something in the signature. The text of the sta
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/img/aviso-roseta.webp" alt="Roseta stamp in standard, strip and square formats"><br><b>Roseta</b> (rosette)<br>Generated from the name and ID number. It is the same on all of a person's signatures.</td>
-    <td width="50%"><img src="docs/img/aviso-mosaico.webp" alt="Mosaico stamp in standard, strip and square formats"><br><b>Mosaico</b> (mosaic)<br>Generated from the SHA-256 hash of the PDF before signing.</td>
+    <td width="50%"><img src="docs/img/aviso-roseta.webp" alt="Roseta stamp in standard, strip and square formats"><br><b>Rosette</b><br>Generated from the name and ID number. It is the same on all of a person's signatures.</td>
+    <td width="50%"><img src="docs/img/aviso-mosaico.webp" alt="Mosaico stamp in standard, strip and square formats"><br><b>Mosaic</b><br>Generated from the SHA-256 hash of the PDF before signing.</td>
   </tr>
   <tr>
     <td width="50%"><img src="docs/img/aviso-dial.webp" alt="Dial stamp in standard, strip and square formats"><br><b>Dial</b><br>Shows the time on a 24-hour clock.</td>
-    <td width="50%"><img src="docs/img/aviso-trazo.webp" alt="Trazo stamp in standard, strip and square formats"><br><b>Trazo</b> (stroke)<br>Generated from the letters of the name. No background.</td>
+    <td width="50%"><img src="docs/img/aviso-trazo.webp" alt="Trazo stamp in standard, strip and square formats"><br><b>Stroke</b><br>Generated from the letters of the name. No background.</td>
   </tr>
   <tr>
     <td width="50%"><img src="docs/img/aviso-mandelbrot.webp" alt="Mandelbrot stamp in standard, strip and square formats"><br><b>Mandelbrot</b><br>Generated from the hash of the PDF, which picks a corner of the set, the zoom and the colors.</td>
     <td width="50%"><img src="docs/img/aviso-julia.webp" alt="Julia stamp in standard, strip and square formats"><br><b>Julia</b><br>Generated from the name and ID number. It is the same on all of a person's signatures. No background.</td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/img/aviso-helecho.webp" alt="Helecho stamp in standard, strip and square formats"><br><b>Helecho</b> (fern)<br>A fractal frond generated from the name and ID number. No background.</td>
-    <td width="50%"><img src="docs/img/aviso-carreta.webp" alt="Carreta stamp in standard, strip and square formats"><br><b>Carreta</b> (oxcart)<br>A traditional Costa Rican oxcart wheel, painted according to the name and ID number.</td>
+    <td width="50%"><img src="docs/img/aviso-helecho.webp" alt="Helecho stamp in standard, strip and square formats"><br><b>Fern</b><br>A fractal frond generated from the name and ID number. No background.</td>
+    <td width="50%"><img src="docs/img/aviso-carreta.webp" alt="Carreta stamp in standard, strip and square formats"><br><b>Oxcart</b><br>A traditional Costa Rican oxcart wheel, painted according to the name and ID number.</td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/img/aviso-cielo.webp" alt="Cielo stamp in standard, strip and square formats"><br><b>Cielo</b> (sky)<br>The sky over San José at the moment of signing, even in daytime. With GAUDI it uses the time of the request.</td>
-    <td width="50%"><img src="docs/img/aviso-pulso.webp" alt="Pulso stamp in standard, strip and square formats"><br><b>Pulso</b> (pulse)<br>One bar for each digit of the PDF's SHA-256 hash. The red ones are the eight digits written on the stamp.</td>
+    <td width="50%"><img src="docs/img/aviso-cielo.webp" alt="Cielo stamp in standard, strip and square formats"><br><b>Sky</b><br>The sky over San José at the moment of signing, even in daytime. With GAUDI it uses the time of the request.</td>
+    <td width="50%"><img src="docs/img/aviso-pulso.webp" alt="Pulso stamp in standard, strip and square formats"><br><b>Pulse</b><br>One bar for each digit of the PDF's SHA-256 hash. The red ones are the eight digits written on the stamp.</td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/img/aviso-linea.webp" alt="Línea stamp in standard, strip and square formats"><br><b>Línea</b> (line)<br>A discreet signature line that ripples according to the PDF's SHA-256 hash. No background.</td>
-    <td width="50%"><img src="docs/img/aviso-sello.webp" alt="Sello stamp in standard, strip and square formats"><br><b>Sello</b> (seal)<br>A fine seal with the initials. Its marks come from the name and ID number, and it is the same on all of a person's signatures. No background.</td>
+    <td width="50%"><img src="docs/img/aviso-linea.webp" alt="Línea stamp in standard, strip and square formats"><br><b>Line</b><br>A discreet signature line that ripples according to the PDF's SHA-256 hash. No background.</td>
+    <td width="50%"><img src="docs/img/aviso-sello.webp" alt="Sello stamp in standard, strip and square formats"><br><b>Seal</b><br>A fine seal with the initials. Its marks come from the name and ID number, and it is the same on all of a person's signatures. No background.</td>
   </tr>
 </table>
 
 ### My signature
 
-With **Cargar mi firma** (Load my signature), below the designs, you can use an image of your handwritten signature: a PNG with a transparent background or a JPG with a white one, at least 800 × 200 px. The preview shows all three formats. In the standard one you choose whether the signature goes on top or on the left, and in all of them you can adjust its size and position within its space.
+With **Add my signature**, below the designs, you can use an image of your handwritten signature: a PNG with a transparent background or a JPG with a white one, at least 800 × 200 px. The preview shows all three formats. In the standard one you choose whether the signature goes on top or on the left, and in all of them you can adjust its size and position within its space.
 
 eSign always writes the name, the ID number and the date: with a card they come from the certificate, and with GAUDI, from the signature details. The image never covers them. eSign saves the image again without metadata, removes its background, and keeps it only on your computer, in the eSign data folder.
 
-The formats are **estándar** (standard), **franja** (strip) and **cuadro** (square). When you resize the stamp from its corner, eSign picks the one that fits best. The reason for signing only appears in the standard format, when signing with a card.
+The formats are **standard**, **strip** and **square**. When you resize the stamp from its corner, eSign picks the one that fits best. The reason for signing only appears in the standard format, when signing with a card.
 
 | Action | Keyboard |
 | --- | --- |
@@ -100,13 +101,13 @@ The formats are **estándar** (standard), **franja** (strip) and **cuadro** (squ
 | Move the selected stamp | <kbd>←</kbd> <kbd>↑</kbd> <kbd>→</kbd> <kbd>↓</kbd> |
 | Resize it | <kbd>Shift</kbd> + arrows |
 
-**Exportar una muestra** (Export a sample) saves an unsigned copy with the stamp marked «Vista previa» (preview), so you can check how it looks.
+**Export a sample** saves an unsigned copy with the stamp marked «Vista previa» (preview), so you can check how it looks.
 
-Since eSign 1.0.2, a personal stamp add-on appears under **Elegí tu aviso** (Choose your stamp) if its `aviso-personal.json` file is in `%LOCALAPPDATA%\eSign`. eSign updates keep that file.
+Since eSign 1.0.2, a personal stamp add-on appears under **Choose your stamp** if its `aviso-personal.json` file is in `%LOCALAPPDATA%\eSign`. eSign updates keep that file.
 
 ### The stamp in several places
 
-If you are asked for a visible signature on more than one page, select the stamp, click **Repetir el aviso** (Repeat the stamp) and choose the page for the other one. Each stamp is moved and resized on its own, and **Quitar este** (Remove this one) takes away any you don't need. It works with a card and with GAUDI.
+If you are asked for a visible signature on more than one page, select the stamp, click **Repeat the stamp** and choose the page for the other one. Each stamp is moved and resized on its own, and **Remove this one** takes away any you don't need. It works with a card and with GAUDI.
 
 There is still **only one signature**, and it protects the whole document: you enter the PIN once and the validator shows one signature. The first stamp is the signature field itself, and the others are drawn on the pages before signing. That is why the stamp can't be repeated on a PDF that already has a signature: the earlier one would show up as altered.
 
@@ -123,9 +124,9 @@ There is still **only one signature**, and it protects the whole document: you e
 
 If the installer finds neither a compatible driver nor the GAUDI Agent, it offers to open the official website. Once you have installed what is missing, run it again.
 
-The installer also adds **Firmar con eSign** to the right-click menu of PDFs in File Explorer, and eSign to **Open with**. On Windows 11 the entry is under **Show more options**. It doesn't change the program that opens your PDFs. Uninstalling eSign removes both.
+The installer also adds **Sign with eSign** to the right-click menu of PDFs in File Explorer, and eSign to **Open with**. On Windows 11 the entry is under **Show more options**. It doesn't change the program that opens your PDFs. Uninstalling eSign removes both.
 
-In **Acerca de eSign** (About eSign, the ⓘ button in the toolbar), eSign checks for a new version. **Descargar e instalar** (Download and install) fetches it, and **Reiniciar para instalar** (Restart to install) closes eSign, updates it and opens it again. If you turn off **Instalar actualizaciones automáticamente** (Install updates automatically), eSign downloads nothing on its own but still tells you in that dialog.
+In **About eSign**, eSign checks for a new version. **Download and install** fetches it, and **Restart to install** closes eSign, updates it and opens it again. If you turn off **Install updates automatically**, eSign downloads nothing on its own but still tells you in that dialog.
 
 ### If Microsoft Defender flags eSign
 
@@ -155,21 +156,21 @@ eSign for Mac needs a Mac with an Apple chip (M1 or later) and macOS 15 or later
 
 With GAUDI, the Mac Agent doesn't accept files from other apps. eSign prepares a copy with the stamp and shows it in Finder; in the Agent you choose **Firmar** (Sign), drag that copy in, approve on your phone and save it in the same folder. eSign checks it and leaves the signed copy next to the original.
 
-On Mac, eSign doesn't update itself: **Acerca de eSign** tells you when there is a new version and opens the download page.
+On Mac, eSign doesn't update itself: **About eSign** tells you when there is a new version and opens the download page.
 
 ## Signing several PDFs
 
-Select several files when opening, or use **Agregar PDFs** (Add PDFs). In File Explorer you can also select several PDFs and choose **Firmar con eSign**: if eSign is already open, they are added to that window. Select each document in the list, place its stamp on the page you want and click **Guardar posición** (Save position). When they are all ready, choose card or GAUDI and click **Firmar todos** (Sign all).
+Select several files when opening, or use **Add PDFs**. In File Explorer you can also select several PDFs and choose **Sign with eSign**: if eSign is already open, they are added to that window. Select each document in the list, place its stamp on the page you want and click **Save position**. When they are all ready, choose card or GAUDI and click **Sign all**.
 
-With a card you enter the PIN once. With GAUDI, connect when you select that method. Approve each PDF on your phone, close the Agent's success message and choose **Enviar el siguiente PDF** (Send the next PDF). Each signed copy is saved next to its original PDF.
+With a card you enter the PIN once. With GAUDI, connect when you select that method. Approve each PDF on your phone, close the Agent's success message and choose **Send the next PDF**. Each signed copy is saved next to its original PDF.
 
-When you finish, **Regresar** (Go back) keeps the PDFs and their positions. If the batch was interrupted, you can resume the pending ones or switch methods to sign them all again. **Nuevo** (New) opens an empty session and **Salir** (Exit) closes eSign.
+When you finish, **Back** keeps the PDFs and their positions. If the batch was interrupted, you can resume the pending ones or switch methods to sign them all again. **New** opens an empty session and **Quit** closes eSign.
 
 ## Signing Office documents
 
 1. Click **Office** in the eSign toolbar and choose a Word (`.docx`), Excel (`.xlsx`) or PowerPoint (`.pptx`) file.
-2. Check the name and ID number on the certificate. With the card connected, complete the signature in the GAUDI Agent for Windows. To approve it from your phone, remove the card before clicking **Enviar copia a GAUDI** (Send copy to GAUDI).
-3. eSign checks the native signature, the identity on the certificate and the document's content. If GAUDI saved the result somewhere else, use **Elegir copia firmada** (Choose signed copy). The `-firmado` result is left next to the original.
+2. Check the name and ID number on the certificate. With the card connected, complete the signature in the GAUDI Agent for Windows. To approve it from your phone, remove the card before clicking **Send copy to GAUDI**.
+3. eSign checks the native signature, the identity on the certificate and the document's content. If GAUDI saved the result somewhere else, use **Choose signed copy**. The `-firmado` result is left next to the original.
 
 All three formats require the **GAUDI Agent**. You can see the invisible signature under **File → Info → View Signatures** in desktop Office. [Microsoft's guide to viewing signatures](https://support.microsoft.com/en-us/office/security-privacy/view-digital-signature-and-certificate-details).
 
@@ -236,8 +237,8 @@ sequenceDiagram
 
 - **Connect in the GAUDI Agent** when you choose this method. Remove your card so that GAUDI asks for approval on your phone.
 - **If GAUDI doesn't open**, eSign shows you the exact path of the copy so you can choose it from the Agent.
-- **If GAUDI saved the copy somewhere else**, use **Elegir el archivo firmado** (Choose the signed file).
-- **If the request expired**, close it in the Agent and choose **Reconectar y reenviar** (Reconnect and resend). eSign checks whether a signed copy has already arrived before sending again.
+- **If GAUDI saved the copy somewhere else**, use **Choose the signed file**.
+- **If the request expired**, close it in the Agent and choose **Reconnect and resend**. eSign checks whether a signed copy has already arrived before sending again.
 - **To see the certificate in Acrobat**, click the stamp to open the signature panel. Select the signature and open the certificate details.
 - **The time on the stamp is the time of the request.** The official time is kept in the PDF's timestamp and shown when you finish.
 - **On a PDF that already has a signature**, yours goes without a visible stamp, because drawing one would alter the earlier signature. eSign gives GAUDI the PDF untouched, and your signature appears in the signature panel. If you want it to show on the page, sign with your card.
@@ -260,6 +261,25 @@ This option appears for PDFs with accessibility tags and is on by default. It re
 | **Output file** | It is either written in full or not at all. An error halfway through never leaves an incomplete PDF. |
 | **My signature** | The image is kept only on your computer, without metadata. eSign always writes the name, ID number and date on the stamp. |
 
+### Privacy policy
+
+eSign has no accounts, ads or analytics, and no server of its own: **the people who make eSign never receive your documents or your data.** This applies to every edition: the installer, the portable one, the Mac one and the Microsoft Store one.
+
+**What it stores.** Only on your computer: the name and ID number from the last signature verified with GAUDI, the list of your latest signed documents, your signature image if you added one, and your preferences. The details are in [What eSign stores on your computer](#stores). You can clear the list or turn it off from the home screen, and remove the rest by deleting the data folder. In the Microsoft Store edition, Windows deletes everything when you uninstall it.
+
+**What it connects to, and why:**
+
+| Service | When | What it receives |
+| --- | --- | --- |
+| The ones named in your certificate, run by the Central Bank of Costa Rica | When signing with a card and when checking a signature | The serial number of the certificate being checked. They don't receive the document. |
+| SINPE timestamping | When signing a PDF with a card | A SHA-256 hash, from which the document can't be recovered. |
+| The GAUDI Agent, installed on your computer | When signing from your phone or signing an Office document | A copy of the document. What it does with it is up to that program, which belongs to the Central Bank. |
+| GitHub | When checking for new versions, in the installer and Mac editions | What any site you visit receives, such as your IP address. The Microsoft Store edition doesn't use it. |
+
+If you have a question or find a problem, open an [issue](https://github.com/reiterstahl/esign/issues), without attaching documents or personal data.
+
+### How it checks what GAUDI returns
+
 Before accepting a copy from GAUDI, eSign checks that:
 
 - [x] it starts with the same bytes as the PDF it prepared;
@@ -273,15 +293,15 @@ If Microsoft Defender flags eSign as a threat, read [what to do about that false
 For an independent check, use the [Central Bank's validator](https://www.centraldirecto.fi.cr/Sitio/FVA_ValidarDocumentoPublico/ValidarDocumentoPublico). The final screen has a button that opens it.
 
 <details>
-<summary><b>What eSign stores on your computer</b></summary>
+<summary><b id="stores">What eSign stores on your computer</b></summary>
 <br>
 
-The data stays in your account: `%LOCALAPPDATA%\eSign` on Windows and `~/Library/Application Support/eSign` on Mac.
+The data stays in your account: `%LOCALAPPDATA%\eSign` on Windows and `~/Library/Application Support/eSign` on Mac. The Microsoft Store edition uses its package's `LocalState` folder, under `%LOCALAPPDATA%\Packages`.
 
 | File | Contents |
 | --- | --- |
 | `identidad.json` | Name and ID number from the last signature verified with GAUDI |
-| `preferencias.json` | Stamp design, theme and signing method |
+| `preferencias.json` | Stamp design, theme, language and signing method |
 | `recientes.json` | The last 30 signed documents shown on the home screen: path, date and method. You can clear it or turn it off from that screen. |
 | `mi-firma.png`, `mi-firma.json` | Your signature image and its position on the stamp, if you loaded one |
 | `avisos.json` | Whether you have already seen the explanation about the local network permission (Mac) |
@@ -346,6 +366,7 @@ flowchart TB
 | [`plataforma.py`](plataforma.py), [`inicio_macos.py`](inicio_macos.py) | Mac-specific code in the Python version |
 | [`datos/`](datos), [`web/`](web) | Stars for the Cielo stamp, logos, fonts and the interface of the Python version |
 | [`windows/`](windows) | Windows packaging, installer and update test |
+| [`tienda/`](tienda) | The package and listing for the [Microsoft Store](docs/tienda.md) (in Spanish) |
 | [`macos/`](macos) | `.dmg` packaging, its test and the Mac diagnostics |
 
 ### Running from source
@@ -439,7 +460,7 @@ Publishing is manual. Wait for **verificar** to finish and attach these files fr
 
 The updater accepts the manifest signed by the Windows workflow on `main` and checks the package's SHA-256 before applying it. Create the release as a draft, attach all the files, and publish it last. The repository's **Enable release immutability** option protects new versions once they are published.
 
-The portable ZIP is optional and doesn't update itself. On Mac, **Acerca de eSign** only announces a published version (not a draft or a pre-release) that includes `eSign-macOS.dmg`.
+The portable ZIP is optional and doesn't update itself. On Mac, **About eSign** only announces a published version (not a draft or a pre-release) that includes `eSign-macOS.dmg`.
 
 ## License
 

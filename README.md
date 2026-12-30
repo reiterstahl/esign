@@ -32,6 +32,7 @@
 - 📄 **El original no se toca.** eSign siempre guarda una copia nueva y nunca reemplaza un archivo existente.
 - 🖱️ **Desde el Explorador.** En Windows, hacé clic derecho en uno o varios PDF y elegí **Firmar con eSign**.
 - 🗂️ **Lo último que firmaste, a mano.** La pantalla de inicio lista tus documentos recientes para volver a abrirlos. La lista queda solo en tu equipo, y podés borrarla o apagarla.
+- 🌐 **En español y en inglés.** Sigue el idioma de tu sistema, y lo podés cambiar en **Acerca de eSign**. El aviso que queda en el documento va siempre en español.
 - 🔄 **Se actualiza sola.** En Windows descarga la versión nueva en segundo plano y la aplica la próxima vez que la abrís. En Mac te avisa cuando hay una.
 
 <div align="center">
@@ -257,6 +258,25 @@ Esta opción aparece en los PDF con etiquetas de accesibilidad y viene activada.
 | **Archivo de salida** | Se publica completo o no se publica. Un error a medio camino no deja un PDF incompleto. |
 | **Mi firma** | La imagen se guarda solo en tu equipo, sin metadatos. El nombre, la identificación y la fecha del aviso los escribe siempre eSign. |
 
+### Política de privacidad
+
+eSign no tiene cuentas, anuncios ni estadísticas, y no usa un servidor propio: **quienes hacen eSign no reciben tus documentos ni tus datos.** Vale para todas sus ediciones: el instalador, la portátil, la de Mac y la de la Microsoft Store.
+
+**Qué guarda.** Solo en tu equipo: el nombre y la identificación de la última firma verificada con GAUDI, la lista de lo último que firmaste, la imagen de Mi firma si la cargaste, y tus preferencias. El detalle está en [Qué guarda eSign en tu equipo](#guarda). La lista se borra o se apaga desde la pantalla de inicio, y lo demás, borrando la carpeta de datos. En la edición de la Microsoft Store, Windows borra todo al desinstalarla.
+
+**Con qué se comunica, y para qué:**
+
+| Servicio | Cuándo | Qué recibe |
+| --- | --- | --- |
+| Los que indica tu certificado, del Banco Central de Costa Rica | Al firmar con tarjeta y al comprobar una firma | El número de serie del certificado que se consulta. No reciben el documento. |
+| Sello de tiempo del SINPE | Al firmar un PDF con tarjeta | Una huella SHA-256, de la que no se puede recuperar el documento. |
+| Agente GAUDI, instalado en tu equipo | Al firmar desde el teléfono o un documento de Office | Una copia del documento. Lo que hace con ella depende de ese programa, que es del Banco Central. |
+| GitHub | Al buscar versiones nuevas, en el instalador y en Mac | Lo que recibe cualquier sitio que visitás, como tu dirección IP. La edición de la Microsoft Store no lo usa. |
+
+Si tenés una duda o encontrás un problema, abrí un [issue](https://github.com/reiterstahl/esign/issues), sin adjuntar documentos ni datos personales.
+
+### Cómo comprueba lo que devuelve GAUDI
+
 Antes de aceptar una copia de GAUDI, eSign comprueba que:
 
 - [x] empiece con los mismos bytes del PDF que preparó;
@@ -270,15 +290,15 @@ Si Microsoft Defender marca eSign como amenaza, leé [qué hacer con ese falso p
 Para una comprobación independiente, usá el [validador del Banco Central](https://www.centraldirecto.fi.cr/Sitio/FVA_ValidarDocumentoPublico/ValidarDocumentoPublico). La pantalla final tiene un botón que lo abre.
 
 <details>
-<summary><b>Qué guarda eSign en tu equipo</b></summary>
+<summary><b id="guarda">Qué guarda eSign en tu equipo</b></summary>
 <br>
 
-Los datos quedan en tu cuenta: `%LOCALAPPDATA%\eSign` en Windows y `~/Library/Application Support/eSign` en Mac.
+Los datos quedan en tu cuenta: `%LOCALAPPDATA%\eSign` en Windows y `~/Library/Application Support/eSign` en Mac. La edición de la Microsoft Store usa la carpeta `LocalState` de su paquete, en `%LOCALAPPDATA%\Packages`.
 
 | Archivo | Contenido |
 | --- | --- |
 | `identidad.json` | Nombre e identificación de la última firma verificada con GAUDI |
-| `preferencias.json` | Diseño del aviso, tema y forma de firmar |
+| `preferencias.json` | Diseño del aviso, tema, idioma y forma de firmar |
 | `recientes.json` | Los últimos 30 documentos firmados que muestra la pantalla de inicio: ruta, fecha y método. Se borra o se apaga desde esa pantalla. |
 | `mi-firma.png`, `mi-firma.json` | La imagen de **Mi firma** y su ubicación en el aviso, si la cargaste |
 | `avisos.json` | Si ya viste la explicación del permiso de red local (Mac) |
@@ -343,6 +363,7 @@ flowchart TB
 | [`plataforma.py`](plataforma.py), [`inicio_macos.py`](inicio_macos.py) | Lo propio de Mac en la versión en Python |
 | [`datos/`](datos), [`web/`](web) | Estrellas del aviso Cielo, logos, fuentes e interfaz de la versión en Python |
 | [`windows/`](windows) | Empaquetado, instalador y prueba de actualización de Windows |
+| [`tienda/`](tienda) | El paquete y la ficha de la [Microsoft Store](docs/tienda.md) |
 | [`macos/`](macos) | Empaquetado del `.dmg`, su prueba y el diagnóstico de Mac |
 
 ### Abrir desde el código
