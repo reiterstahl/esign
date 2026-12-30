@@ -2,6 +2,7 @@
 
 use crate::actualizar::{self, Canal, Estado as Busqueda, Modo};
 use crate::app::{App, con_app, en_la_ventana};
+use crate::idioma::{Idioma, t};
 use crate::interfaz::{Dialogo, Estado};
 use crate::mundo;
 use std::time::Duration;
@@ -11,6 +12,8 @@ const INSTALADOR: &str = if cfg!(target_os = "macos") {
 } else {
     "https://github.com/reiterstahl/esign/releases/latest/download/Instalar-eSign.exe"
 };
+/// La pantalla de la Microsoft Store que actualiza los programas.
+const TIENDA: &str = "ms-windows-store://downloadsandupdates";
 /// La búsqueda de arranque espera, para no competir por disco y procesador con la ventana que se está abriendo.
 const ESPERA: Duration = Duration::from_secs(20);
 
@@ -39,6 +42,7 @@ impl Acerca {
         }
         let texto = match (self.aviso, self.estado) {
             (Some(aviso), _) => aviso,
+            _ if mundo::en_tienda() => "La Microsoft Store mantiene eSign al día.",
             _ if self.canal.is_none() => "La búsqueda de actualizaciones está disponible en la edición instalada.",
             (_, None) => "",
             (_, Some(Busqueda::AlDia)) => "Tenés la versión más reciente.",
@@ -60,14 +64,16 @@ impl App {
             e.set_buscando(a.buscando);
             e.set_descargando(a.porcentaje.is_some());
             e.set_porcentaje(a.porcentaje.unwrap_or(0).into());
-            e.set_estado_actualizacion(a.texto().into());
+            e.set_estado_actualizacion(t(&a.texto()).into());
+            e.set_en_tienda(mundo::en_tienda());
+            e.set_idioma(Idioma::TODOS.iter().position(|i| *i == self.preferencias.idioma).unwrap_or(0) as i32);
             e.set_puede_reiniciar(!a.buscando && a.estado == Some(Busqueda::Preparada));
             let nueva = a.estado == Some(Busqueda::Disponible);
             let en_mac = mundo::en_mac();
             e.set_solo_avisa(en_mac);
             e.set_hay_novedad(en_mac && nueva);
-            e.set_buscar_texto(if nueva { "Descargar e instalar" } else { "Buscar actualizaciones" }.into());
-            let manual = a.canal.is_none() || a.estado == Some(Busqueda::Error);
+            e.set_buscar_texto(t(if nueva { "Descargar e instalar" } else { "Buscar actualizaciones" }).into());
+            let manual = (a.canal.is_none() && !mundo::en_tienda()) || a.estado == Some(Busqueda::Error);
             e.set_descarga_manual(manual && !a.buscando);
         });
     }
@@ -133,6 +139,8 @@ pub fn conectar(e: &Estado) {
     });
     e.on_reiniciar_para_instalar(|| con_app(App::reiniciar_para_instalar));
     e.on_descargar_instalador(|| con_app(|a| a.abrir_afuera(Some(INSTALADOR.into()))));
+    e.on_abrir_tienda(|| con_app(|a| a.abrir_afuera(Some(TIENDA.into()))));
+    e.on_elegir_idioma(|i| con_app(move |a| a.cambiar_idioma(Idioma::TODOS[i as usize])));
     e.on_alternar_automaticas(|| {
         con_app(|a| {
             let si = !a.acerca.automaticas;

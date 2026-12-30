@@ -22,14 +22,27 @@ pub fn en_mac() -> bool {
     cfg!(target_os = "macos") || de_prueba("MAC").is_some()
 }
 
-/// Si está el software oficial con que se firma en macOS.
+/// Si eSign vino de la Microsoft Store.
+pub fn en_tienda() -> bool {
+    crate::tienda::familia().is_some() || de_prueba("TIENDA").is_some()
+}
+
+/// El idioma del sistema, en las pruebas.
+pub fn idioma() -> Option<String> {
+    de_prueba("IDIOMA")
+}
+
+/// Si está el software oficial: el de la tarjeta o el Agente GAUDI.
 pub fn hay_con_que_firmar() -> bool {
     let tarjeta = modulo().map_or_else(esign_motor::tarjeta::controladores, |m| vec![m]).iter().any(|r| r.is_file());
     #[cfg(target_os = "macos")]
-    let gaudi = crate::mac::agente_instalado();
-    #[cfg(not(target_os = "macos"))]
-    let gaudi = false;
-    tarjeta || gaudi
+    let gaudi = crate::mac::agente_instalado;
+    #[cfg(windows)]
+    // Ante la duda no se avisa: decir que falta algo que está instalado confunde más.
+    let gaudi = || esign_motor::sistema::hay_agente(&crate::tienda::carpeta_datos()).unwrap_or(true);
+    #[cfg(not(any(windows, target_os = "macos")))]
+    let gaudi = || de_prueba("AGENTE").is_some();
+    tarjeta || gaudi()
 }
 
 pub fn modulo() -> Option<PathBuf> {

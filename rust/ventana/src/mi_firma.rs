@@ -3,6 +3,7 @@
 use crate::app::{App, FORMATOS, con_app, en_la_ventana, imagen};
 use crate::dialogos;
 use crate::dibujante::Lugar;
+use crate::idioma::t;
 use crate::interfaz::{Dialogo, Estado, Muestra, VistaFirma};
 use crate::pdfium::Mapa;
 use esign_motor::R;
@@ -94,7 +95,7 @@ impl App {
                 (_, Some(_)) => "Cambiar imagen",
                 _ => "Elegir imagen",
             };
-            estado.set_firma_boton(boton.into());
+            estado.set_firma_boton(t(boton).into());
             estado.set_firma_imagen(e.imagen.clone());
             estado.set_firma_vistas(ModelRc::from(e.vistas.clone()));
             let a = e.firma.as_ref().map(|f| f.ajustes).unwrap_or_default();
@@ -169,7 +170,7 @@ impl App {
         match self.estilos.iter().position(|(id, _)| id == ID) {
             None if hay => {
                 self.estilos.push((ID.into(), "Mi firma".into()));
-                self.muestras.push(Muestra { nombre: "Mi firma".into(), ..Default::default() });
+                self.muestras.push(Muestra { nombre: t("Mi firma").into(), ..Default::default() });
             }
             Some(i) if !hay => {
                 self.estilos.remove(i);

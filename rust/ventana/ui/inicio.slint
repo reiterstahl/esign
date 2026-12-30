@@ -11,21 +11,21 @@ component Abrir inherits Rectangle {
         x: 0px; y: 0px; width: root.width; height: root.height;
         padding: 44px; padding-top: root.baja ? 28px : 52px; padding-bottom: root.baja ? 18px : 24px; spacing: root.baja ? 12px : 18px;
         Text {
-            text: "Abrí tus PDFs para firmarlos"; color: Tema.sobre-campo; font-family: Tema.fuerte;
+            text: @tr("Abrí tus PDFs para firmarlos"); color: Tema.sobre-campo; font-family: Tema.fuerte;
             font-size: root.baja ? 31px : 44px; letter-spacing: root.baja ? -0.8px : -1.3px; wrap: word-wrap; accessible-role: text;
         }
         Text {
-            text: "Soltalos sobre esta ventana o elegilos de tu equipo."; color: Tema.sobre-campo; font-size: root.baja ? 16px : 18px; wrap: word-wrap;
+            text: @tr("Soltalos sobre esta ventana o elegilos de tu equipo."); color: Tema.sobre-campo; font-size: root.baja ? 16px : 18px; wrap: word-wrap;
         }
         HorizontalLayout {
             alignment: start; padding-top: 12px;
             abrir := Pulsable {
-                nombre: "Abrir PDFs"; activo: !Estado.ocupado; color-foco: Tema.sobre-campo;
+                nombre: @tr("Abrir PDFs"); activo: !Estado.ocupado; color-foco: Tema.sobre-campo;
                 height: 50px; min-width: letras.preferred-width + 56px; border-radius: 10px; opacity: self.activo ? 1 : 0.45;
                 background: self.encima ? Tema.sobre-campo.mix(Tema.campo, 88%) : Tema.sobre-campo;
                 pulsado => { Estado.abrir(); }
                 letras := Text {
-                    text: "Abrir PDFs"; color: Tema.campo; font-family: Tema.fuerte; font-size: 17px;
+                    text: @tr("Abrir PDFs"); color: Tema.campo; font-family: Tema.fuerte; font-size: 17px;
                     width: 100%; height: 100%; horizontal-alignment: center; vertical-alignment: center;
                 }
             }
@@ -71,7 +71,7 @@ component Fila inherits Rectangle {
         spacing: 4px; padding-right: 7px;
         Pulsable {
             horizontal-stretch: 1; height: 60px; y: 4px; border-radius: 8px; radio-foco: 4px;
-            nombre: "Abrir " + root.dato.nombre + ", firmado con " + root.dato.metodo + ", " + root.dato.cuando;
+            nombre: @tr("Abrir {}, firmado con {}, {}", root.dato.nombre, root.dato.metodo, root.dato.cuando);
             background: self.encima ? Tema.hundido : transparent;
             pulsado => { root.abrir(); }
             changed con-foco => { if (self.con-foco) { root.enfocada(); } }
@@ -89,7 +89,7 @@ component Fila inherits Rectangle {
         VerticalLayout {
             alignment: center;
             Icono {
-                nombre: "Mostrar en su carpeta " + root.dato.nombre;
+                nombre: @tr("Mostrar en su carpeta {}", root.dato.nombre);
                 trazo: "M2 4H7L9 6H16V14.5H2Z"; pulsado => { root.mostrar(); }
                 changed con-foco => { if (self.con-foco) { root.enfocada(); } }
             }
@@ -102,7 +102,7 @@ component Ultimos inherits Rectangle {
     background: Tema.panel;
     VerticalLayout {
         padding: 36px; padding-top: 54px; padding-bottom: 20px; spacing: 14px;
-        HorizontalLayout { padding-left: 12px; Titulo { text: root.hay ? "Lo último que firmaste" : "Tu aviso de firma"; } }
+        HorizontalLayout { padding-left: 12px; Titulo { text: root.hay ? @tr("Lo último que firmaste") : @tr("Tu aviso de firma"); } }
         if root.hay: zona := Flickable {
             vertical-stretch: 1; min-height: 80px; content-width: self.width; content-height: filas.preferred-height;
             filas := VerticalLayout {
@@ -123,17 +123,17 @@ component Ultimos inherits Rectangle {
             vertical-stretch: 1; alignment: start; spacing: 22px; padding-left: 12px;
             HorizontalLayout { alignment: start; Image { source: Estado.aviso-inicio; width: 319px; height: 115px; } }
             Ayuda {
-                text: Estado.guardar-recientes ? "Cuando firmés un documento, va a aparecer acá para volver a abrirlo."
-                    : "La lista de documentos firmados está apagada.";
+                text: Estado.guardar-recientes ? @tr("Cuando firmés un documento, va a aparecer acá para volver a abrirlo.")
+                    : @tr("La lista de documentos firmados está apagada.");
             }
         }
         HorizontalLayout {
             padding-left: 12px; spacing: 16px; alignment: space-between;
             Casilla {
-                texto: "Guardar esta lista, solo en mi equipo"; marcada: Estado.guardar-recientes;
+                texto: @tr("Guardar esta lista, solo en mi equipo"); marcada: Estado.guardar-recientes;
                 pulsado => { Estado.alternar-recientes(); }
             }
-            if root.hay: Enlace { texto: "Borrar la lista"; pulsado => { Estado.borrar-recientes(); } }
+            if root.hay: Enlace { texto: @tr("Borrar la lista"); pulsado => { Estado.borrar-recientes(); } }
         }
     }
 }

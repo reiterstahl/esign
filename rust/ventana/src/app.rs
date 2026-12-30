@@ -3,16 +3,17 @@
 use crate::acerca::{self, Acerca};
 use crate::con_gaudi::{self, LoteGaudi, Sesion};
 use crate::con_office::{self, Office};
-use crate::con_tarjeta::{self, Fallo, Leida};
+use crate::con_tarjeta::{self, Busqueda, Fallo, Leida};
 use crate::dialogos;
 use crate::formularios::{self, nombre_libre};
 use crate::dibujante::{Dibujante, Lugar};
+use crate::idioma::{self, Idioma, t};
 use crate::instancia;
 use crate::guardado::{Preferencias, TIPOS, cargar_persona};
 use crate::interfaz::{AvisoVista, Dialogo, Escritura, Estado, Marca, Miniatura, Muestra, Pantalla, PasoDeFirma, Resultado, Tema, Ventana};
 use crate::lugar::{self, Lugares, Puesto, ajustar, nombrar_paginas, siguiente_zoom};
 use crate::mi_firma::{self, Edicion};
-use crate::{mundo, pantalla};
+use crate::{mundo, pantalla, tienda};
 use crate::pdfium::Mapa;
 use crate::recientes::{self, Recientes};
 use esign_motor::aviso::{AvisoPersonal, Datos, Diseno, Estilo, FirmaPropia, Formato, Momento, dibujar};
@@ -203,6 +204,7 @@ pub struct App {
     nota: String,
 
     pub tarjeta: Option<Leida>,
+    pub busqueda: Busqueda,
     pub destino: Option<PathBuf>,
     pub fallo_tarjeta: Option<Fallo>,
 
@@ -401,26 +403,28 @@ impl App {
             e.set_ocupado(self.ocupado);
             e.set_muestra(self.estilos.iter().position(|(id, _)| *id == self.preferencias.estilo).unwrap_or(0) as i32);
             let fondo = if self.preferencias.claro { "Usar fondo oscuro" } else { "Usar fondo claro" };
-            e.set_cambiar_fondo(if self.preferencias.estilo == "personalizado" { fondo } else { "" }.into());
+            e.set_cambiar_fondo(
+                if self.preferencias.estilo == "personalizado" { t(fondo) } else { String::new() }.into(),
+            );
             e.set_tiene_firma(self.firma.is_some());
             e.set_formato(FORMATOS.iter().position(|f| *f == self.lugares.formato()).unwrap_or(0) as i32);
             e.set_modo(self.preferencias.gaudi.into());
             e.set_razon(self.razon as i32);
             e.set_mostrar_razon(self.mostrar_razon);
-            let (error, nada) = (SharedString::from(self.error.as_str()), SharedString::new());
+            let (error, nada) = (SharedString::from(t(&self.error)), SharedString::new());
             let inicio = self.pantalla == Pantalla::Inicio;
             e.set_error_inicio(if inicio { error.clone() } else { nada.clone() });
             e.set_error_editor(if inicio { nada } else { error });
-            e.set_nota_editor(self.nota.as_str().into());
+            e.set_nota_editor(t(&self.nota).into());
             e.set_dialogo(self.dialogo);
-            e.set_error_dialogo(self.error_dialogo.as_str().into());
+            e.set_error_dialogo(t(&self.error_dialogo).into());
             e.set_aviso_visible(self.pagina_lista && self.se_ve_el_aviso());
             e.set_gaudi_tipo(self.gaudi_tipo as i32);
             e.set_gaudi_etiquetado(self.gaudi_etiquetado);
             e.set_gaudi_acrobat(self.gaudi_acrobat);
             e.set_gaudi_asistida(mundo::en_mac());
             e.set_gaudi_reenvio(self.reenviar_al_conectar);
-            e.set_error_gaudi(self.error_gaudi.as_str().into());
+            e.set_error_gaudi(t(&self.error_gaudi).into());
         });
         self.mostrar_acerca();
         self.mostrar_recientes();
@@ -476,7 +480,7 @@ impl App {
                 e.set_hay_elegido(elegido.is_some());
                 e.set_aviso_elegido(elegido.unwrap_or_default());
                 e.set_avisos_puestos(puestos.len() as i32);
-                e.set_resumen_avisos(resumen.into());
+                e.set_resumen_avisos(t(&resumen).into());
                 e.set_ya_firmado(firmado);
                 e.set_sin_aviso(sin_aviso);
                 e.set_traer_aviso(self.traer);
@@ -853,7 +857,7 @@ impl App {
                 _ => "Pendiente",
             };
             let donde = if repetido { format!(" ({})", partes(&a.ruta).1) } else { String::new() };
-            SharedString::from(format!("{}{donde} · {situacion}", a.nombre))
+            SharedString::from(format!("{}{donde} · {}", a.nombre, t(situacion)))
         };
         self.ver(|_, e| {
             let nombres: Vec<_> = if lote { vigentes.iter().map(nombre).collect() } else { Vec::new() };
@@ -862,20 +866,22 @@ impl App {
             }
             e.set_lote_elegido(vigentes.iter().position(|i| Some(*i) == actual).map_or(-1, |i| i as i32));
             let estado = format!("{listos} de {} avisos listos", pendientes.len());
-            e.set_lote_estado(if pendientes.is_empty() { "Todos firmados".into() } else { estado.into() });
+            e.set_lote_estado(t(if pendientes.is_empty() { "Todos firmados" } else { &estado }).into());
             let guardada = actual.is_some_and(|i| self.archivos[i].aviso.is_some());
             e.set_puede_guardar_posicion(!guardada && actual.is_some_and(|i| self.archivos[i].hecho.is_none()));
             let guardar = if guardada { "Posición guardada" } else { "Guardar posición" };
-            e.set_guardar_posicion(if lote { guardar } else { "" }.into());
-            e.set_continuar(match self.espera {
-                Some(espera) => espera.into(),
-                None if lote => "Firmar todos".into(),
-                None if self.preferencias.gaudi => "Continuar con GAUDI".into(),
-                None => "Continuar con la tarjeta".into(),
-            });
+            e.set_guardar_posicion(if lote { t(guardar) } else { String::new() }.into());
+            let continuar = match self.espera {
+                Some(espera) => espera,
+                None if lote => "Firmar todos",
+                None if self.preferencias.gaudi => "Continuar con GAUDI",
+                None => "Continuar con la tarjeta",
+            };
+            e.set_continuar(t(continuar).into());
             e.set_puede_continuar(!lote || (!pendientes.is_empty() && listos == pendientes.len()));
             let n = pendientes.len();
-            e.set_gaudi_texto(if lote { format!("Firmar {n} PDFs con GAUDI") } else { "Preparar para GAUDI".into() }.into());
+            let preparar = if lote { format!("Firmar {n} PDFs con GAUDI") } else { "Preparar para GAUDI".into() };
+            e.set_gaudi_texto(t(&preparar).into());
         });
     }
 
@@ -929,24 +935,26 @@ impl App {
                 std::cmp::Ordering::Greater => 2,
             };
             let paso = |(i, (nombre, detalle)): (usize, &(&str, &str))| PasoDeFirma {
-                nombre: (*nombre).into(),
-                detalle: (*detalle).into(),
+                nombre: t(nombre).into(),
+                detalle: t(detalle).into(),
                 situacion: situacion(i),
             };
             self.pasos.iter().enumerate().map(paso).collect()
         } else {
-            self.pasos_hechos.clone()
+            let paso =
+                |p: &PasoDeFirma| PasoDeFirma { nombre: t(&p.nombre).into(), detalle: t(&p.detalle).into(), ..*p };
+            self.pasos_hechos.iter().map(paso).collect()
         };
         self.ver(|_, e| {
-            e.set_pasos_titulo(self.pasos_titulo.as_str().into());
+            e.set_pasos_titulo(t(&self.pasos_titulo).into());
             if !e.get_pasos().iter().eq(pasos.iter().cloned()) {
                 e.set_pasos(ModelRc::new(VecModel::from(pasos)));
             }
-            e.set_en_firma(self.en_firma.as_str().into());
+            e.set_en_firma(t(&self.en_firma).into());
             e.set_en_lote_listo(self.pantalla == Pantalla::LoteListo);
             e.set_pie(self.pie);
-            e.set_nota_pasos(self.nota_pasos.as_str().into());
-            e.set_error_pasos(self.error_pasos.as_str().into());
+            e.set_nota_pasos(t(&self.nota_pasos).into());
+            e.set_error_pasos(t(&self.error_pasos).into());
             let (archivo, carpeta) = self.copia.as_deref().map(partes).unwrap_or_default();
             e.set_copia_archivo(archivo.into());
             e.set_copia_carpeta(carpeta.into());
@@ -1171,6 +1179,19 @@ impl App {
         }
     }
 
+    pub fn cambiar_idioma(&mut self, idioma: Idioma) {
+        idioma::poner(idioma);
+        #[cfg(target_os = "macos")]
+        crate::mac::menu();
+        self.ver(|_, e| traducir_listas(&e));
+        for (i, estilo) in self.estilos.iter().enumerate() {
+            if let Some(m) = self.muestras.row_data(i) {
+                self.muestras.set_row_data(i, Muestra { nombre: nombre_de_estilo(estilo).into(), ..m });
+            }
+        }
+        self.elegir(|p| p.idioma = idioma);
+    }
+
     /// Aplica una elección y la recuerda para la próxima vez.
     pub fn elegir(&mut self, cambio: impl FnOnce(&mut Preferencias)) {
         cambio(&mut self.preferencias);
@@ -1233,7 +1254,7 @@ fn exportar() {
 
 fn conectar(v: &Ventana) {
     let e = v.global::<Estado>();
-    e.set_razones(ModelRc::new(VecModel::from_iter(RAZONES.map(SharedString::from))));
+    traducir_listas(&e);
     e.on_abrir(|| slint::Timer::single_shot(Duration::ZERO, elegir_archivos));
     e.on_buscar_tarjeta(|| con_app(App::buscar_tarjeta));
     e.on_cambiar_tema(|| con_app(|a| { let nuevo = !a.oscuro(); a.elegir(|p| p.oscuro = Some(nuevo)); a.vestir_marco() }));
@@ -1331,7 +1352,6 @@ fn conectar(v: &Ventana) {
     e.on_ir_a_gaudi(|| con_app(|a| a.abrir_afuera(Some(GAUDI.into()))));
     e.on_ir_a_soporte(|| con_app(|a| a.abrir_afuera(Some(SOPORTE.into()))));
 
-    e.set_tipos(ModelRc::new(VecModel::from_iter(TIPOS.map(SharedString::from))));
     v.global::<Escritura>().on_cursor(|antes, lugar| formularios::cursor(&antes, lugar as usize) as i32);
     e.on_gaudi_editado(|| con_app(App::persona_editada));
     e.on_gaudi_elegir_tipo(|i| con_app(move |a| { a.gaudi_tipo = i as usize; a.persona_editada() }));
@@ -1422,6 +1442,17 @@ fn conectar(v: &Ventana) {
     });
 }
 
+/// Un estilo propio se llama como lo llamó la persona.
+fn nombre_de_estilo((id, nombre): &(String, String)) -> String {
+    if id == "personalizado" { nombre.clone() } else { t(nombre) }
+}
+
+/// Los textos que no vuelven a ponerse cada vez que se muestra la ventana.
+fn traducir_listas(e: &Estado) {
+    e.set_razones(ModelRc::new(VecModel::from_iter(RAZONES.map(|r| t(r).into()))));
+    e.set_tipos(ModelRc::new(VecModel::from_iter(TIPOS.map(|r| t(r).into()))));
+}
+
 /// PDFium va junto al programa.
 fn biblioteca() -> PathBuf {
     let nombre = if cfg!(windows) { "pdfium.dll" } else if cfg!(target_os = "macos") { "libpdfium.dylib" } else { "libpdfium.so" };
@@ -1442,7 +1473,7 @@ pub fn ejecutar(
     }
     // Solo la instancia principal. Leer las copias vencidas no debe demorar la ventana.
     if unica {
-        std::thread::spawn(|| sistema::limpiar_copias(&sistema::carpeta_gaudi()));
+        std::thread::spawn(|| sistema::limpiar_copias(&tienda::carpeta_gaudi()));
     }
     let dibujante = Dibujante::nuevo(biblioteca());
     let ventana = Ventana::new()?;
@@ -1460,8 +1491,9 @@ pub fn ejecutar(
     if !estilos.iter().any(|(id, _)| *id == preferencias.estilo) {
         preferencias.estilo = Preferencias::default().estilo;
     }
+    idioma::poner(preferencias.idioma);
     let muestras = Rc::new(VecModel::from_iter(
-        estilos.iter().map(|(_, nombre)| Muestra { nombre: nombre.into(), ..Default::default() }),
+        estilos.iter().map(|estilo| Muestra { nombre: nombre_de_estilo(estilo).into(), ..Default::default() }),
     ));
     let miniaturas = Rc::new(VecModel::default());
     conectar(&ventana);
@@ -1501,6 +1533,7 @@ pub fn ejecutar(
         error: String::new(),
         nota: String::new(),
         tarjeta: None,
+        busqueda: Busqueda::default(),
         destino: None,
         fallo_tarjeta: None,
         sesion: None,

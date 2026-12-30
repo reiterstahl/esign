@@ -1,0 +1,21 @@
+# «Firmar con eSign» en el menú del Explorador, para la edición de la Microsoft Store.
+[package]
+name = "esign-explorador"
+version = "2.2.0"
+edition = "2024"
+license = "GPL-3.0-only"
+publish = false
+
+[lib]
+name = "esign_explorador"
+crate-type = ["cdylib"]
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.101", features = [
+    "Win32_Foundation", "Win32_Globalization", "Win32_System_Com", "Win32_System_LibraryLoader", "Win32_System_SystemServices",
+    "Win32_UI_Shell",
+] }
+windows-core = "0.101"
+
+[build-dependencies]
+embed-resource = "3"

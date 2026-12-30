@@ -1,0 +1,28 @@
+#pragma code_page(65001)
+#define TEXTO_(x) #x
+#define TEXTO(x) TEXTO_(x)
+
+1 VERSIONINFO
+FILEVERSION VERSION_NUMERO
+PRODUCTVERSION VERSION_NUMERO
+FILEOS 0x40004
+FILETYPE 0x2
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "080A04B0"
+    BEGIN
+      VALUE "CompanyName", "Reiterstahl"
+      VALUE "FileDescription", "Firmar con eSign, en el Explorador"
+      VALUE "LegalCopyright", "Copyright © 2026 Rolando QR. Licencia GNU GPL 3.0."
+      VALUE "ProductName", "eSign"
+      VALUE "OriginalFilename", "esign_explorador.dll"
+      VALUE "FileVersion", TEXTO(VERSION)
+      VALUE "ProductVersion", TEXTO(VERSION)
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x080A, 0x04B0
+  END
+END
