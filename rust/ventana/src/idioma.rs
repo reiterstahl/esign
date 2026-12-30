@@ -326,6 +326,22 @@ mod pruebas {
                     faltan.push(format!("{archivo}: {texto}"));
                 }
             }
+            // Un texto sin `@tr` se ve siempre en español. En estos dos no hay: son valores que pone Rust y las fuentes.
+            if ["estado.slint", "tema.slint"].contains(&archivo.as_str()) {
+                continue;
+            }
+            for linea in fuente.lines().map(str::trim).filter(|l| !l.starts_with("import") && !l.starts_with("//")) {
+                for texto in cadenas(&linea.replace("@tr(\"", "@tr(\"@")) {
+                    let dibujo = texto.starts_with('M') && texto[1..].starts_with(|c: char| c.is_ascii_digit());
+                    let frase = texto.contains(' ')
+                        && texto.starts_with(char::is_uppercase)
+                        && !dibujo
+                        && !texto.starts_with("Ctrl");
+                    if frase || conocidos.contains_key(texto.as_str()) {
+                        faltan.push(format!("{archivo}, sin @tr: {texto}"));
+                    }
+                }
+            }
         }
         for (archivo, fuente) in ["src", "../src", "../src/aviso"].iter().flat_map(|c| fuentes(c, "rs")) {
             // Los programas de consola del motor no son la ventana.

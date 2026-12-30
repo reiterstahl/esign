@@ -1507,3 +1507,6 @@ msgstr "Windows couldn’t find a program to open it."
 
 msgid "No se encontró con qué abrirlo."
 msgstr "No program was found to open it."
+
+msgid "Abrir"
+msgstr "Open"
