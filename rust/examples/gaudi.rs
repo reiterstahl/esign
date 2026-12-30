@@ -1,8 +1,8 @@
 //! Lo que pide `pruebas/gaudi.py`: lee una lista JSON y anota el resultado de cada pedido.
 
-use esign_motor::aviso::{Diseno, Estilo, Formato};
+use esign_motor::aviso::{Estilo, Formato};
 use esign_motor::gaudi::{Pedido, Respuesta, preparar, verificar};
-use esign_motor::pagina::Recuadro;
+use esign_motor::pagina::{Recuadro, Sitio};
 use esign_motor::persona::Persona;
 use esign_motor::pki::Cert;
 use esign_motor::{R, RAIZ_NACIONAL};
@@ -43,17 +43,21 @@ fn atender(p: &Value) -> R<Value> {
             },
         );
     }
-    let n = |clave: &str| p[clave].as_f64().ok_or(format!("falta {clave}"));
-    let diseno = Diseno {
-        estilo: Estilo::de_nombre(texto("estilo")?).ok_or("estilo")?,
-        formato: Formato::de_nombre(texto("formato")?).ok_or("formato")?,
+    let sitio = |s: &Value| -> R<Sitio> {
+        let n = |clave: &str| s[clave].as_f64().ok_or(format!("falta {clave}"));
+        Ok(Sitio {
+            pagina: s["pagina"].as_u64().ok_or("pagina")? as usize,
+            recuadro: Recuadro { x: n("x")?, y: n("y")?, ancho: n("ancho")?, alto: n("alto")? },
+            formato: s["formato"].as_str().and_then(Formato::de_nombre).ok_or("formato")?,
+        })
     };
+    let otros = p["otros"].as_array().into_iter().flatten();
+    let sitios = std::iter::once(p).chain(otros).map(sitio).collect::<R<Vec<_>>>()?;
     let copia = preparar(
         &std::fs::read(texto("original")?)?,
         &Pedido {
-            pagina: p["pagina"].as_u64().ok_or("pagina")? as usize,
-            recuadro: Recuadro { x: n("x")?, y: n("y")?, ancho: n("ancho")?, alto: n("alto")? },
-            diseno: &diseno,
+            sitios: &sitios,
+            estilo: &Estilo::de_nombre(texto("estilo")?).ok_or("estilo")?,
             persona: &persona,
             sin_etiquetas: p["sin_etiquetas"] == true,
             instante: p["instante"].as_u64().ok_or("instante")?,

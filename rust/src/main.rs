@@ -3,10 +3,10 @@
 #[cfg(windows)]
 mod medir;
 
-use esign_motor::aviso::{Diseno, Estilo, Formato};
+use esign_motor::aviso::{Estilo, Formato};
 use esign_motor::firmar::AvisoEnPagina;
 use esign_motor::office::{self, Tipo};
-use esign_motor::pagina::{Pagina, Recuadro};
+use esign_motor::pagina::{Pagina, Recuadro, Sitio};
 use esign_motor::pdf::Pdf;
 use esign_motor::persona::Persona;
 use esign_motor::pki::Cert;
@@ -19,6 +19,7 @@ use std::time::{Duration, Instant};
 const USO: &str = "Uso:
   esign-motor documento.pdf [salida.pdf]   Firma una copia con la tarjeta.
       --estilo roseta --formato estandar --pagina 1 --x 36 --y 36 --escala 1 --razon \"texto\" --invisible
+      --repetir 3,36,500[,escala[,formato]]   El mismo aviso también en otra página u otro lugar.
   esign-motor gaudi documento.pdf           Firma una copia con el teléfono. También .docx, .xlsx y .pptx.
       Los PDF aceptan las mismas opciones del aviso, y --sin-etiquetas.
   esign-motor medir [--corridas 11] [--exe ruta\\eSign.exe]   Mide la apertura de eSign.";
@@ -72,6 +73,7 @@ fn ejecutar(args: Vec<String>) -> R<()> {
         y: 36.0,
         escala: 1.0,
         razon: None,
+        repetir: Vec::new(),
     };
     let (mut visible, mut sin_etiquetas) = (true, false);
     let mut it = args.into_iter();
@@ -89,6 +91,7 @@ fn ejecutar(args: Vec<String>) -> R<()> {
             "--y" => p.y = valor()?.parse()?,
             "--escala" => p.escala = valor()?.parse()?,
             "--razon" => p.razon = Some(valor()?),
+            "--repetir" => p.repetir.push(valor()?),
             "--invisible" => visible = false,
             "--sin-etiquetas" => sin_etiquetas = true,
             "--corridas" => corridas = valor()?.parse()?,
@@ -129,6 +132,31 @@ struct Pedido {
     y: f64,
     escala: f64,
     razon: Option<String>,
+    repetir: Vec<String>,
+}
+
+impl Pedido {
+    fn estilo(&self) -> R<Estilo> {
+        Ok(Estilo::de_nombre(&self.estilo).ok_or(USO)?)
+    }
+
+    fn sitios(&self, pdf: &Pdf) -> R<Vec<Sitio>> {
+        let sitio = |pagina: usize, x, y, escala, formato: &str| -> R<Sitio> {
+            let formato = Formato::de_nombre(formato).ok_or(USO)?;
+            let pagina = pagina.checked_sub(1).ok_or("Las páginas se cuentan desde 1.")?;
+            let recuadro = Recuadro::ubicar(formato, x, y, escala, Pagina::leer(pdf, pagina)?.medidas());
+            Ok(Sitio { pagina, recuadro, formato })
+        };
+        let mut sitios = vec![sitio(self.pagina, self.x, self.y, self.escala, &self.formato)?];
+        for otro in &self.repetir {
+            let partes: Vec<&str> = otro.split(',').collect();
+            let [pagina, x, y, resto @ ..] = &partes[..] else { return falla(USO) };
+            let escala = resto.first().map_or(Ok(self.escala), |e| e.parse())?;
+            let formato = resto.get(1).copied().unwrap_or(&self.formato);
+            sitios.push(sitio(pagina.parse()?, x.parse()?, y.parse()?, escala, formato)?);
+        }
+        Ok(sitios)
+    }
 }
 
 /// `documento-firmado-rust.pdf`, o con un número si ese ya existe.
@@ -195,13 +223,9 @@ fn con_gaudi(
         let copia = Copia::crear(&base.join("Office"), &original, Some(origen), |_| nombre)?;
         (original, copia)
     } else {
-        let formato = Formato::de_nombre(&p.formato).ok_or(USO)?;
-        let diseno = Diseno { estilo: Estilo::de_nombre(&p.estilo).ok_or(USO)?, formato };
-        let pagina = p.pagina.checked_sub(1).ok_or("Las páginas se cuentan desde 1.")?;
-        let medidas = Pagina::leer(&Pdf::abrir(original.clone())?, pagina)?.medidas();
-        let recuadro = Recuadro::ubicar(formato, p.x, p.y, p.escala, medidas);
+        let (sitios, estilo) = (p.sitios(&Pdf::abrir(original.clone())?)?, p.estilo()?);
         let pedido =
-            gaudi::Pedido { pagina, recuadro, diseno: &diseno, persona: &persona, sin_etiquetas, instante: ahora() };
+            gaudi::Pedido { sitios: &sitios, estilo: &estilo, persona: &persona, sin_etiquetas, instante: ahora() };
         let preparado = gaudi::preparar(&original, &pedido)?;
         let copia = Copia::crear(&base, &preparado, Some(origen), |id| format!("para-gaudi-{id}.pdf"))?;
         (preparado, copia)
@@ -292,18 +316,11 @@ fn firmar_archivo(
     if pin.is_empty() {
         return falla("El PIN está vacío. No se firmó nada.");
     }
-    let formato = pedido.map_or(Some(Formato::Estandar), |p| Formato::de_nombre(&p.formato)).ok_or(USO)?;
-    let estilo = pedido.map_or(Some(Estilo::Roseta), |p| Estilo::de_nombre(&p.estilo)).ok_or(USO)?;
-    let diseno = Diseno { estilo, formato };
     let aviso = match pedido {
-        Some(p) => {
-            let pagina = p.pagina.checked_sub(1).ok_or("Las páginas se cuentan desde 1.")?;
-            let medidas = Pagina::leer(&Pdf::abrir_con(original.clone(), o.clave)?, pagina)?.medidas();
-            let recuadro = Recuadro::ubicar(formato, p.x, p.y, p.escala, medidas);
-            Some(AvisoEnPagina { diseno: &diseno, pagina, recuadro, mostrar_razon: p.razon.is_some() })
-        }
+        Some(p) => Some((p.estilo()?, p.sitios(&Pdf::abrir_con(original.clone(), o.clave)?)?, p.razon.is_some())),
         None => None,
     };
+    let aviso = aviso.as_ref().map(|(estilo, sitios, razon)| AvisoEnPagina { estilo, sitios, mostrar_razon: *razon });
     let o = firmar::Opciones { aviso, ..o };
     let mut etapas = firmar::Etapas::default();
     let firmado = firmar::firmar(original, &tarjeta, cryptoki::types::AuthPin::new(pin.into()), &o, &mut etapas)?;

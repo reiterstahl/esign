@@ -1,8 +1,9 @@
 //! Firma PAdES B-LTA: firma con sello, datos de validación en /DSS y sello del documento.
 
-use crate::aviso::{Datos, Diseno, Momento, dibujar};
+use crate::aviso::{Datos, Diseno, Estilo, Momento, dibujar};
 use crate::cms_pades::{armar, atributos_firmados, pedir_sello};
-use crate::pagina::{Pagina, Recuadro, admite_firmas};
+use crate::gaudi::{enlazar, poner_avisos};
+use crate::pagina::{Pagina, Sitio, admite_firmas};
 use crate::pdf::{Edicion, Pdf, flujo, hexadecimal, texto};
 use crate::persona::{Persona, cadena};
 use crate::pki::{Cert, Evidencia, Validador, verificar};
@@ -37,9 +38,10 @@ pub struct Opciones<'a> {
 
 #[derive(Clone, Copy)]
 pub struct AvisoEnPagina<'a> {
-    pub diseno: &'a Diseno,
-    pub pagina: usize,
-    pub recuadro: Recuadro,
+    pub estilo: &'a Estilo,
+    /// El primero es el recuadro de la firma, que según la norma es uno solo. En los demás se dibuja el mismo aviso antes de
+    /// firmar, así que también quedan firmados.
+    pub sitios: &'a [Sitio],
     pub mostrar_razon: bool,
 }
 
@@ -75,6 +77,9 @@ pub fn firmar(original: Vec<u8>, tarjeta: &Tarjeta, pin: AuthPin, o: &Opciones, 
     let mut pdf = Pdf::abrir_con(original, o.clave)?;
     admite_firmas(&pdf)?;
     let firmado = tiene_firmas(&pdf);
+    if firmado && o.aviso.is_some_and(|a| a.sitios.len() > 1) {
+        return falla("El PDF ya tiene una firma. Repetir el aviso haría que esa firma salga alterada.");
+    }
     // Reescribir invalidaría las firmas y los permisos que ya tenga el PDF.
     if !firmado && !pdf.doc.catalog()?.has(b"Perms") && pdf.tiene_huecos() {
         pdf = Pdf::abrir_con(pdf.reescribir()?, o.clave)?;
@@ -128,6 +133,11 @@ pub fn tiene_firmas(pdf: &Pdf) -> bool {
     })
 }
 
+/// Lo mismo a simple vista, sin leer el PDF entero: la ubicación de una firma nunca va comprimida.
+pub fn parece_firmado(contenido: &[u8]) -> bool {
+    contenido.split(|b| *b == b'/').skip(1).any(|r| r.starts_with(b"ByteRange"))
+}
+
 /// Un PDF con la firma en blanco. `hueco` es el rango de `<000…0>`.
 struct Preparado {
     bytes: Vec<u8>,
@@ -175,9 +185,11 @@ fn preparar_firma(pdf: &Pdf, cert: &Cert, huella: [u8; 32], firmado: bool, o: &O
     if let Some(razon) = o.razon {
         detalle.set("Reason", texto(razon));
     }
-    let indice = o.aviso.map_or(0, |a| a.pagina);
+    let indice = o.aviso.and_then(|a| a.sitios.first()).map_or(0, |s| s.pagina);
     preparar(edicion, "Firma", detalle, ESPACIO_FIRMA, indice, |edicion, campo| {
-        let Some(aviso) = o.aviso else { return Ok(()) };
+        let Some((aviso, (sitio, copias))) = o.aviso.and_then(|a| Some((a, a.sitios.split_first()?))) else {
+            return Ok(());
+        };
         let persona = Persona::del_certificado(cert)?;
         let datos = Datos {
             nombre: persona.nombre,
@@ -189,11 +201,13 @@ fn preparar_firma(pdf: &Pdf, cert: &Cert, huella: [u8; 32], firmado: bool, o: &O
             cadena: cadena(cert),
             muestra: false,
         };
-        let pagina = Pagina::leer(pdf, aviso.pagina)?;
-        let dibujo = edicion.agregar_varios(|n| dibujar(aviso.diseno, &datos, pagina.rotacion).objetos(n))?;
+        let pagina = Pagina::leer(pdf, sitio.pagina)?;
+        let diseno = Diseno { estilo: aviso.estilo.clone(), formato: sitio.formato };
+        let dibujo = edicion.agregar_varios(|n| dibujar(&diseno, &datos, pagina.rotacion).objetos(n))?;
         campo.set("AP", Dictionary::from_iter([("N", dibujo)]));
-        campo.set("Rect", pagina.rect(aviso.recuadro).map(Object::Real).to_vec());
-        Ok(())
+        campo.set("Rect", pagina.rect(sitio.recuadro).map(Object::Real).to_vec());
+        poner_avisos(edicion, copias, aviso.estilo, &datos)?;
+        enlazar(edicion, copias)
     })
 }
 

@@ -1,10 +1,10 @@
 //! Firma desde el teléfono con el Agente GAUDI: se le prepara una copia con el aviso y se comprueba lo que devuelve.
 
-use crate::aviso::{Datos, Diseno, Momento, dibujar};
+use crate::aviso::{Datos, Diseno, Estilo, Formato, Momento, dibujar};
 use crate::cambios::{Etiquetas, revisar};
 use crate::cms_pades::{verificar_firma, verificar_sello};
 use crate::firmar::{definir_productor, tiene_firmas};
-use crate::pagina::{Pagina, Recuadro, heredado};
+use crate::pagina::{Pagina, Sitio, heredado};
 use crate::pdf::{Edicion, Pdf, flujo, texto};
 use crate::persona::Persona;
 use crate::pki::{Cert, Evidencia, Validador, largo};
@@ -17,9 +17,9 @@ const CONTENIDO_MAXIMO: usize = 256 * 1024 * 1024;
 const DATO_MAXIMO: usize = 20 * 1024 * 1024;
 
 pub struct Pedido<'a> {
-    pub pagina: usize,
-    pub recuadro: Recuadro,
-    pub diseno: &'a Diseno,
+    /// Dónde va el aviso. Puede repetirse.
+    pub sitios: &'a [Sitio],
+    pub estilo: &'a Estilo,
     pub persona: &'a Persona,
     /// Saca las etiquetas de accesibilidad: en algunos PDF, el sello que agrega GAUDI hace que Acrobat reclame.
     pub sin_etiquetas: bool,
@@ -27,26 +27,68 @@ pub struct Pedido<'a> {
     pub instante: u64,
 }
 
-fn poner_aviso(edicion: &mut Edicion, pagina: &Pagina, recuadro: Recuadro, diseno: &Diseno, datos: &Datos) -> R<()> {
-    let aviso = edicion.agregar_varios(|n| dibujar(diseno, datos, 0).objetos(n))?;
-    let (ancho, alto) = diseno.formato.medidas();
-    let [a, b, c, d, e, f] = pagina.matriz(recuadro);
-    poner_en_pagina(edicion, pagina.id, aviso, [a / ancho, b / ancho, c / alto, d / alto, e, f])
+/// Dibuja el mismo aviso en cada sitio, encima de lo que ya tienen las páginas.
+pub(crate) fn poner_avisos(edicion: &mut Edicion, sitios: &[Sitio], estilo: &Estilo, datos: &Datos) -> R<()> {
+    let mut formas: Vec<(Formato, Object)> = Vec::new();
+    let mut paginas: Vec<(ObjectId, Vec<Puesta>)> = Vec::new();
+    for s in sitios {
+        let forma = match formas.iter().find(|(formato, _)| *formato == s.formato) {
+            Some((_, forma)) => forma.clone(),
+            None => {
+                let diseno = Diseno { estilo: estilo.clone(), formato: s.formato };
+                let forma = edicion.agregar_varios(|n| dibujar(&diseno, datos, 0).objetos(n))?;
+                formas.push((s.formato, forma.clone()));
+                forma
+            }
+        };
+        let pagina = Pagina::leer(edicion.pdf, s.pagina)?;
+        let (ancho, alto) = s.formato.medidas();
+        let [a, b, c, d, e, f] = pagina.matriz(s.recuadro);
+        let puesta = (forma, [a / ancho, b / ancho, c / alto, d / alto, e, f]);
+        // Todos los de una página van juntos, porque la página se cambia una sola vez.
+        match paginas.iter_mut().find(|(id, _)| *id == pagina.id) {
+            Some((_, puestas)) => puestas.push(puesta),
+            None => paginas.push((pagina.id, vec![puesta])),
+        }
+    }
+    paginas.into_iter().try_for_each(|(id, puestas)| poner_en_pagina(edicion, id, &puestas))
+}
+
+/// Pone sobre cada aviso dibujado un enlace al panel de firmas.
+pub(crate) fn enlazar(edicion: &mut Edicion, sitios: &[Sitio]) -> R<()> {
+    let nombre = |n: &str| Object::Name(n.as_bytes().to_vec());
+    for s in sitios {
+        let pagina = Pagina::leer(edicion.pdf, s.pagina)?;
+        let enlace = Dictionary::from_iter([
+            ("Type", nombre("Annot")),
+            ("Subtype", nombre("Link")),
+            ("Rect", pagina.rect(s.recuadro).map(Object::Real).to_vec().into()),
+            ("Border", vec![Object::from(0); 3].into()),
+            ("H", nombre("N")),
+            ("Contents", texto("Abrir el panel de firmas digitales")),
+            ("A", Dictionary::from_iter([("S", nombre("Named")), ("N", nombre("ShowHideSignatures"))]).into()),
+        ]);
+        let enlace = edicion.agregar(enlace);
+        edicion.cambiar(pagina.id, "Annots", Object::Array(Vec::new()), |lista| {
+            lista.as_array_mut()?.push(enlace);
+            Ok(())
+        })?;
+    }
+    Ok(())
 }
 
 /// Una copia sin firmar, para ver cómo queda el aviso. `datos` tiene que decir que es una muestra.
-pub fn exportar_muestra(original: &[u8], pagina: usize, recuadro: Recuadro, d: &Diseno, datos: &Datos) -> R<Vec<u8>> {
+pub fn exportar_muestra(original: &[u8], sitios: &[Sitio], estilo: &Estilo, datos: &Datos) -> R<Vec<u8>> {
     if !datos.muestra {
         return falla("Una copia sin firmar tiene que decir que es una vista previa.");
     }
     let pdf = Pdf::abrir(original.to_vec())?;
-    let pagina = Pagina::leer(&pdf, pagina)?;
     let mut edicion = Edicion::nueva(&pdf);
-    poner_aviso(&mut edicion, &pagina, recuadro, d, datos)?;
+    poner_avisos(&mut edicion, sitios, estilo, datos)?;
     edicion.terminar()
 }
 
-/// La copia para GAUDI: el aviso dibujado en la página y encima un enlace al panel de firmas, porque el agente firma con
+/// La copia para GAUDI: cada aviso dibujado en su página y encima un enlace al panel de firmas, porque el agente firma con
 /// un campo invisible. Sale en una sola revisión y sin huecos, para que Acrobat no tenga nada que reparar.
 pub fn preparar(original: &[u8], p: &Pedido) -> R<Vec<u8>> {
     let pdf = Pdf::abrir(original.to_vec())?;
@@ -63,30 +105,14 @@ pub fn preparar(original: &[u8], p: &Pedido) -> R<Vec<u8>> {
         cadena: ["Raíz nacional de Costa Rica", "Política persona física", "CA SINPE"].map(String::from).to_vec(),
         muestra: false,
     };
-    let pagina = Pagina::leer(&pdf, p.pagina)?;
     let mut edicion = Edicion::nueva(&pdf);
     definir_productor(&mut edicion, p.instante)?;
     if p.sin_etiquetas {
         quitar_etiquetas(&mut edicion)?;
     }
 
-    poner_aviso(&mut edicion, &pagina, p.recuadro, p.diseno, &datos)?;
-
-    let nombre = |n: &str| Object::Name(n.as_bytes().to_vec());
-    let enlace = Dictionary::from_iter([
-        ("Type", nombre("Annot")),
-        ("Subtype", nombre("Link")),
-        ("Rect", pagina.rect(p.recuadro).map(Object::Real).to_vec().into()),
-        ("Border", vec![Object::from(0); 3].into()),
-        ("H", nombre("N")),
-        ("Contents", texto("Abrir el panel de firmas digitales")),
-        ("A", Dictionary::from_iter([("S", nombre("Named")), ("N", nombre("ShowHideSignatures"))]).into()),
-    ]);
-    let enlace = edicion.agregar(enlace);
-    edicion.cambiar(pagina.id, "Annots", Object::Array(Vec::new()), |lista| {
-        lista.as_array_mut()?.push(enlace);
-        Ok(())
-    })?;
+    poner_avisos(&mut edicion, p.sitios, p.estilo, &datos)?;
+    enlazar(&mut edicion, p.sitios)?;
     Pdf::abrir(edicion.terminar()?)?.reescribir()
 }
 
@@ -124,8 +150,11 @@ fn quitar_etiquetas(edicion: &mut Edicion) -> R<()> {
     Ok(())
 }
 
-/// Dibuja `forma` encima de lo que ya tiene la página, sin que la afecte el estado gráfico que quedó abierto.
-fn poner_en_pagina(edicion: &mut Edicion, id: ObjectId, forma: Object, matriz: [f64; 6]) -> R<()> {
+/// Un dibujo y la matriz que lo lleva a su lugar.
+type Puesta = (Object, [f64; 6]);
+
+/// Dibuja encima de lo que ya tiene la página, sin que la afecte el estado gráfico que quedó abierto.
+fn poner_en_pagina(edicion: &mut Edicion, id: ObjectId, puestas: &[Puesta]) -> R<()> {
     let pdf = edicion.pdf;
     let mut recursos = match heredado(pdf, id, b"Resources") {
         Some(r) => r.as_dict()?.clone(),
@@ -135,9 +164,14 @@ fn poner_en_pagina(edicion: &mut Edicion, id: ObjectId, forma: Object, matriz: [
         Ok(x) => pdf.resolver(x)?.as_dict()?.clone(),
         Err(_) => Dictionary::new(),
     };
-    let nombre =
-        (0..).map(|n| format!("eSign{n}")).find(|n| !objetos.has(n.as_bytes())).expect("siempre hay uno libre");
-    objetos.set(nombre.as_str(), forma);
+    let mut dibujos = Vec::new();
+    for (forma, matriz) in puestas {
+        let nombre =
+            (0..).map(|n| format!("eSign{n}")).find(|n| !objetos.has(n.as_bytes())).expect("siempre hay uno libre");
+        objetos.set(nombre.as_str(), forma.clone());
+        let numeros: Vec<String> = matriz.iter().map(f64::to_string).collect();
+        dibujos.push(format!("q {} cm /{nombre} Do Q", numeros.join(" ")));
+    }
     recursos.set("XObject", objetos);
 
     let partes = match pdf.doc.get_dictionary(id)?.get(b"Contents") {
@@ -155,9 +189,8 @@ fn poner_en_pagina(edicion: &mut Edicion, id: ObjectId, forma: Object, matriz: [
         contenido.push(b'\n');
     }
     let (faltan, sobran) = estados_abiertos(&contenido);
-    let numeros: Vec<String> = matriz.iter().map(f64::to_string).collect();
     let abrir = "q ".repeat(faltan + 1);
-    let cerrar = format!("\n{}q {} cm /{nombre} Do Q", "Q ".repeat(sobran + 1), numeros.join(" "));
+    let cerrar = format!("\n{}{}", "Q ".repeat(sobran + 1), dibujos.join("\n"));
     let mut nuevas = vec![edicion.agregar(flujo(Dictionary::new(), abrir))];
     nuevas.extend(partes);
     nuevas.push(edicion.agregar(flujo(Dictionary::new(), cerrar)));

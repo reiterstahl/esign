@@ -114,6 +114,11 @@ def comprobar(original, firmado, extra=(), firmas=1, clave=None, **tolerancia):
     # La página tiene que quedar igual que si el aviso lo hubiera puesto la versión en Python.
     p = dict(zip(extra[::2], extra[1::2]))
     pagina, formato = int(p.get("--pagina", 1)) - 1, p.get("--formato", "estandar")
+    sitios = [(pagina, formato, *(float(p.get(c, d)) for c, d in (("--x", 36), ("--y", 36), ("--escala", 1))))]
+    for opcion, valor in zip(extra[::2], extra[1::2]):
+        if opcion == "--repetir":
+            otra, x, y, escala, otro_formato, *_ = [*valor.split(","), *(sitios[0][4], formato)[valor.count(",") - 2:]]
+            sitios.append((int(otra) - 1, otro_formato, float(x), float(y), float(escala)))
     razon = p.get("--razon")
     dicha = str(firma.sig_object.raw_get("/Reason", decrypt=EncryptedObjAccess.TRANSPARENT)) if "/Reason" in firma.sig_object else None
     assert dicha == razon, dicha
@@ -122,23 +127,30 @@ def comprobar(original, firmado, extra=(), firmas=1, clave=None, **tolerancia):
     if clave is not None:
         assert firmado.count(persona.nombre.encode()) == 0, "quedó a la vista"
         original, firmado = descifrar(original, clave), descifrar(firmado, clave)
-    with pdfium.PdfDocument(original) as doc:
-        medidas = doc[pagina].get_size()
-    recuadro = Recuadro.ubicar(formato, *(float(p.get(c, d)) for c, d in (("--x", 36), ("--y", 36), ("--escala", 1))), medidas)
-    (T / "con-aviso.pdf").unlink(missing_ok=True)
-    exportar_aviso(original, T / "con-aviso.pdf", pagina, recuadro,
-                   Diseno(p.get("--estilo", "roseta"), formato, mostrar_razon=razon is not None), datos)
-    esperada, obtenida = ver((T / "con-aviso.pdf").read_bytes(), pagina), ver(firmado, pagina)
-    limpia = ver(original, pagina)
-    assert obtenida.tobytes() != limpia.tobytes(), "no se ve el aviso"
-    diferencia = ImageChops.difference(esperada, obtenida).convert("L").histogram()
-    distintos = sum(diferencia[40:]) / sum(diferencia)
-    if distintos > 0.002:
-        esperada.save(SALIDA / "esperada.png"), obtenida.save(SALIDA / "obtenida.png")
-    assert distintos <= 0.002, f"el aviso no quedó como en Python: {distintos:.2%} de los píxeles"
+    con_avisos = original
+    for n, su_formato, x, y, escala in sitios:
+        with pdfium.PdfDocument(original) as doc:
+            recuadro = Recuadro.ubicar(su_formato, x, y, escala, doc[n].get_size())
+        (T / "con-aviso.pdf").unlink(missing_ok=True)
+        exportar_aviso(con_avisos, T / "con-aviso.pdf", n, recuadro,
+                       Diseno(p.get("--estilo", "roseta"), su_formato, mostrar_razon=razon is not None), datos)
+        con_avisos = (T / "con-aviso.pdf").read_bytes()
     for n in range(len(antes.root["/Pages"]["/Kids"])):
-        if n != pagina:
-            assert ver(original, n).tobytes() == ver(firmado, n).tobytes(), f"cambió la página {n + 1}"
+        limpia, obtenida = ver(original, n), ver(firmado, n)
+        if n not in {s[0] for s in sitios}:
+            assert limpia.tobytes() == obtenida.tobytes(), f"cambió la página {n + 1}"
+            continue
+        esperada = ver(con_avisos, n)
+        assert obtenida.tobytes() != limpia.tobytes(), "no se ve el aviso"
+        diferencia = ImageChops.difference(esperada, obtenida).convert("L").histogram()
+        distintos = sum(diferencia[40:]) / sum(diferencia)
+        if distintos > 0.002:
+            esperada.save(SALIDA / "esperada.png"), obtenida.save(SALIDA / "obtenida.png")
+        assert distintos <= 0.002, f"página {n + 1}: el aviso no quedó como en Python: {distintos:.2%} de los píxeles"
+        # Cada copia lleva su enlace al panel de firmas. El primero es el recuadro de la firma.
+        hoja = PdfFileReader(BytesIO(firmado), strict=False).find_page_for_modification(n)[0].get_object()
+        enlaces = sum("/ShowHideSignatures" in repr(a.get_object().get("/A")) for a in (hoja["/Annots"] if "/Annots" in hoja else []))
+        assert enlaces == sum(s[0] == n for s in sitios[1:]), f"página {n + 1}: {enlaces} enlaces"
 
 
 def firma_buena(nombre, contenido, *extra, firmas=1, clave=None):
@@ -163,6 +175,10 @@ def rechazo(nombre, texto, contenido=None, *, modos=(), **opciones):
         assert r.returncode and firmado is None, "firmó igual"
         assert texto in r.stderr, r.stderr
     caso(f"rechaza: {nombre}", probar)
+
+
+def exigir(condicion, detalle):
+    assert condicion, detalle
 
 
 def cifrar(contenido, tipo, abrir="abre", duena="permisos", *extra, antes=()):
@@ -248,6 +264,22 @@ def principal():
         firma_buena("aviso que no entra en la esquina", sano, "--x", "9000", "--y", "9000", "--escala", "2", "--razon", "Apruebo")
         firma_buena("PDF con metadatos XMP", con_metadatos(sano))
 
+        # Una firma con el aviso repetido.
+        largo = dict(todas)["60 páginas de PDFium"]
+        firma_buena("repetido en otra página", largo, "--repetir", "3,200,500")
+        firma_buena("repetido en la misma página", sano, "--repetir", "1,36,300", "--razon", "Apruebo")
+        firma_buena("repetido con otros formatos y tamaños", largo, "--pagina", "2", "--estilo", "sello", "--repetir",
+                    "2,300,400,1.5,cuadro", "--repetir", "2,36,600,0.8", "--repetir", "7,60,60,1,franja")
+        firma_buena("repetido en todas las páginas", largo, *(v for i in range(2, 61) for v in ("--repetir", f"{i},36,36")))
+        for giro in (90, 180, 270):
+            firma_buena(f"repetido en páginas giradas {giro}°", girado(giro, "[-20 10 592 802]", recorte), "--repetir",
+                        "2,70,110,0.8", "--repetir", "2,200,300,1,cuadro", "--repetir", "3,70,110")
+        firma_buena("repetido, con formulario", con_formulario(sano), "--repetir", "1,36,300")
+        firma_buena("repetido, con metadatos XMP", con_metadatos(sano), "--repetir", "1,36,300")
+        firma_buena("repetido, con huecos", pdf_de_prueba(con_hueco=True), "--repetir", "1,36,300")
+        for tipo in ("128 --use-aes=n", "256"):
+            firma_buena(f"repetido, cifrado {tipo}", cifrar(sano, tipo), "--repetir", "1,36,300", clave="abre")
+
         # Con huecos se reescribe; con firmas anteriores se agrega otra sin tocar nada.
         firma_buena("PDF con huecos", pdf_de_prueba(con_hueco=True, raiz=b"/Lang (es-CR) "))
         firma_buena("PDF con huecos y formulario", con_formulario(pdf_de_prueba(con_hueco=True)))
@@ -257,6 +289,9 @@ def principal():
         firma_buena("tercera firma", segunda, "--y", "320", "--estilo", "dial", firmas=3)
         comprimido = firmar(qpdf(sano, "--object-streams=generate"), "firmado3")[1]
         firma_buena("segunda firma sobre tabla comprimida", comprimido, "--y", "200", firmas=2)
+
+        r, firmado = firmar(primera, "repetido", "--repetir", "1,36,300")
+        caso("no repite el aviso si ya hay una firma", lambda: exigir(firmado is None and "ya tiene una firma" in r.stderr, r))
 
         rechazo("PIN incorrecto", "PIN es incorrecto", pin="999999")
         rechazo("certificado revocado", "REVOCADO", modos=["revocado"])
