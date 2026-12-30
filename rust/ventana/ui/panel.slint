@@ -113,6 +113,10 @@ export component Editor inherits Rectangle {
         Pie {
             if Estado.error-editor != "": Aviso-error { texto: Estado.error-editor; }
             if Estado.nota-editor != "": Ayuda { text: Estado.nota-editor; }
+            if Estado.resumen-avisos != "": Text {
+                text: Estado.resumen-avisos; color: Tema.valido; font-family: Tema.media; font-size: 14.5px; wrap: word-wrap;
+                accessible-role: text; accessible-live-region: polite;
+            }
             if Estado.guardar-posicion != "": Boton {
                 texto: Estado.guardar-posicion; activo: Estado.puede-guardar-posicion && !Estado.ocupado;
                 pulsado => { Estado.guardar-aviso(); }

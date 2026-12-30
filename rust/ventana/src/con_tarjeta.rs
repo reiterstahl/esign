@@ -6,8 +6,8 @@ use crate::dialogos;
 use crate::formularios::nombre_libre;
 use crate::interfaz::{Dialogo, Pantalla};
 use crate::{guardado, mundo};
+use esign_motor::aviso::Estilo;
 use esign_motor::firmar::{self, Avance, AvisoEnPagina, Etapas, Opciones};
-use esign_motor::pagina::Recuadro;
 use esign_motor::persona::{Persona, cadena};
 use esign_motor::tarjeta::{Motivo, Problema, Tarjeta};
 use esign_motor::{R, falla, sistema};
@@ -95,7 +95,7 @@ struct Encargo {
     /// `None` en un lote: se elige uno libre junto al original.
     destino: Option<PathBuf>,
     aviso: AvisoElegido,
-    diseno: esign_motor::aviso::Diseno,
+    estilo: Estilo,
 }
 
 fn firmar_uno(e: &Encargo, leida: &Leida, pin: &str, avance: &dyn Fn(Avance)) -> R<PathBuf> {
@@ -111,7 +111,7 @@ fn firmar_uno(e: &Encargo, leida: &Leida, pin: &str, avance: &dyn Fn(Avance)) ->
     if tarjeta.certificado.der != leida.certificado {
         return Err(Problema::otra_tarjeta());
     }
-    let (ancho, alto) = e.aviso.lugar.medidas();
+    let sitios = e.aviso.sitios();
     let (red, raices, tsa) = (mundo::red(), mundo::raices()?, mundo::tsa());
     let opciones = Opciones {
         red: &red,
@@ -120,9 +120,8 @@ fn firmar_uno(e: &Encargo, leida: &Leida, pin: &str, avance: &dyn Fn(Avance)) ->
         clave: None,
         razon: e.aviso.razon(),
         aviso: Some(AvisoEnPagina {
-            diseno: &e.diseno,
-            pagina: e.aviso.pagina,
-            recuadro: Recuadro { x: e.aviso.lugar.x, y: e.aviso.lugar.y, ancho, alto },
+            estilo: &e.estilo,
+            sitios: &sitios,
             mostrar_razon: e.aviso.mostrar_razon,
         }),
         avance: Some(avance),
@@ -324,8 +323,8 @@ impl App {
     }
 
     fn encargo(&self, archivo: usize, aviso: AvisoElegido, destino: Option<PathBuf>) -> Option<Encargo> {
-        let diseno = self.diseno(&aviso)?;
-        Some(Encargo { archivo, origen: self.archivos[archivo].ruta.clone(), destino, aviso, diseno })
+        let estilo = self.estilo_de(&aviso)?;
+        Some(Encargo { archivo, origen: self.archivos[archivo].ruta.clone(), destino, aviso, estilo })
     }
 
     fn firmado_con_tarjeta(&mut self, lote: bool, fallo: Option<(usize, usize, Fallo)>) {

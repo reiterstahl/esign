@@ -45,6 +45,15 @@ def clic(x, y):
         mandar(Q.CGEventCreateMouseEvent(None, tipo, (x, y), Q.kCGMouseButtonLeft))
 
 
+def arrastrar(desde, hasta, pasos=12):
+    mandar(Q.CGEventCreateMouseEvent(None, Q.kCGEventMouseMoved, desde, Q.kCGMouseButtonLeft))
+    mandar(Q.CGEventCreateMouseEvent(None, Q.kCGEventLeftMouseDown, desde, Q.kCGMouseButtonLeft))
+    for n in range(1, pasos + 1):
+        punto = tuple(a + (b - a) * n / pasos for a, b in zip(desde, hasta))
+        mandar(Q.CGEventCreateMouseEvent(None, Q.kCGEventLeftMouseDragged, punto, Q.kCGMouseButtonLeft))
+    mandar(Q.CGEventCreateMouseEvent(None, Q.kCGEventLeftMouseUp, hasta, Q.kCGMouseButtonLeft))
+
+
 def pulsar(codigo, texto=None, marcas=0):
     for abajo in (True, False):
         e = Q.CGEventCreateKeyboardEvent(None, codigo, abajo)

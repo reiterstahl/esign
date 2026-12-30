@@ -81,6 +81,17 @@ def clic(donde, espera=0.35):
     sleep(espera)
 
 
+def arrastrar(desde, hasta):
+    if MAC:
+        manos_mac.arrastrar(*([o + v for o, v in zip(Ventana.origen, p)] for p in (desde, hasta)))
+    else:
+        x("mousemove", *desde, "mousedown", 1)
+        for n in range(1, 13):
+            x("mousemove", *(round(a + (b - a) * n / 12) for a, b in zip(desde, hasta)))
+        x("mouseup", 1)
+    sleep(0.4)
+
+
 def escribir(texto):
     manos_mac.escribir(texto) if MAC else x("type", "--delay", 12, texto)
     sleep(0.15)
@@ -284,6 +295,125 @@ def con_gaudi():
 
     caso("firma con GAUDI y guarda la identidad", flujo(gaudi.movil, buena))
     caso("no guarda la firma de otra persona", flujo(gaudi.ajeno, ajena))
+    comun.persona = de_la_tarjeta
+
+
+# --- Un aviso en varios lugares ---
+
+def con_repetidos():
+    from firma import comprobar, firmar, pdf_valido
+
+    # Con una página tamaño carta: el aviso empieza en (28, 668) y la barra va encima.
+    REPETIR, QUITAR, AVISO, ZOOM = (345, 684), (482, 684), (390, 765), (800 - 46) / 792
+    # En qué página, dentro del menú que se abre sobre la barra.
+    PAGINA = {1: (312, 581), 2: (406, 581), 3: (500, 581)}
+    TRES = comun.girado(0)
+
+    def firmar_abierto(origen):
+        clic(CONTINUAR, 1.5)
+        escribir(PIN)
+        tecla("Return")
+        pdf = firmado(origen)
+        sleep(1.5)
+        return pdf
+
+    def abrir(contenido):
+        origen = documento("contrato.pdf")
+        origen.write_bytes(contenido)
+        return origen
+
+    def otra_pagina():
+        origen = abrir(TRES)
+        with Ventana(origen):
+            foto("repetir-uno")
+            clic(REPETIR, 0.8)
+            foto("repetir-menu")
+            clic(PAGINA[3], 1)
+            foto("repetir-dos")
+            arrastrar(AVISO, (AVISO[0] + 100, AVISO[1] - 300))
+            foto("repetir-movido")
+            pdf = firmar_abierto(origen)
+            foto("repetir-firmado")
+        comprobar(TRES, pdf, ("--x", "28", "--y", "668", "--repetir", f"3,{28 + 100 / ZOOM},{668 - 300 / ZOOM}"))
+
+    def misma_pagina():
+        origen = documento("contrato.pdf")
+        with Ventana(origen):
+            clic(REPETIR, 0.8)  # Con una sola página no hay nada que elegir.
+            foto("repetir-misma-pagina")
+            pdf = firmar_abierto(origen)
+        comprobar(origen.read_bytes(), pdf, ("--x", "28", "--y", "668", "--repetir", "1,318,668"))
+
+    def quitar():
+        origen = abrir(TRES)
+        with Ventana(origen):
+            clic(REPETIR, 0.8)
+            clic(PAGINA[2], 1)
+            clic(REPETIR, 0.8)
+            clic(PAGINA[2], 1)
+            foto("repetir-tres")
+            # El tercero quedó a la derecha, y la barra con él.
+            clic((QUITAR[0] + 276, QUITAR[1]), 0.8)
+            clic(QUITAR, 0.8)
+            foto("repetir-quitado")
+            pdf = firmar_abierto(origen)
+        comprobar(TRES, pdf, ("--x", "28", "--y", "668"))
+
+    def con_zoom():
+        origen = abrir(TRES)
+        with Ventana(origen):
+            clic(REPETIR, 0.8)
+            clic(PAGINA[3], 1)
+            for _ in range(3):
+                clic((862, 30))
+            clic((67, 266), 0.8)  # La página 2 no tiene avisos: sigue elegido el de la 3.
+            foto("repetir-sin-aviso")
+            clic((1111, 465), 1)  # Franja: tiene que ir a la 3 y dejar el aviso a la vista.
+            foto("repetir-con-zoom")
+            pdf = firmar_abierto(origen)
+        comprobar(TRES, pdf, ("--x", "28", "--y", "668", "--repetir", "3,28,724,1,franja"))
+
+    def ya_firmado():
+        primera = firmar(pdf_de_prueba(con_hueco=False), "primera")[1]
+        origen = abrir(primera)
+        with Ventana(origen):
+            clic(REPETIR, 0.8)
+            foto("repetir-ya-firmado")
+            tecla("Escape")
+            pdf = firmar_abierto(origen)
+        pdf_valido(pdf, 2)
+
+    def gaudi_dos():
+        import gaudi
+
+        origen = abrir(TRES)
+        con_identidad()
+        with Ventana(origen):
+            clic(REPETIR, 0.8)
+            clic(PAGINA[3], 1)
+            clic(GAUDI, 0.8)
+            clic(YA_ME_CONECTE, 0.6)
+            clic(CONTINUAR, 1)
+            clic(ABAJO, 1.5)
+            copia = copia_para_gaudi(".pdf")
+            preparada = copia.read_bytes()
+            for pagina, cuantos in enumerate((1, 0, 1)):
+                hoja = gaudi.PdfFileReader(BytesIO(preparada)).find_page_for_modification(pagina)[0].get_object()
+                assert len(hoja["/Annots"] if "/Annots" in hoja else []) == cuantos, f"página {pagina + 1}"
+            autor = gaudi.movil
+            respuesta = gaudi.sellar(gaudi.con_evidencia(gaudi.firmar(preparada, autor), gaudi.evidencia(autor)))
+            copia.write_bytes(respuesta)
+            assert firmado(origen, "-firmado-gaudi") == respuesta
+            sleep(1.5)
+            foto("repetir-gaudi")
+
+    caso("una firma con el aviso en dos páginas", otra_pagina)
+    caso("dos avisos en la misma página", misma_pagina)
+    caso("quita los avisos de más", quitar)
+    caso("cambia el formato de un aviso que está en otra página", con_zoom)
+    caso("no repite el aviso en un PDF ya firmado", ya_firmado)
+    de_la_tarjeta = comun.persona
+    caso("dos avisos con GAUDI", gaudi_dos)
     comun.persona = de_la_tarjeta
 
 
@@ -525,6 +655,6 @@ def con_monitor():
     caso("Full HD al 200 %", probar("945x455"))
 
 
-for que in ({"mac": con_mac, "monitor": con_monitor, "inicio": con_inicio, "tarjeta": con_tarjeta, "gaudi": con_gaudi, "office": con_office, "acerca": con_acerca}[n] for n in sys.argv[1:]):
+for que in ({"mac": con_mac, "monitor": con_monitor, "inicio": con_inicio, "tarjeta": con_tarjeta, "gaudi": con_gaudi, "repetir": con_repetidos, "office": con_office, "acerca": con_acerca}[n] for n in sys.argv[1:]):
     que()
 terminar()

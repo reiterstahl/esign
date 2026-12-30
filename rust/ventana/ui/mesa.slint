@@ -1,6 +1,6 @@
 import { Tema } from "tema.slint";
 import { Pulsable } from "controles.slint";
-import { Estado, Pantalla } from "estado.slint";
+import { AvisoVista, Estado, Pantalla } from "estado.slint";
 
 component ListaDePaginas inherits Flickable {
     content-height: columna.preferred-height;
@@ -28,10 +28,10 @@ component ListaDePaginas inherits Flickable {
                         width: 70px; height: m.alto; background: white;
                         drop-shadow-offset-y: 1px; drop-shadow-blur: 3px; drop-shadow-color: #14211a4d;
                         Image { source: m.imagen; width: 100%; height: 100%; }
-                        if boton.actual && Estado.aviso-visible: Rectangle {
-                            property <float> razon: parent.width / Estado.pagina-ancho;
-                            x: Estado.aviso-x * self.razon; y: Estado.aviso-y * self.razon;
-                            width: Estado.aviso-ancho * self.razon; height: Estado.aviso-alto * self.razon;
+                        for marca in Estado.marcas: Rectangle {
+                            visible: marca.pagina == i;
+                            x: marca.x * parent.width; y: marca.y * parent.height;
+                            width: marca.ancho * parent.width; height: marca.alto * parent.height;
                             background: #1f5138;
                         }
                         if boton.actual: Rectangle {
@@ -58,13 +58,14 @@ export component Miniaturas inherits Rectangle {
 // Informa cuánto se movió el ratón desde que se apretó, aunque el aviso se mueva debajo.
 component Arrastre inherits TouchArea {
     in property <int> tipo;
+    in property <int> aviso;
     property <length> inicio-x;
     property <length> inicio-y;
     pointer-event(e) => {
         if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) {
             self.inicio-x = self.absolute-position.x + self.mouse-x;
             self.inicio-y = self.absolute-position.y + self.mouse-y;
-            Estado.tomar-aviso();
+            Estado.tomar-aviso(self.aviso);
         }
     }
     moved => {
@@ -75,11 +76,15 @@ component Arrastre inherits TouchArea {
 
 component Aviso-en-pagina inherits Rectangle {
     in property <bool> editable;
-    Image { source: Estado.imagen-aviso; width: 100%; height: 100%; }
+    in property <AvisoVista> aviso;
+    x: root.aviso.x; y: root.aviso.y; width: root.aviso.ancho; height: root.aviso.alto;
+    Image { source: root.aviso.imagen; width: 100%; height: 100%; }
     if root.editable: teclas := FocusScope {
         accessible-role: button;
-        accessible-label: "Aviso de firma. Arrastralo o usá las flechas para moverlo. Con Mayús y las flechas cambia de tamaño.";
+        accessible-label: (Estado.avisos-puestos > 1 ? "Aviso de firma \{root.aviso.numero + 1} de \{Estado.avisos-puestos}" : "Aviso de firma")
+            + ". Arrastralo o usá las flechas para moverlo. Con Mayús y las flechas cambia de tamaño.";
         focus-on-click: true;
+        changed has-focus => { if (self.has-focus && !root.aviso.elegido) { Estado.elegir-aviso(root.aviso.numero); } }
         key-pressed(e) => {
             if (e.text == Key.LeftArrow) { Estado.mover-aviso(-1, 0, e.modifiers.shift); return accept; }
             if (e.text == Key.RightArrow) { Estado.mover-aviso(1, 0, e.modifiers.shift); return accept; }
@@ -87,17 +92,117 @@ component Aviso-en-pagina inherits Rectangle {
             if (e.text == Key.DownArrow) { Estado.mover-aviso(0, 1, e.modifiers.shift); return accept; }
             reject
         }
-        Rectangle { x: -2px; y: -2px; width: root.width + 4px; height: root.height + 4px; border-width: 2px; border-color: white; }
-        Rectangle {
+        if !root.aviso.elegido: Rectangle {
+            x: -1px; y: -1px; width: root.width + 2px; height: root.height + 2px; border-width: 1px; border-color: #7c8a80;
+        }
+        if root.aviso.elegido: Rectangle {
+            x: -2px; y: -2px; width: root.width + 4px; height: root.height + 4px; border-width: 2px; border-color: white;
+        }
+        if root.aviso.elegido: Rectangle {
             x: -4px; y: -4px; width: root.width + 8px; height: root.height + 8px;
             border-width: teclas.has-focus ? 3px : 2px; border-color: teclas.has-focus ? Tema.foco : #1f5138;
         }
-        Arrastre { tipo: 0; mouse-cursor: move; }
-        Rectangle {
+        Arrastre { tipo: 0; aviso: root.aviso.numero; mouse-cursor: move; }
+        if root.aviso.elegido: Rectangle {
             x: root.width - 9px; y: root.height - 9px; width: 18px; height: 18px; border-radius: 5px; background: white;
             Rectangle { width: 14px; height: 14px; border-radius: 3px; background: #1f5138; }
         }
-        Arrastre { tipo: 1; mouse-cursor: nwse-resize; x: root.width - 16px; y: root.height - 16px; width: 32px; height: 32px; }
+        if root.aviso.elegido: Arrastre {
+            tipo: 1; aviso: root.aviso.numero; mouse-cursor: nwse-resize;
+            x: root.width - 16px; y: root.height - 16px; width: 32px; height: 32px;
+        }
+    }
+}
+
+// La página donde va el aviso repetido.
+component Destino inherits Pulsable {
+    in property <int> pagina;
+    in property <image> imagen;
+    in property <bool> lista;
+    in property <bool> a-la-vista;
+    property <bool> esta: root.pagina == Estado.pagina;
+    nombre: root.esta ? "En esta página, la \{root.pagina + 1}" : "En la página \{root.pagina + 1}";
+    border-radius: 8px; background: root.encima ? Tema.hundido : transparent;
+    init => { if (self.a-la-vista && !root.lista) { Estado.pide-miniatura(root.pagina); } }
+    changed a-la-vista => { if (self.a-la-vista && !root.lista) { Estado.pide-miniatura(root.pagina); } }
+    Rectangle {
+        x: 6px; y: 7px; width: 70px; height: 91px; background: white; border-width: 1px; border-color: Tema.linea; clip: true;
+        Image { source: root.imagen; width: 100%; height: 100%; image-fit: contain; }
+    }
+    Text {
+        y: 98px; width: 100%; height: 24px; text: root.esta ? "Esta, \{root.pagina + 1}" : root.pagina + 1;
+        color: Tema.texto; font-family: Tema.media; font-size: 13px; horizontal-alignment: center; vertical-alignment: center;
+    }
+}
+
+component Opcion-de-barra inherits Pulsable {
+    in property <string> texto;
+    in property <color> tinta: Tema.texto;
+    in property <string> trazo;
+    in property <bool> abierta;
+    nombre: root.texto; border-radius: 7px; opacity: root.activo ? 1 : 0.45;
+    background: root.encima || root.abierta ? Tema.hundido : transparent;
+    HorizontalLayout {
+        padding-left: root.trazo != "" ? 10px : 14px; padding-right: 14px; spacing: 8px;
+        if root.trazo != "": VerticalLayout {
+            alignment: center;
+            Path {
+                width: 18px; height: 18px; viewbox-width: 18; viewbox-height: 18; commands: root.trazo;
+                stroke: Tema.oscuro ? Tema.valido : Tema.accion; stroke-width: 2px; stroke-line-cap: round; stroke-line-join: round;
+            }
+        }
+        Text { text: root.texto; color: root.tinta; font-family: Tema.media; font-size: 14.5px; vertical-alignment: center; }
+    }
+}
+
+// Lo que se puede hacer con el aviso elegido. Flota encima de él.
+component Barra-del-aviso inherits Rectangle {
+    // Cuánto lugar hay arriba de la barra.
+    in property <length> arriba;
+    property <length> alto-del-menu: Estado.ya-firmado ? 104px : 48px + min(ceil(Estado.paginas / 3), 2.5) * 126px;
+    width: opciones.preferred-width; height: 46px; border-radius: 10px; border-width: 1px; border-color: Tema.borde;
+    background: Tema.panel; drop-shadow-offset-y: 4px; drop-shadow-blur: 14px; drop-shadow-color: #14211a38;
+    opciones := HorizontalLayout {
+        padding: 3px; spacing: 2px;
+        Opcion-de-barra {
+            texto: "Repetir el aviso"; trazo: "M12 5V3H2V10H4M6 7H16V15H6ZM11 9V13M9 11H13"; abierta: menu.is-open;
+            activo: !Estado.ocupado;
+            pulsado => {
+                if (Estado.paginas == 1 && !Estado.ya-firmado) { Estado.repetir-aviso(0); } else { menu.show(); }
+            }
+        }
+        if Estado.avisos-puestos > 1: Opcion-de-barra {
+            texto: "Quitar este"; tinta: Tema.error; activo: !Estado.ocupado; pulsado => { Estado.quitar-aviso(); }
+        }
+    }
+    menu := PopupWindow {
+        x: 0px; y: root.arriba > root.alto-del-menu + 12px ? -root.alto-del-menu - 8px : root.height + 8px;
+        width: 296px; height: root.alto-del-menu;
+        close-policy: close-on-click-outside;
+        Rectangle {
+            background: Tema.panel; border-radius: 12px; border-width: 1px; border-color: Tema.borde; clip: true;
+            if Estado.ya-firmado: VerticalLayout {
+                padding: 14px; padding-left: 16px; padding-right: 16px;
+                Text {
+                    text: "Este PDF ya tiene una firma. Podés agregar la tuya con un solo aviso: repetirlo haría que la firma anterior salga alterada.";
+                    color: Tema.texto; font-size: 14px; wrap: word-wrap; accessible-role: text; accessible-live-region: polite;
+                }
+            }
+            if !Estado.ya-firmado: Text {
+                x: 16px; y: 13px; text: "¿En qué página va el otro?"; color: Tema.texto; font-family: Tema.fuerte; font-size: 15px;
+                accessible-role: text;
+            }
+            if !Estado.ya-firmado: hojas := Flickable {
+                x: 12px; y: 42px; width: parent.width - 24px; height: parent.height - self.y - 2px;
+                content-width: self.width; content-height: ceil(Estado.paginas / 3) * 126px;
+                for m[i] in Estado.miniaturas: Destino {
+                    x: mod(i, 3) * 94px; y: floor(i / 3) * 126px; width: 82px; height: 122px;
+                    pagina: i; imagen: m.imagen; lista: m.lista;
+                    a-la-vista: self.y + hojas.content-y < hojas.height && self.y + self.height + hojas.content-y > 0px;
+                    pulsado => { Estado.repetir-aviso(i); menu.close(); }
+                }
+            }
+        }
     }
 }
 
@@ -114,15 +219,31 @@ export component Mesa inherits Rectangle {
     property <float> rueda;
     property <float> rueda-zoom;
     property <bool> en-espera;
-    property <int> pagina: Estado.pagina;
+    property <int> pagina-vista;
+    property <int> traido;
+    property <string> vista: "\{Estado.pagina} \{Estado.traer-aviso}";
     property <bool> al-final;
     changed width => { Estado.mesa-cambio(self.width, self.height); }
     changed height => { Estado.mesa-cambio(self.width, self.height); }
     init => { Estado.mesa-cambio(self.width, self.height); }
-    changed pagina => {
-        root.corrido-x = 0px;
-        root.corrido-y = root.al-final ? root.sobra-y : 0px;
-        root.al-final = false;
+    changed vista => {
+        if (root.pagina-vista != Estado.pagina) {
+            root.pagina-vista = Estado.pagina;
+            root.corrido-x = 0px;
+            root.corrido-y = root.al-final ? root.sobra-y : 0px;
+            root.al-final = false;
+        }
+        if (root.traido != Estado.traer-aviso) {
+            root.traido = Estado.traer-aviso;
+            // Con lugar para la barra que va encima.
+            root.correr(
+                root.acercar(root.corrido-x, (root.contenido-ancho - Estado.pagina-ancho) / 2 + Estado.aviso-elegido.x, Estado.aviso-elegido.ancho, root.width, 14px),
+                root.acercar(root.corrido-y, (root.contenido-alto - Estado.pagina-alto) / 2 + Estado.aviso-elegido.y, Estado.aviso-elegido.alto, root.height, 66px));
+        }
+    }
+    // Lo menos que hay que correr la página para que se vea ese tramo.
+    pure function acercar(corrido: length, inicio: length, largo: length, hay: length, aire: length) -> length {
+        return inicio - aire < corrido ? inicio - aire : inicio + largo + aire > corrido + hay ? inicio + largo + aire - hay : corrido;
     }
     function correr(x: length, y: length) {
         root.corrido-x = clamp(x, 0px, root.sobra-x);
@@ -195,11 +316,23 @@ export component Mesa inherits Rectangle {
                 source: Estado.imagen-pagina; width: 100%; height: 100%;
                 accessible-role: image; accessible-label: "Página del documento";
             }
-            if Estado.aviso-visible: Aviso-en-pagina {
-                x: Estado.aviso-x; y: Estado.aviso-y; width: Estado.aviso-ancho; height: Estado.aviso-alto;
-                editable: Estado.pantalla == Pantalla.editor;
+            if Estado.aviso-visible: Rectangle {
+                width: 100%; height: 100%;
+                for a in Estado.avisos: Aviso-en-pagina { aviso: a; editable: Estado.pantalla == Pantalla.editor; }
             }
         }
+    }
+    property <length> elegido-x: hoja.x + Estado.aviso-elegido.x;
+    property <length> elegido-y: hoja.y + Estado.aviso-elegido.y;
+    property <bool> elegido-a-la-vista: Estado.aviso-visible && Estado.hay-elegido
+        && root.elegido-x < root.width && root.elegido-x + Estado.aviso-elegido.ancho > 0px
+        && root.elegido-y < root.height && root.elegido-y + Estado.aviso-elegido.alto > 0px;
+    if Estado.pantalla == Pantalla.editor && root.elegido-a-la-vista: barra := Barra-del-aviso {
+        property <length> encima: root.elegido-y - self.height - 12px;
+        property <length> debajo: root.elegido-y + Estado.aviso-elegido.alto + 14px;
+        x: max(6px, min(root.elegido-x - 4px, root.width - self.width - 6px));
+        y: self.encima >= 6px ? self.encima : max(6px, min(self.debajo, root.height - self.height - 6px));
+        arriba: self.absolute-position.y;
     }
     // Hasta dónde llega la página, como en una barra de desplazamiento.
     if root.sobra-y > 1px: Rectangle {
