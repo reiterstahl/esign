@@ -107,8 +107,10 @@ jobs:
         run: |
           Set-DisplayResolution -Width 1920 -Height 1080 -Force
           .\windows\tienda.ps1 -Programa p -Salida "$pwd\prueba.msix" -Pruebas; .\windows\instalar-tienda.ps1 -Paquete "$pwd\prueba.msix"
-          # La persona de los contratos de muestra.
-          $autoridad = [IO.File]::ReadAllText("$pwd\pidi\tools\autoridad.py").Replace('ANDREA MUÑOZ VEGA', 'ANDREA MORALES VEGA')
+          # La persona de los contratos de muestra. Windows PowerShell lee este texto sin UTF-8 y la eñe le corta la cadena.
+          $antes = "ANDREA MU$([char]0xD1)OZ VEGA"; $autoridad = [IO.File]::ReadAllText("$pwd\pidi\tools\autoridad.py")
+          if (-not $autoridad.Contains($antes)) { throw 'La autoridad de prueba cambió de persona.' }
+          $autoridad = $autoridad.Replace($antes, 'ANDREA MORALES VEGA')
           [IO.File]::WriteAllText("$pwd\autoridad.py", $autoridad)
           # También hace de GAUDI: mira la carpeta donde eSign le deja las copias.
           $familia = (Get-AppxPackage (Get-Content tienda\identidad.json -Raw | ConvertFrom-Json).nombre).PackageFamilyName
