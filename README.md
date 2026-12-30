@@ -290,6 +290,20 @@ Los datos quedan en tu cuenta: `%LOCALAPPDATA%\eSign` en Windows y `~/Library/Ap
 
 </details>
 
+## Para leer PDF: Pidi
+
+[**Pidi**](https://pidi.centeran.com/es/) es un lector de PDF sencillo y liviano para Windows, hecho por el mismo autor. También es software libre.
+
+| Si querés… | Usá |
+|---|---|
+| Leer, buscar, copiar o imprimir un PDF | **Pidi** |
+| Ver quién firmó un PDF y si cambió después de la firma | **Pidi** |
+| Firmar un PDF de vez en cuando, mientras lo leés | **Pidi**, con su complemento optativo de firma, que usa el motor de eSign |
+| Firmar varios PDF juntos, repetir el aviso en varios lugares o firmar documentos de Office | **eSign** |
+| Firmar en Mac | **eSign** |
+
+Son programas independientes: ninguno necesita al otro ni lo instala. [Sitio de Pidi](https://pidi.centeran.com/es/) · [Código en GitHub](https://github.com/reiterstahl/pidi/blob/main/README.es.md)
+
 ## Desarrollo
 
 ### Arquitectura

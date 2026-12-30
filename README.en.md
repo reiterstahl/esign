@@ -293,6 +293,20 @@ The data stays in your account: `%LOCALAPPDATA%\eSign` on Windows and `~/Library
 
 </details>
 
+## For reading PDFs: Pidi
+
+[**Pidi**](https://pidi.centeran.com/) is a simple, lightweight PDF reader for Windows by the same author. It is also free software, and its interface is available in English.
+
+| If you want to… | Use |
+|---|---|
+| Read, search, copy from or print a PDF | **Pidi** |
+| See who signed a PDF and whether it changed after signing | **Pidi** |
+| Sign a PDF now and then, while reading it | **Pidi**, with its optional signing add-on, which uses eSign's engine |
+| Sign several PDFs at once, repeat the stamp in several places, or sign Office documents | **eSign** |
+| Sign on a Mac | **eSign** |
+
+They are independent programs: neither one needs or installs the other. [Pidi website](https://pidi.centeran.com/) · [Code on GitHub](https://github.com/reiterstahl/pidi)
+
 ## Development
 
 ### Architecture
