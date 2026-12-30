@@ -7,6 +7,8 @@
   </picture>
 </h1>
 
+**Español** · [English](README.en.md)
+
 **Firmá PDFs y documentos de Office con la firma digital de Costa Rica, con tu tarjeta o desde el teléfono con GAUDI. Para Windows y Mac.**
 
 [![Versión](https://img.shields.io/github/v/release/reiterstahl/esign?style=flat-square&label=versi%C3%B3n&color=1f5138)](https://github.com/reiterstahl/esign/releases/latest) [![Compilación](https://img.shields.io/github/actions/workflow/status/reiterstahl/esign/paquete-windows.yml?branch=main&style=flat-square&label=compilaci%C3%B3n)](https://github.com/reiterstahl/esign/actions/workflows/paquete-windows.yml) ![Windows 10 y 11 de 64 bits](https://img.shields.io/badge/Windows-10%20y%2011%20%C2%B7%2064%20bits-0078D4?style=flat-square) ![macOS 15 o posterior con chip de Apple](https://img.shields.io/badge/macOS-15%2B%20%C2%B7%20chip%20de%20Apple-555555?style=flat-square) ![Firma PAdES B-LTA](https://img.shields.io/badge/firma-PAdES%20B--LTA-F2541B?style=flat-square) [![Licencia GPL 3.0](https://img.shields.io/badge/licencia-GPL%203.0-A42E2B?style=flat-square)](LICENSE)
@@ -124,11 +126,12 @@ En **Acerca de eSign** (el botón ⓘ de la barra), eSign consulta si hay una ve
 
 ### Si Microsoft Defender marca eSign
 
-En algunos equipos, Microsoft Defender marcó eSign 1.3.1 como `Trojan:Win32/Bearfoos.A!ml` y lo puso en cuarentena. **Es un falso positivo.** El `!ml` indica que lo marcó un modelo automático, no que encontró código malicioso. Le pasa a muchos programas libres sin firma de código, y cada versión nueva llega sin historial en Microsoft.
+Microsoft Defender marcó eSign 1.3.1 como `Trojan:Win32/Bearfoos.A!ml` en algunos equipos, y una compilación de prueba de la 2.2.0 como `Trojan:Win32/Wacatac.B!ml`. **Son falsos positivos.** El `!ml` indica que lo marcó un modelo automático, no que encontró código malicioso. Le pasa a muchos programas libres sin firma de código, y cada versión nueva llega sin historial en Microsoft.
 
-- El archivo bloqueado era exactamente el que compila GitHub Actions desde el código de este repositorio, que podés revisar completo.
-- Se reportó a Microsoft como falso positivo.
+- Los archivos bloqueados eran exactamente los que compila GitHub Actions desde el código de este repositorio, que podés revisar completo.
+- Se reportaron a Microsoft como falsos positivos.
 - Desde la **2.0.0**, eSign para Windows es un programa nativo escrito en Rust y ya no usa PyInstaller, el empaquetador que comparten muchos programas marcados por error.
+- Desde la **2.2.0**, el instalador y `eSign.exe` traen todos sus datos: qué son, de quién y qué versión. Los ves en **Propiedades › Detalles**.
 
 Si te pasa:
 
