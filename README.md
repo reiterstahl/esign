@@ -24,7 +24,7 @@
 - ⚡ **Abre en 0,2 segundos.** En Windows es un programa nativo, [casi 9 veces más rápido al abrir](#más-rápida-desde-la-20) que la versión anterior.
 - 💳 **Firma con tarjeta.** Detecta el lector y el certificado de firma. Solo tenés que ingresar el PIN.
 - 📱 **Firma con GAUDI.** Prepara la copia, abre el Agente GAUDI y comprueba el archivo cuando aprobás en el teléfono.
-- 🎨 **Aviso visible a tu gusto.** Hay doce diseños vectoriales en tres formatos, o podés usar la imagen de tu firma manuscrita. Los arrastrás y estirás sobre la página.
+- 🎨 **Aviso visible a tu gusto.** Hay doce diseños vectoriales en tres formatos, o podés usar la imagen de tu firma manuscrita. Los arrastrás y estirás sobre la página, y podés repetirlos en otras con la misma firma.
 - 🕒 **Validez en el tiempo.** Al firmar con tarjeta, el PDF guarda los sellos de tiempo del SINPE y los datos para verificar la firma años después.
 - 📄 **El original no se toca.** eSign siempre guarda una copia nueva y nunca reemplaza un archivo existente.
 - 🖱️ **Desde el Explorador.** En Windows, hacé clic derecho en uno o varios PDF y elegí **Firmar con eSign**.
@@ -97,6 +97,12 @@ Los formatos son **estándar**, **franja** y **cuadro**. Al estirar el aviso des
 **Exportar una muestra** guarda una copia sin firmar, con el aviso marcado como «Vista previa», para revisar cómo queda.
 
 Desde eSign 1.0.2, un complemento de aviso personal aparece en **Elegí tu aviso** si su archivo `aviso-personal.json` está en `%LOCALAPPDATA%\eSign`. Las actualizaciones de eSign conservan ese archivo.
+
+### El aviso en varios lugares
+
+Si te piden la firma visible en más de una página, elegí el aviso, tocá **Repetir el aviso** y decí en qué página va el otro. Cada uno se mueve y se estira por su cuenta, y **Quitar este** saca el que sobra. Funciona con tarjeta y con GAUDI.
+
+La firma sigue siendo **una sola** y protege el documento completo: el PIN se pone una vez y el validador muestra una firma. El primer aviso es el recuadro de la firma, y los demás se dibujan en las páginas antes de firmar. Por eso no se puede repetir en un PDF que ya tiene una firma: la anterior saldría alterada.
 
 ## Instalación
 

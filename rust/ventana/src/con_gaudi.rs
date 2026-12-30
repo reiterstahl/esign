@@ -8,7 +8,6 @@ use crate::guardado::{TIPOS, guardar_persona};
 use crate::interfaz::{Dialogo, Pantalla};
 use crate::mundo;
 use esign_motor::gaudi::{self, Pedido, Respuesta};
-use esign_motor::pagina::Recuadro;
 use esign_motor::persona::Persona;
 use esign_motor::sistema::{self, Copia};
 use esign_motor::{R, ahora, falla};
@@ -240,7 +239,7 @@ impl App {
     }
 
     fn enviar(&mut self, archivo: usize, aviso: crate::app::AvisoElegido) {
-        let (Some(persona), Some(diseno)) = (self.persona.clone(), self.diseno(&aviso)) else { return };
+        let (Some(persona), Some(estilo)) = (self.persona.clone(), self.estilo_de(&aviso)) else { return };
         self.ocupar(None);
         self.firmando("Preparando el PDF para GAUDI", &PASOS, 0);
         let origen = self.archivos[archivo].ruta.clone();
@@ -252,11 +251,9 @@ impl App {
                 if <[u8; 32]>::from(Sha256::digest(&original)) != aviso.huella {
                     return falla("El PDF cambió desde que elegiste el aviso. Abrilo de nuevo y revisá la posición.");
                 }
-                let (ancho, alto) = aviso.lugar.medidas();
                 let pedido = Pedido {
-                    pagina: aviso.pagina,
-                    recuadro: Recuadro { x: aviso.lugar.x, y: aviso.lugar.y, ancho, alto },
-                    diseno: &diseno,
+                    sitios: &aviso.sitios(),
+                    estilo: &estilo,
                     persona: &persona,
                     sin_etiquetas,
                     instante: ahora(),

@@ -27,7 +27,7 @@ from comun import (
     AHORA, RAIZ_REPO, SALIDA, T, Autoridad, caso, certificado, con_anotacion, con_formulario, con_metadatos, emisora, girado,
     guardar_pdf, modo, muestras, otra_raiz, pdf_de_prueba, politica, qpdf, raiz, responder, sellador, terminar, ver,
 )
-from aviso_pdf import ZONA, Diseno, Recuadro
+from aviso_pdf import ZONA, Diseno, Recuadro, exportar_aviso, huella_documento
 import firma_movil
 from firma_movil import FirmaMovilPendiente, IdentidadMovil, SesionMovil, preparar_para_gaudi, verificar_respuesta_gaudi
 from firmar_pdf import _tabla_con_huecos
@@ -178,6 +178,43 @@ def preparar_todos():
                     compatibilidad_acrobat=c[6]).contenido
             comprobar_copia(c[1], (T / f"copia-{i}.pdf").read_bytes(), python, c[2], c[6])
         caso(f"prepara: {c[0]}", probar)
+
+
+def repetidos():
+    """El aviso en varios lugares: cada página tiene que quedar como si Python los hubiera dibujado uno por uno."""
+    for nombre, contenido, sitios in (
+            ("en otra página", girado(0), [(0, "estandar", 36, 36, 1), (2, "estandar", 200, 500, 1)]),
+            ("en la misma página", pdf_de_prueba(con_hueco=False), [(0, "estandar", 36, 36, 1), (0, "estandar", 36, 300, 1)]),
+            ("con otros formatos", girado(90), [(1, "franja", 70, 110, 0.8), (1, "cuadro", 300, 300, 1), (0, "cuadro", 60, 60, 1.5)]),
+            ("en un PDF accesible", etiquetado(), [(0, "estandar", 36, 36, 1), (0, "franja", 36, 600, 1)])):
+        def probar():
+            (T / "original-r.pdf").write_bytes(contenido)
+            medidos = []
+            for pagina, formato, x, y, escala in sitios:
+                with pdfium.PdfDocument(contenido) as doc:
+                    medidos.append((pagina, formato, Recuadro.ubicar(formato, x, y, escala, doc[pagina].get_size())))
+            lugares = [dict(pagina=p, formato=f, x=r.x, y=r.y, ancho=r.ancho, alto=r.alto) for p, f, r in medidos]
+            pedido = dict(quien(YO), original=T / "original-r.pdf", preparado=T / "copia-r.pdf", estilo="roseta", **lugares[0],
+                          otros=lugares[1:], sin_etiquetas=False, instante=int(INSTANTE.timestamp()))
+            respuesta, = motor([pedido])
+            assert "lista" in respuesta, respuesta
+            copia, esperado = (T / "copia-r.pdf").read_bytes(), contenido
+            datos = firma_movil.DatosAviso(YO.nombre, YO.identificacion, YO.tipo, huella_documento(contenido), solicitud=INSTANTE)
+            for pagina, formato, recuadro in medidos:
+                (T / "esperado-r.pdf").unlink(missing_ok=True)
+                exportar_aviso(esperado, T / "esperado-r.pdf", pagina, recuadro, Diseno("roseta", formato), datos)
+                esperado = (T / "esperado-r.pdf").read_bytes()
+            lector = PdfFileReader(BytesIO(copia))
+            assert lector.xrefs.total_revisions == 1 and not _tabla_con_huecos(lector)
+            for i in range(int(lector.root["/Pages"]["/Count"])):
+                histograma = ImageChops.difference(ver(esperado, i), ver(copia, i)).convert("L").histogram()
+                assert sum(histograma[40:]) / sum(histograma) <= 0.002, f"la página {i + 1} no quedó como en Python"
+                hoja = lector.find_page_for_modification(i)[0].get_object()
+                enlaces = sum(a.get_object()["/Subtype"] == "/Link" for a in hoja.get("/Annots", []))
+                assert enlaces == sum(p == i for p, *_ in medidos), f"página {i + 1}: {enlaces} enlaces"
+            firmada = sellar(con_evidencia(firmar(copia), evidencia()))
+            assert firmada.startswith(copia)
+        caso(f"repite el aviso {nombre}", probar)
 
 
 # --- La respuesta de GAUDI ---
@@ -444,6 +481,7 @@ def verificar_todos():
 
 def principal():
     preparar_todos()
+    repetidos()
     for nombre, contenido, texto in (("PDF ya firmado", None, "ya tiene una firma"),
                                      ("PDF certificado", certificado(pdf_de_prueba(con_hueco=False), 2), "")):
         def rechazar():

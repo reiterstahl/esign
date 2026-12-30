@@ -1,13 +1,13 @@
 import { Tema } from "tema.slint";
 import { Ayuda, Boton, Enlace, Escritura, Etiqueta, Icono, Lista, Pulsable } from "controles.slint";
-import { Dialogo, Estado, Pantalla, Miniatura, Muestra, PasoDeFirma, Resultado, VistaFirma } from "estado.slint";
+import { AvisoVista, Dialogo, Estado, Marca, Pantalla, Miniatura, Muestra, PasoDeFirma, Resultado, VistaFirma } from "estado.slint";
 import { Inicio } from "inicio.slint";
 import { Mesa, Miniaturas } from "mesa.slint";
 import { Editor } from "panel.slint";
 import { Avance, Con-gaudi, Con-tarjeta } from "firma.slint";
 import { Acceso-gaudi, Acerca, Mi-firma, Office, Red-local, Requisitos } from "dialogos.slint";
 
-export { Tema, Dialogo, Escritura, Estado, Pantalla, Miniatura, Muestra, PasoDeFirma, Resultado, VistaFirma }
+export { AvisoVista, Marca, Tema, Dialogo, Escritura, Estado, Pantalla, Miniatura, Muestra, PasoDeFirma, Resultado, VistaFirma }
 
 component Barra inherits Rectangle {
     property <bool> con-documento: Estado.pantalla != Pantalla.inicio && Estado.pantalla != Pantalla.lote-listo;

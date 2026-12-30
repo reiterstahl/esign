@@ -9,16 +9,16 @@ use crate::formularios::{self, nombre_libre};
 use crate::dibujante::{Dibujante, Lugar};
 use crate::instancia;
 use crate::guardado::{Preferencias, TIPOS, cargar_persona};
-use crate::interfaz::{Dialogo, Escritura, Estado, Miniatura, Muestra, Pantalla, PasoDeFirma, Resultado, Tema, Ventana};
-use crate::lugar::{self, Lugares, ajustar, siguiente_zoom};
+use crate::interfaz::{AvisoVista, Dialogo, Escritura, Estado, Marca, Miniatura, Muestra, Pantalla, PasoDeFirma, Resultado, Tema, Ventana};
+use crate::lugar::{self, Lugares, Puesto, ajustar, nombrar_paginas, siguiente_zoom};
 use crate::mi_firma::{self, Edicion};
 use crate::{mundo, pantalla};
 use crate::pdfium::Mapa;
 use crate::recientes::{self, Recientes};
 use esign_motor::aviso::{AvisoPersonal, Datos, Diseno, Estilo, FirmaPropia, Formato, Momento, dibujar};
-use esign_motor::pagina::Recuadro;
+use esign_motor::pagina::Sitio;
 use esign_motor::persona::Persona;
-use esign_motor::{ahora, gaudi, sistema};
+use esign_motor::{ahora, firmar, gaudi, sistema};
 use sha2::{Digest, Sha256};
 use slint::winit_030::{EventResult, WinitWindowAccessor, winit::{event::WindowEvent, window::Theme}};
 use slint::{ComponentHandle, Global, Image, Model, ModelRc, Rgb8Pixel, Rgba8Pixel, SharedPixelBuffer, SharedString, VecModel};
@@ -90,8 +90,7 @@ pub fn en_la_ventana(f: impl FnOnce(&mut App) + Send + 'static) {
 /// El aviso de un documento, tal como se va a firmar.
 #[derive(Clone, Debug, PartialEq)]
 pub struct AvisoElegido {
-    pub pagina: usize,
-    pub lugar: lugar::Lugar,
+    puestos: Vec<Puesto>,
     pub huella: [u8; 32],
     pub mostrar_razon: bool,
     razon: usize,
@@ -102,6 +101,10 @@ pub struct AvisoElegido {
 impl AvisoElegido {
     pub fn razon(&self) -> Option<&'static str> {
         (self.razon > 0).then(|| RAZONES[self.razon])
+    }
+
+    pub fn sitios(&self) -> Vec<Sitio> {
+        self.puestos.iter().map(|p| p.sitio()).collect()
     }
 }
 
@@ -144,11 +147,21 @@ pub struct Documento {
     pub archivo: usize,
     pub medidas: Vec<(f64, f64)>,
     pub huella: [u8; 32],
+    /// Ya trae una firma: el aviso no se puede repetir.
+    firmado: bool,
+}
+
+/// La imagen de un aviso y con qué se pidió.
+#[derive(Clone, Default)]
+struct Dibujado {
+    clave: String,
+    imagen: Image,
 }
 
 struct Abierto {
     medidas: Vec<(f64, f64)>,
     huella: [u8; 32],
+    firmado: bool,
     etiquetado: bool,
 }
 
@@ -232,9 +245,15 @@ pub struct App {
 
     pub muestras: Rc<VecModel<Muestra>>,
     miniaturas: Rc<VecModel<Miniatura>>,
+    /// Los avisos de la página que se mira, y dónde está cada uno en las miniaturas.
+    avisos: Rc<VecModel<AvisoVista>>,
+    marcas: Rc<VecModel<Marca>>,
+    /// Sube cada vez que hay que traer a la vista el aviso elegido.
+    traer: i32,
     // Qué se pidió la última vez, para no dibujar dos veces lo mismo.
     pagina_pedida: String,
-    aviso_pedido: String,
+    /// Uno por cada aviso puesto, en el mismo orden.
+    dibujados: Vec<Dibujado>,
     pub muestras_pedidas: String,
 }
 
@@ -255,6 +274,20 @@ pub fn imagen(m: &Mapa) -> Image {
 /// Los píxeles enteros que ocupa una medida, igual que en `pdfium.rs`.
 fn pixeles(puntos: f64, escala: f64) -> f64 {
     (puntos * escala).ceil().max(1.0)
+}
+
+/// Cambia solo las filas distintas: así la interfaz no vuelve a crear un aviso mientras se arrastra.
+fn actualizar<T: Clone + PartialEq + 'static>(modelo: &VecModel<T>, filas: Vec<T>) {
+    while modelo.row_count() > filas.len() {
+        modelo.remove(modelo.row_count() - 1);
+    }
+    for (i, fila) in filas.into_iter().enumerate() {
+        match modelo.row_data(i) {
+            Some(actual) if actual == fila => {}
+            Some(_) => modelo.set_row_data(i, fila),
+            None => modelo.push(fila),
+        }
+    }
 }
 
 impl App {
@@ -290,15 +323,14 @@ impl App {
         }
     }
 
-    pub fn diseno(&self, a: &AvisoElegido) -> Option<Diseno> {
-        Some(Diseno { estilo: self.estilo(&a.estilo, a.claro)?, formato: a.lugar.formato })
+    pub fn estilo_de(&self, a: &AvisoElegido) -> Option<Estilo> {
+        self.estilo(&a.estilo, a.claro)
     }
 
     pub fn aviso_actual(&mut self) -> Option<AvisoElegido> {
         let (medidas, d) = (self.medidas()?, self.documento.as_ref()?);
         Some(AvisoElegido {
-            pagina: self.pagina,
-            lugar: self.lugares.en(self.pagina, medidas),
+            puestos: self.lugares.puestos(self.pagina, medidas),
             huella: d.huella,
             mostrar_razon: self.mostrar_razon,
             razon: self.razon,
@@ -371,7 +403,7 @@ impl App {
             let fondo = if self.preferencias.claro { "Usar fondo oscuro" } else { "Usar fondo claro" };
             e.set_cambiar_fondo(if self.preferencias.estilo == "personalizado" { fondo } else { "" }.into());
             e.set_tiene_firma(self.firma.is_some());
-            e.set_formato(FORMATOS.iter().position(|f| *f == self.lugares.formato).unwrap_or(0) as i32);
+            e.set_formato(FORMATOS.iter().position(|f| *f == self.lugares.formato()).unwrap_or(0) as i32);
             e.set_modo(self.preferencias.gaudi.into());
             e.set_razon(self.razon as i32);
             e.set_mostrar_razon(self.mostrar_razon);
@@ -400,10 +432,40 @@ impl App {
         if let (Some(d), Some((ancho, alto))) = (&self.documento, medidas) {
             let nombre: SharedString = self.archivos[d.archivo].nombre.as_str().into();
             let (paginas, escala) = (d.medidas.len(), self.zoom * densidad);
-            let lugar = self.lugares.en(self.pagina, (ancho, alto));
-            let escala_aviso = lugar.escala * escala;
-            let (a, b) = lugar.formato.medidas();
+            let puestos = self.lugares.puestos(self.pagina, (ancho, alto));
             let logico = |n: f64| (n / densidad) as f32;
+            let marca = |p: &Puesto| {
+                let (l, (a, b), (ancho, alto)) = (p.lugar, p.lugar.medidas(), d.medidas[p.pagina]);
+                let [x, y, ancho, alto] = [l.x / ancho, l.y / alto, a / ancho, b / alto].map(|n| n as f32);
+                Marca { pagina: p.pagina as i32, x, y, ancho, alto }
+            };
+            actualizar(&self.marcas, if self.firmada { Vec::new() } else { puestos.iter().map(marca).collect() });
+            let resumen = match puestos.len() {
+                0 | 1 => String::new(),
+                n => format!("Una firma, {n} avisos en {}.", nombrar_paginas(&puestos)),
+            };
+            let firmado = d.firmado;
+            self.dibujados.resize_with(puestos.len(), Default::default);
+            let actual = self.pagina;
+            for (i, p) in puestos.iter().enumerate().filter(|(_, p)| p.pagina == actual) {
+                self.pedir_aviso_puesto(i, p.lugar.formato, p.lugar.escala * escala);
+            }
+            let elegido = self.lugares.elegido();
+            let vista = |(i, p): (usize, &Puesto)| {
+                let (l, (a, b)) = (p.lugar, p.lugar.formato.medidas());
+                AvisoVista {
+                    numero: i as i32,
+                    x: logico((l.x * escala).round()),
+                    y: logico((l.y * escala).round()),
+                    ancho: logico(pixeles(a, l.escala * escala)),
+                    alto: logico(pixeles(b, l.escala * escala)),
+                    imagen: self.dibujados[i].imagen.clone(),
+                    elegido: i == elegido,
+                }
+            };
+            let vistas: Vec<_> = puestos.iter().enumerate().filter(|(_, p)| p.pagina == actual).map(vista).collect();
+            let elegido = vistas.iter().find(|a| a.elegido).cloned();
+            actualizar(&self.avisos, vistas);
             self.ver(|_, e| {
                 e.set_documento(nombre);
                 e.set_pagina(self.pagina as i32);
@@ -411,13 +473,14 @@ impl App {
                 e.set_zoom((self.zoom * 100.0).round() as i32);
                 e.set_pagina_ancho(logico(pixeles(ancho, escala)));
                 e.set_pagina_alto(logico(pixeles(alto, escala)));
-                e.set_aviso_x(logico((lugar.x * escala).round()));
-                e.set_aviso_y(logico((lugar.y * escala).round()));
-                e.set_aviso_ancho(logico(pixeles(a, escala_aviso)));
-                e.set_aviso_alto(logico(pixeles(b, escala_aviso)));
+                e.set_hay_elegido(elegido.is_some());
+                e.set_aviso_elegido(elegido.unwrap_or_default());
+                e.set_avisos_puestos(puestos.len() as i32);
+                e.set_resumen_avisos(resumen.into());
+                e.set_ya_firmado(firmado);
+                e.set_traer_aviso(self.traer);
             });
             self.pedir_pagina(escala);
-            self.pedir_aviso_de_la_pagina(escala_aviso);
         } else {
             self.ver(|_, e| e.set_documento(SharedString::new()));
         }
@@ -469,20 +532,26 @@ impl App {
         format!("{:?}|{}|{:?}|{}", self.persona_visible(), self.preferencias.gaudi, huella, ahora() / 60)
     }
 
-    fn pedir_aviso_de_la_pagina(&mut self, escala: f64) {
+    fn pedir_aviso_puesto(&mut self, i: usize, formato: Formato, escala: f64) {
         let p = &self.preferencias;
-        let formato = self.lugares.formato;
         let clave = format!(
             "{}|{formato:?}|{}|{}|{}|{escala:.4}|{}",
             p.estilo, p.claro, self.razon, self.mostrar_razon, self.clave_del_aviso()
         );
         let Some(estilo) = self.estilo(&p.estilo, p.claro) else { return };
-        if self.firmada || clave == self.aviso_pedido {
+        if self.firmada || clave == self.dibujados[i].clave {
             return;
         }
-        self.aviso_pedido = clave;
-        self.pedir_aviso(Lugar::Aviso, Diseno { estilo, formato }, self.datos_de_muestra(), escala.min(12.0), |app, i| {
-            app.ver(|_, e| e.set_imagen_aviso(i));
+        self.dibujados[i].clave.clone_from(&clave);
+        let datos = self.datos_de_muestra();
+        self.pedir_aviso(Lugar::Aviso(i), Diseno { estilo, formato }, datos, escala.min(12.0), move |app, imagen| {
+            for (n, d) in app.dibujados.iter_mut().enumerate().filter(|(_, d)| d.clave == clave) {
+                d.imagen = imagen.clone();
+                let fila = app.avisos.iter().position(|a| a.numero == n as i32);
+                if let Some((fila, a)) = fila.and_then(|f| Some((f, app.avisos.row_data(f)?))) {
+                    app.avisos.set_row_data(fila, AvisoVista { imagen: imagen.clone(), ..a });
+                }
+            }
         });
     }
 
@@ -501,7 +570,7 @@ impl App {
             datos.razon.clear();
             let Some(estilo) = self.estilo(estilo_inicio, self.preferencias.claro) else { return };
             let diseno = Diseno { estilo, formato: Formato::Estandar };
-            self.pedir_aviso(Lugar::Aviso, diseno, datos, 1.2 * densidad, |app, i| {
+            self.pedir_aviso(Lugar::Aviso(0), diseno, datos, 1.2 * densidad, |app, i| {
                 app.ver(|_, e| e.set_aviso_inicio(i));
             });
             return;
@@ -657,9 +726,10 @@ impl App {
             let resultado = pdfium.as_ref().map_err(Clone::clone).and_then(|pdfium| {
                 let contenido = std::fs::read(&ruta).map_err(|_| "No se pudo leer el archivo.".to_string())?;
                 let huella = Sha256::digest(&contenido).into();
+                let firmado = firmar::parece_firmado(&contenido);
                 let nuevo = pdfium.abrir(contenido)?;
                 let medidas = (0..nuevo.paginas()).map(|n| nuevo.medidas(n)).collect::<Result<_, _>>()?;
-                let datos = Abierto { medidas, huella, etiquetado: nuevo.etiquetado() };
+                let datos = Abierto { medidas, huella, firmado, etiquetado: nuevo.etiquetado() };
                 *abierto = Some(nuevo);
                 Ok(datos)
             });
@@ -698,13 +768,14 @@ impl App {
         );
         self.archivos[archivo].etiquetado = a.etiquetado;
         let paginas = a.medidas.len();
-        self.documento = Some(Documento { archivo, medidas: a.medidas, huella: a.huella });
         (self.pagina, self.lugares, self.firmada) = (0, Lugares::default(), false);
-        if let Some(b) = self.archivos[archivo].borrador.take() {
+        if let Some(mut b) = self.archivos[archivo].borrador.take() {
+            b.lugares.acomodar(&a.medidas);
             self.pagina = b.pagina.min(paginas - 1);
             (self.lugares, self.razon, self.mostrar_razon) = (b.lugares, b.razon, b.mostrar_razon);
             (self.preferencias.estilo, self.preferencias.claro) = (b.estilo, b.claro);
         }
+        self.documento = Some(Documento { archivo, medidas: a.medidas, huella: a.huella, firmado: a.firmado });
         self.pagina_nueva();
         self.ajustar_zoom();
         let error = std::mem::take(&mut self.error);
@@ -885,23 +956,26 @@ impl App {
             return;
         };
         self.guardar_borrador();
+        let puestos = self.medidas().map(|m| self.lugares.puestos(self.pagina, m)).unwrap_or_default();
         self.ir(Pantalla::Pasos);
         self.pasos_titulo = "Tu copia está firmada".into();
-        self.pasos_hechos = [
-            ("Firma digital", nombre),
-            (sello, hora),
-            ("Datos de validación", "Guardados dentro del PDF."),
-        ]
-        .map(|(nombre, detalle)| PasoDeFirma { nombre: nombre.into(), detalle: detalle.into(), situacion: 0 })
-        .to_vec();
+        let hecho = |nombre: &str, detalle: &str| PasoDeFirma { nombre: nombre.into(), detalle: detalle.into(), situacion: 0 };
+        self.pasos_hechos =
+            vec![hecho("Firma digital", nombre), hecho(sello, hora), hecho("Datos de validación", "Guardados dentro del PDF.")];
+        if puestos.len() > 1 {
+            let paso = hecho(&format!("{} avisos", puestos.len()), &format!("En {}.", nombrar_paginas(&puestos)));
+            self.pasos_hechos.insert(1, paso);
+        }
         (self.pie, self.nota_pasos, self.copia) = (3, nota, Some(ruta.clone()));
         self.mostrar();
-        self.abrir_archivo(ruta, |app, resultado| {
+        self.abrir_archivo(ruta, move |app, resultado| {
             // La copia ya está guardada. Si no se puede mostrar, queda a la vista la página de antes.
             if resultado.is_ok() && app.pie == 3 {
                 app.firmada = true;
                 app.pagina_pedida.clear();
-                app.pedir_miniatura(app.pagina);
+                let mut paginas: Vec<usize> = puestos.iter().map(|p| p.pagina).collect();
+                paginas.dedup();
+                paginas.into_iter().for_each(|p| app.pedir_miniatura(p));
                 app.mostrar();
             }
         });
@@ -998,6 +1072,7 @@ impl App {
         let nueva = i.clamp(0, d.medidas.len() as i32 - 1) as usize;
         if nueva != self.pagina {
             self.pagina = nueva;
+            self.lugares.llegar(nueva);
             if self.ajustado {
                 self.ajustar_zoom();
             }
@@ -1020,7 +1095,7 @@ impl App {
 
     fn con_teclado(&mut self, x: i32, y: i32, tamano: bool) {
         let Some(medidas) = self.medidas() else { return };
-        let l = self.lugares.en(self.pagina, medidas);
+        let Some(l) = self.lugares.en(self.pagina, medidas) else { return };
         if tamano {
             self.lugares.agrandar(self.pagina, medidas, f64::from(x + y) * 0.04);
         } else {
@@ -1029,9 +1104,56 @@ impl App {
         self.mostrar();
     }
 
+    fn elegir_aviso(&mut self, i: usize) {
+        self.lugares.elegir(i);
+        self.mostrar();
+    }
+
+    /// Pone otro aviso de la misma firma en una página.
+    fn repetir_aviso(&mut self, destino: usize) {
+        let Some(d) = &self.documento else { return };
+        let (Some(aca), Some(alla)) = (d.medidas.get(self.pagina), d.medidas.get(destino)) else { return };
+        let origen = self.lugares.elegido();
+        if self.ocupado || d.firmado || !self.lugares.repetir(self.pagina, *aca, destino, *alla) {
+            return;
+        }
+        // Es igual al otro: así se ve desde el primer momento.
+        self.dibujados.extend(self.dibujados.get(origen).cloned());
+        self.traer_aviso(destino);
+    }
+
+    fn quitar_aviso(&mut self) {
+        let i = self.lugares.elegido();
+        if !self.ocupado
+            && let Some(pagina) = self.lugares.quitar()
+        {
+            self.dibujados.remove(i);
+            // Los que siguen cambiaron de número, y con eso de pedido.
+            self.dibujados[i..].iter_mut().for_each(|d| d.clave.clear());
+            self.traer_aviso(pagina);
+        }
+    }
+
+    /// Lleva a la página del aviso elegido y lo deja a la vista.
+    fn traer_aviso(&mut self, pagina: usize) {
+        self.traer += 1;
+        if pagina == self.pagina { self.mostrar() } else { self.ir_a_pagina(pagina as i32) }
+    }
+
+    fn elegir_formato(&mut self, formato: Formato) {
+        // Se cambia el aviso elegido, así que tiene que verse.
+        if let Some(pagina) = self.lugares.pagina_elegida().filter(|p| *p != self.pagina) {
+            self.traer_aviso(pagina);
+        }
+        if let Some(m) = self.medidas() {
+            self.lugares.cambiar_formato(self.pagina, m, formato);
+            self.mostrar();
+        }
+    }
+
     /// Cambió la imagen de un estilo: hay que dibujarlo otra vez y revisar los avisos del lote que lo usaban.
     pub fn olvidar_estilo(&mut self, id: &str, sigue: bool) {
-        self.aviso_pedido.clear();
+        self.dibujados.iter_mut().for_each(|d| d.clave.clear());
         self.muestras_pedidas.clear();
         for a in &mut self.archivos {
             a.aviso.take_if(|v| v.estilo == id);
@@ -1077,16 +1199,14 @@ fn exportar() {
     }
     con_app(move |a| {
         let Some(aviso) = a.aviso_actual() else { return };
-        let (Some(diseno), Some(d)) = (a.diseno(&aviso), &a.documento) else { return };
+        let (Some(estilo), Some(d)) = (a.estilo_de(&aviso), &a.documento) else { return };
         let datos = Datos { muestra: true, ..a.datos_de_muestra() };
         let origen = a.archivos[d.archivo].ruta.clone();
         a.ocupar(None);
         std::thread::spawn(move || {
-            let (ancho, alto) = aviso.lugar.medidas();
-            let recuadro = Recuadro { x: aviso.lugar.x, y: aviso.lugar.y, ancho, alto };
             let hecho = std::fs::read(&origen)
                 .map_err(Into::into)
-                .and_then(|original| gaudi::exportar_muestra(&original, aviso.pagina, recuadro, &diseno, &datos))
+                .and_then(|original| gaudi::exportar_muestra(&original, &aviso.sitios(), &estilo, &datos))
                 .and_then(|copia| sistema::guardar_firmado(&copia, &destino, &origen))
                 .map_err(|e| e.to_string());
             en_la_ventana(move |a| {
@@ -1129,7 +1249,15 @@ fn conectar(v: &Ventana) {
         })
     });
     e.on_pide_miniatura(|i| con_app(move |a| a.pedir_miniatura(i as usize)));
-    e.on_tomar_aviso(|| con_app(|a| a.toma = a.medidas().map(|m| a.lugares.en(a.pagina, m))));
+    e.on_tomar_aviso(|i| {
+        con_app(move |a| {
+            a.elegir_aviso(i as usize);
+            a.toma = a.medidas().and_then(|m| a.lugares.en(a.pagina, m));
+        })
+    });
+    e.on_elegir_aviso(|i| con_app(move |a| a.elegir_aviso(i as usize)));
+    e.on_repetir_aviso(|i| con_app(move |a| a.repetir_aviso(i as usize)));
+    e.on_quitar_aviso(|| con_app(App::quitar_aviso));
     e.on_arrastrar_aviso(|tipo, dx, dy| con_app(move |a| a.arrastrar(tipo, dx.into(), dy.into())));
     e.on_mover_aviso(|x, y, tamano| con_app(move |a| a.con_teclado(x, y, tamano)));
     e.on_elegir_estilo(|i| {
@@ -1140,12 +1268,7 @@ fn conectar(v: &Ventana) {
     });
     e.on_alternar_fondo(|| con_app(|a| a.elegir(|p| p.claro = !p.claro)));
     e.on_elegir_formato(|i| {
-        con_app(move |a| {
-            if let Some(m) = a.medidas() {
-                a.lugares.cambiar_formato(a.pagina, m, FORMATOS[i as usize]);
-                a.mostrar();
-            }
-        })
+        con_app(move |a| a.elegir_formato(FORMATOS[i as usize]))
     });
     e.on_elegir_modo(|i| {
         con_app(move |a| {
@@ -1337,6 +1460,9 @@ pub fn ejecutar(
     let e = Estado::get(&ventana);
     e.set_muestras(muestras.clone().into());
     e.set_miniaturas(miniaturas.clone().into());
+    let (avisos, marcas) = (Rc::new(VecModel::default()), Rc::new(VecModel::default()));
+    e.set_avisos(avisos.clone().into());
+    e.set_marcas(marcas.clone().into());
     let mut app = App {
         ventana: ventana.as_weak(),
         dibujante,
@@ -1401,8 +1527,11 @@ pub fn ejecutar(
         reiniciar: false,
         muestras,
         miniaturas,
+        avisos,
+        marcas,
+        traer: 0,
         pagina_pedida: String::new(),
-        aviso_pedido: String::new(),
+        dibujados: Vec::new(),
         muestras_pedidas: String::new(),
     };
     app.mostrar();

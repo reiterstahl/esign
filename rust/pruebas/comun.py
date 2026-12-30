@@ -201,7 +201,7 @@ def guardar_pdf(e):
 def girado(rotacion, caja="[0 0 612 792]", recorte=""):
     """Tres páginas: la del medio está rotada y recortada, y hereda el giro de su carpeta."""
     flujo = b"0.2 0.4 0.8 rg 60 60 99 99 re f 0.9 0.5 0.1 rg 200 500 150 40 re f"
-    hoja = b"<< /Type /Page /Parent %d 0 R /MediaBox " + caja.encode() + b" " + recorte.encode() + b" /Contents 7 0 R >>"
+    hoja = b"<< /Type /Page /Parent %d 0 R /MediaBox " + caja.encode() + b" " + recorte.encode() + b" /Contents 7 0 R /Resources << >> >>"
     objetos = [b"<< /Type /Catalog /Pages 2 0 R >>", b"<< /Type /Pages /Kids [3 0 R 4 0 R 6 0 R] /Count 3 >>", hoja % 2,
                b"<< /Type /Pages /Parent 2 0 R /Kids [5 0 R] /Count 1 /Rotate %d >>" % rotacion, hoja % 4, hoja % 2,
                b"<< /Length %d >>\nstream\n" % len(flujo) + flujo + b"\nendstream"]

@@ -9,6 +9,10 @@ export struct Resultado { archivo: string, carpeta: string }
 export struct Reciente { nombre: string, carpeta: string, cuando: string, metodo: string }
 export struct VistaFirma { fondo: image, x: float, y: float, ancho: float, alto: float }
 export struct Miniatura { imagen: image, alto: length, lista: bool }
+// Un aviso puesto en la página que se mira, en píxeles enteros de la pantalla. `numero` es su orden entre todos.
+export struct AvisoVista { numero: int, x: length, y: length, ancho: length, alto: length, imagen: image, elegido: bool }
+// Dónde está un aviso, como fracción de su página.
+export struct Marca { pagina: int, x: float, y: float, ancho: float, alto: float }
 export struct Muestra { nombre: string, imagen: image }
 
 // Lo que Rust le cuenta a la interfaz y lo que la interfaz le pide.
@@ -39,13 +43,17 @@ export global Estado {
     in property <length> pagina-ancho;
     in property <length> pagina-alto;
     in property <[Miniatura]> miniaturas;
-    // Dónde va el aviso dentro de la página, ya en píxeles enteros de la pantalla.
-    in property <length> aviso-x;
-    in property <length> aviso-y;
-    in property <length> aviso-ancho;
-    in property <length> aviso-alto;
+    in property <[AvisoVista]> avisos;
+    in property <[Marca]> marcas;
     in property <bool> aviso-visible;
-    in property <image> imagen-aviso;
+    // El que está elegido, si se ve en esta página.
+    in property <bool> hay-elegido;
+    in property <AvisoVista> aviso-elegido;
+    in property <int> avisos-puestos;
+    in property <string> resumen-avisos;
+    in property <bool> ya-firmado;
+    // Cambia cuando hay que traer a la vista el aviso elegido.
+    in property <int> traer-aviso;
 
     // Editor
     in property <[Muestra]> muestras;
@@ -71,7 +79,11 @@ export global Estado {
     callback mesa-cambio(length, length);
     callback pide-miniatura(int);
     // tipo (0 mover, 1 estirar), y cuánto se movió el ratón en píxeles.
-    callback tomar-aviso();
+    callback tomar-aviso(int);
+    callback elegir-aviso(int);
+    // En qué página.
+    callback repetir-aviso(int);
+    callback quitar-aviso();
     callback arrastrar-aviso(int, length, length);
     callback mover-aviso(int, int, bool);
     callback elegir-estilo(int);

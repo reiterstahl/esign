@@ -9,7 +9,7 @@ use std::sync::{Arc, Condvar, Mutex, PoisonError};
 pub enum Lugar {
     Documento,
     Pagina,
-    Aviso,
+    Aviso(usize),
     /// Los datos de «Mi firma» en cada formato, dentro de su diálogo.
     Firma(usize),
     Muestra(usize),

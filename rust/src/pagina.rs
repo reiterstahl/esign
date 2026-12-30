@@ -24,6 +24,14 @@ pub struct Recuadro {
     pub alto: f64,
 }
 
+/// Un lugar donde se ve el aviso.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Sitio {
+    pub pagina: usize,
+    pub recuadro: Recuadro,
+    pub formato: Formato,
+}
+
 impl Recuadro {
     /// Conserva la proporción del formato y mantiene el aviso dentro de la página.
     pub fn ubicar(formato: Formato, x: f64, y: f64, escala: f64, pagina: (f64, f64)) -> Self {
