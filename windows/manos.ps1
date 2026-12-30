@@ -58,6 +58,11 @@ function Foto($n) { $b = [W]::Captura($script:h); $b.Save("$Carpeta\$n.png"); $b
 # El color de un punto, para saber si hay un diálogo encima: oscurece todo lo demás.
 function Color($x, $y) { $q = Punto $x $y; $b = New-Object Drawing.Bitmap 1, 1; $g = [Drawing.Graphics]::FromImage($b)
   $g.CopyFromScreen($q[0], $q[1], 0, 0, $b.Size); $g.Dispose(); $c = $b.GetPixel(0, 0); $b.Dispose(); '#{0:x2}{1:x2}{2:x2}' -f $c.R, $c.G, $c.B }
+# Los textos de la ventana, como los lee un lector de pantalla.
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+function Dice($texto) {
+  $que = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::NameProperty), $texto
+  Espera 60 { $null -ne [Windows.Automation.AutomationElement]::FromHandle($script:h).FindFirst([Windows.Automation.TreeScope]::Descendants, $que) } }
 function Cierra { [void][W]::PostMessage($script:h, 0x10, 0, 0); if (-not $script:p.WaitForExit(8000)) { $script:p.Kill(); Exige $false 'cierra' } }
 function Prefiere($que, $recientes = @()) {
   New-Item $datos -ItemType Directory -Force | Out-Null

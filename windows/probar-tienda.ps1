@@ -30,7 +30,7 @@ try {
   Start-Sleep 3; Foto '01-falta-el-software'; $oscuro = Color 100 500
   Teclas '{ESC}' 800; Foto '02-inicio'; $claro = Color 100 500
   Exige ($oscuro -ne $claro) "avisa que falta el software de firma, y se puede cerrar ($oscuro, $claro)"
-  Clic (1056, 30) 1200; Foto '03-acerca'; Teclas '{ESC}'
+  Clic (1190, 30) 1200; Foto '03-acerca'; Exige (Dice 'The Microsoft Store keeps eSign up to date.') 'deja las actualizaciones a la Store'; Teclas '{ESC}'
   Exige (Test-Path "$datos\instancia.lock") 'guarda sus datos adentro del paquete'
   Cierra
 
@@ -83,7 +83,9 @@ Set-Content "$env:LOCALAPPDATA\AgenteFalso\llego.txt" @($Copia, (Test-Path -Lite
   Aparece; Foto '30-desde-el-explorador'; Exige ([W]::Titulo($h) -like 'eSign*.pdf') "con los elegidos ($([W]::Titulo($h)))"
   Exige ([W]::Paquete($p.Handle) -eq $familia) 'y sigue adentro del paquete'
   $otro = Start-Process $esign -ArgumentList "`"$uno`"" -PassThru
-  Exige ($otro.WaitForExit(20000)) 'otro PDF va a la misma ventana'; Start-Sleep 1; Foto '31-una-sola-ventana'
+  Exige ($otro.WaitForExit(20000)) 'otro PDF va a la misma ventana'
+  # La última firma fue con GAUDI, así que está preguntando si ya se conectó: el PDF espera a que se cierre.
+  Teclas '{ESC}'; Exige (Dice '0 of 3 stamps ready') 'y se suma a los otros dos'; Foto '31-una-sola-ventana'
   Exige (@(Get-Process eSign).Count -eq 1) 'hay un solo eSign'; Cierra
 
   # «Abrir con», sin cambiar el programa de siempre.

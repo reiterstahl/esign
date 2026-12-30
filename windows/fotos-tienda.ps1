@@ -42,8 +42,9 @@ try {
 @font-face{font-family:H;src:url($fuentes/HankenGrotesk-Regular.ttf)}@font-face{font-family:H;font-weight:700;src:url($fuentes/HankenGrotesk-Bold.ttf)}
 *{margin:0;box-sizing:border-box}body{width:1920px;height:1080px;background:#1f5138;color:#fff;font-family:H;display:flex;align-items:center;overflow:hidden}
 header{width:560px;padding:0 48px 0 72px}h1{font-size:52px;line-height:1.12;letter-spacing:-1px}p{font-size:27px;line-height:1.4;color:#d5e3db;margin-top:22px}
-img{display:block;border-radius:9px;box-shadow:0 24px 70px #0007}
-</style><header><h1>$titulo</h1><p>$renglon</p></header><img src="$i-crudo-$n.png">
+/* Por el borde de la ventana, de un píxel, se ve el fondo de pantalla. */
+div{overflow:hidden;border-radius:9px;box-shadow:0 24px 70px #0007}img{display:block;margin:-1px}
+</style><header><h1>$titulo</h1><p>$renglon</p></header><div><img src="$i-crudo-$n.png"></div>
 "@)
       $foto = "$Carpeta\$i-$n.png"
       $e = Start-Process $edge "--headless=new --disable-gpu --hide-scrollbars --no-first-run --allow-file-access-from-files --user-data-dir=`"$Carpeta\perfil`" --window-size=1920,1080 --screenshot=`"$foto`" `"file:///$($pagina.Replace('\', '/'))`"" -PassThru
