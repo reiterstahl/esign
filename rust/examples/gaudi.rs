@@ -52,7 +52,7 @@ fn atender(p: &Value) -> R<Value> {
         })
     };
     let otros = p["otros"].as_array().into_iter().flatten();
-    let sitios = std::iter::once(p).chain(otros).map(sitio).collect::<R<Vec<_>>>()?;
+    let sitios = std::iter::once(p).chain(otros).filter(|_| p["sin_aviso"] != true).map(sitio).collect::<R<Vec<_>>>()?;
     let copia = preparar(
         &std::fs::read(texto("original")?)?,
         &Pedido {

@@ -51,7 +51,14 @@ export component Editor inherits Rectangle {
     VerticalLayout {
         Paso {
             vertical-stretch: 1;
-            VerticalLayout {
+            if Estado.sin-aviso: VerticalLayout {
+                spacing: 6px;
+                Text { text: "Este PDF ya tiene una firma"; color: Tema.texto; font-family: Tema.fuerte; font-size: 17px; accessible-role: text; }
+                Ayuda {
+                    text: "Podés firmarlo igual. Con GAUDI, tu firma va sin aviso visible, para no alterar la que ya está, y queda en el panel de firmas del PDF.\n\nSi querés que se vea en la página, con su representación gráfica, firmá con la tarjeta.";
+                }
+            }
+            if !Estado.sin-aviso: VerticalLayout {
                 spacing: 6px;
                 Text { text: "Elegí tu aviso"; color: Tema.texto; font-family: Tema.fuerte; font-size: 17px; accessible-role: text; }
                 rejilla := Rectangle {
@@ -77,7 +84,7 @@ export component Editor inherits Rectangle {
                 }
                 Enlace { texto: Estado.tiene-firma ? "Editar mi firma" : "Cargar mi firma"; pulsado => { Estado.mi-firma(); } }
             }
-            VerticalLayout {
+            if !Estado.sin-aviso: VerticalLayout {
                 spacing: 6px;
                 Etiqueta { text: "Formato"; }
                 Segmentos {
@@ -106,7 +113,7 @@ export component Editor inherits Rectangle {
                     pulsado => { Estado.alternar-razon(); }
                 }
             }
-            if Estado.modo == 1: Ayuda {
+            if Estado.modo == 1 && !Estado.sin-aviso: Ayuda {
                 text: "El aviso muestra la hora de la solicitud. La hora oficial queda en el sello del PDF.";
             }
         }
@@ -125,7 +132,7 @@ export component Editor inherits Rectangle {
                 texto: Estado.continuar; principal: true; activo: Estado.puede-continuar && !Estado.ocupado;
                 pulsado => { Estado.seguir(); }
             }
-            Enlace { texto: "Exportar una muestra"; activo: !Estado.ocupado; pulsado => { Estado.exportar(); } }
+            Enlace { texto: "Exportar una muestra"; activo: !Estado.ocupado && !Estado.sin-aviso; pulsado => { Estado.exportar(); } }
         }
     }
 }

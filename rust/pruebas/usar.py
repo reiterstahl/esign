@@ -293,8 +293,32 @@ def con_gaudi():
         assert not list(origen.parent.glob("carta-*")), "guardó la firma de otra persona"
         assert copia.exists()
 
+    def ya_firmado():
+        otra = gaudi.evidencia(gaudi.ajeno)
+        primera = gaudi.sellar(gaudi.con_evidencia(gaudi.firmar(pdf_de_prueba(con_hueco=False), gaudi.ajeno, visible=True), otra))
+        origen = documento("carta.pdf")
+        origen.write_bytes(primera)
+        con_identidad()
+        with Ventana(origen):
+            foto("gaudi-ya-firmado-tarjeta")
+            clic(GAUDI, 0.8)
+            clic(YA_ME_CONECTE, 0.6)
+            foto("gaudi-ya-firmado")
+            clic(CONTINUAR, 1)
+            foto("gaudi-ya-firmado-datos")
+            clic(ABAJO, 1.5)
+            copia = copia_para_gaudi(".pdf")
+            assert copia.read_bytes() == primera, "cambió el PDF que ya estaba firmado"
+            respuesta = gaudi.sellar(gaudi.con_evidencia(
+                gaudi.firmar(primera, gaudi.movil, nombre="Firma2"), gaudi.evidencia(gaudi.movil)), campo="Sello2")
+            copia.write_bytes(respuesta)
+            assert firmado(origen, "-firmado-gaudi") == respuesta
+            sleep(1.5)
+            foto("gaudi-ya-firmado-lista")
+
     caso("firma con GAUDI y guarda la identidad", flujo(gaudi.movil, buena))
     caso("no guarda la firma de otra persona", flujo(gaudi.ajeno, ajena))
+    caso("agrega la firma a un PDF que ya tiene una", ya_firmado)
     comun.persona = de_la_tarjeta
 
 
