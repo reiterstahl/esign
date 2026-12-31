@@ -18,7 +18,7 @@ concurrency:
 env:
   CARGO_TERM_COLOR: never
   # Las mismas que en empaquetar.ps1.
-  RUSTFLAGS: -C target-feature=+crt-static
+  RUSTFLAGS: -C target-feature=+crt-static -C link-arg=/Brepro
   AWS_LC_SYS_PREBUILT_NASM: '1'
 
 jobs:
