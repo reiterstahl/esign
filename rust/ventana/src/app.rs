@@ -13,10 +13,11 @@ use crate::interfaz::{AvisoVista, Dialogo, Escritura, Estado, Marca, Miniatura, 
 use crate::lugar::{self, Lugares, Puesto, ajustar, nombrar_paginas, siguiente_zoom};
 use crate::mi_firma::{self, Edicion};
 use crate::{mundo, pantalla};
-use crate::pdfium::Mapa;
+use crate::pdfium::{Mapa, PIDE_CLAVE};
 use crate::recientes::{self, Recientes};
 use esign_motor::aviso::{AvisoPersonal, Datos, Diseno, Estilo, FirmaPropia, Formato, Momento, dibujar};
 use esign_motor::pagina::Sitio;
+use esign_motor::pdf::Pdf;
 use esign_motor::persona::Persona;
 use esign_motor::{ahora, firmar, gaudi, sistema};
 use sha2::{Digest, Sha256};
@@ -62,6 +63,9 @@ const SOPORTE: &str = "https://edigital.soportefirmadigital.com/sfdj/index?lang=
 const VALIDADOR: &str = "https://www.centraldirecto.fi.cr/Sitio/FVA_ValidarDocumentoPublico/ValidarDocumentoPublico";
 const LICENCIA: &str = "https://github.com/reiterstahl/esign/blob/main/LICENSE";
 
+/// El error de un PDF que se abre, pero que con esa contraseña no se puede firmar.
+const NO_DEJA_FIRMAR: &str = "Quien protegió el PDF no permite firmarlo.";
+
 thread_local! {
     static APP: RefCell<Option<App>> = const { RefCell::new(None) };
 }
@@ -96,6 +100,13 @@ pub struct AvisoElegido {
     razon: usize,
     estilo: String,
     claro: bool,
+}
+
+impl Archivo {
+    /// La contraseña con la que hay que firmarlo: vacía si está cifrado y se abre sin ella.
+    pub fn clave(&self) -> Option<String> {
+        self.protegido.then(|| self.clave.clone().unwrap_or_default())
+    }
 }
 
 impl AvisoElegido {
@@ -136,6 +147,10 @@ pub struct Archivo {
     pub etiquetado: bool,
     /// Ya trae una firma. El aviso no se puede repetir y con GAUDI va sin él.
     pub firmado: bool,
+    /// Está cifrado, aunque se abra sin escribir una contraseña.
+    pub protegido: bool,
+    /// La contraseña que escribió la persona. Vive solo mientras el archivo está en la ventana.
+    clave: Option<String>,
     /// La posición que la persona dejó lista, en un lote.
     pub aviso: Option<AvisoElegido>,
     pub hecho: Option<Hecho>,
@@ -162,6 +177,7 @@ struct Abierto {
     medidas: Vec<(f64, f64)>,
     huella: [u8; 32],
     firmado: bool,
+    protegido: bool,
     etiquetado: bool,
 }
 
@@ -236,6 +252,8 @@ pub struct App {
     /// Con qué sigue la explicación de la red local, en macOS.
     pub al_explicar: Option<fn(&mut App)>,
     pub error_dialogo: String,
+    /// El PDF que espera su contraseña, y por qué no se abrió.
+    espera_clave: Option<(usize, String)>,
     pub edicion: Edicion,
     pub office: Office,
     pub acerca: Acerca,
@@ -381,7 +399,7 @@ impl App {
             let mapa = dibujar(&diseno, &datos, 0)
                 .pdf()
                 .map_err(|e| e.to_string())
-                .and_then(|pdf| pdfium.abrir(pdf))
+                .and_then(|pdf| pdfium.abrir(pdf, None))
                 .and_then(|d| d.transparente(0, escala));
             if let Ok(mapa) = mapa {
                 en_la_ventana(move |app| listo(app, imagen(&mapa)));
@@ -688,7 +706,7 @@ impl App {
             let i = self.archivos.iter().position(|a| a.ruta == ruta).unwrap_or_else(|| {
                 let nombre = partes(&ruta).0;
                 let nuevo =
-                    Archivo { ruta, nombre, etiquetado: false, firmado: false, aviso: None, hecho: None, borrador: None, quitado: false };
+                    Archivo { ruta, nombre, etiquetado: false, firmado: false, protegido: false, clave: None, aviso: None, hecho: None, borrador: None, quitado: false };
                 self.archivos.push(nuevo);
                 self.archivos.len() - 1
             });
@@ -716,15 +734,16 @@ impl App {
         if !self.firmada {
             self.guardar_borrador();
         }
-        let ruta = self.archivos[i].ruta.clone();
+        let (ruta, clave) = (self.archivos[i].ruta.clone(), self.archivos[i].clave.clone());
         self.dibujante.olvidar_paginas();
-        self.abrir_archivo(ruta, move |app, resultado| app.abierto(i, resultado));
+        self.abrir_archivo(ruta, clave, move |app, resultado| app.abierto(i, resultado));
         self.ocupar(None);
     }
 
     fn abrir_archivo(
         &self,
         ruta: PathBuf,
+        clave: Option<String>,
         listo: impl FnOnce(&mut App, Result<Abierto, String>) + Send + 'static,
     ) {
         self.dibujante.pedir(Lugar::Documento, move |pdfium, abierto| {
@@ -732,9 +751,21 @@ impl App {
                 let contenido = std::fs::read(&ruta).map_err(|_| "No se pudo leer el archivo.".to_string())?;
                 let huella = Sha256::digest(&contenido).into();
                 let firmado = firmar::parece_firmado(&contenido);
-                let nuevo = pdfium.abrir(contenido)?;
+                // Si no nombra ningún cifrado, no hace falta leerlo entero para saberlo.
+                let cifrado = contenido.windows(8).any(|b| b == b"/Encrypt").then(|| contenido.clone());
+                let nuevo = pdfium.abrir(contenido, clave.as_deref())?;
+                let protegido = match cifrado {
+                    Some(contenido) => {
+                        let pdf = Pdf::abrir_con(contenido, Some(clave.as_deref().unwrap_or_default())).map_err(|e| e.to_string())?;
+                        if !pdf.permite_firmar().map_err(|e| e.to_string())? {
+                            return Err(NO_DEJA_FIRMAR.into());
+                        }
+                        pdf.esta_cifrado()
+                    }
+                    None => false,
+                };
                 let medidas = (0..nuevo.paginas()).map(|n| nuevo.medidas(n)).collect::<Result<_, _>>()?;
-                let datos = Abierto { medidas, huella, firmado, etiquetado: nuevo.etiquetado() };
+                let datos = Abierto { medidas, huella, firmado, protegido, etiquetado: nuevo.etiquetado() };
                 *abierto = Some(nuevo);
                 Ok(datos)
             });
@@ -747,31 +778,20 @@ impl App {
         let seguir = self.al_abrir.take();
         let a = match resultado {
             Ok(a) => a,
-            Err(e) => {
-                let e = format!("{}: {e}", self.archivos[archivo].nombre);
-                self.archivos[archivo].aviso = None;
-                if self.lote_gaudi.is_some() {
-                    return self.lote_terminado(Some(e), Some(archivo));
-                }
-                self.archivos[archivo].quitado = true;
-                // Con varios archivos, uno que no se puede leer no impide abrir los demás.
-                match self.pendientes().first() {
-                    Some(&otro) if self.documento.is_none() => self.activar(otro),
-                    Some(_) => {}
-                    None => {
-                        self.archivos.clear();
-                        self.documento = None;
-                        self.ir(Pantalla::Inicio);
-                    }
-                }
-                return self.error(&e);
+            Err(e) if self.lote_gaudi.is_none() && [PIDE_CLAVE, NO_DEJA_FIRMAR].contains(&e.as_str()) => {
+                return self.pedir_clave(archivo, e);
             }
+            Err(e) => return self.no_se_abrio(archivo, &e),
         };
+        if self.dialogo == Dialogo::Clave {
+            self.dialogo = Dialogo::Ninguno;
+        }
         let alto = |(ancho, alto): (f64, f64)| (MINIATURA * alto / ancho) as f32;
         self.miniaturas.set_vec(
             a.medidas.iter().map(|m| Miniatura { alto: alto(*m), ..Default::default() }).collect::<Vec<_>>(),
         );
-        (self.archivos[archivo].etiquetado, self.archivos[archivo].firmado) = (a.etiquetado, a.firmado);
+        let datos = &mut self.archivos[archivo];
+        (datos.etiquetado, datos.firmado, datos.protegido) = (a.etiquetado, a.firmado, a.protegido);
         let paginas = a.medidas.len();
         (self.pagina, self.lugares, self.firmada) = (0, Lugares::default(), false);
         if let Some(mut b) = self.archivos[archivo].borrador.take() {
@@ -791,6 +811,68 @@ impl App {
         } else if self.preferencias.gaudi && !self.gaudi_conectado {
             self.pedir_conexion(false);
         }
+    }
+
+    fn no_se_abrio(&mut self, archivo: usize, e: &str) {
+        if self.dialogo == Dialogo::Clave {
+            self.dialogo = Dialogo::Ninguno;
+        }
+        let e = format!("{}: {e}", self.archivos[archivo].nombre);
+        (self.archivos[archivo].aviso, self.archivos[archivo].clave) = (None, None);
+        if self.lote_gaudi.is_some() {
+            return self.lote_terminado(Some(e), Some(archivo));
+        }
+        self.archivos[archivo].quitado = true;
+        // Con varios archivos, uno que no se puede leer no impide abrir los demás.
+        match self.pendientes().first() {
+            Some(&otro) if self.documento.is_none() => self.activar(otro),
+            Some(_) => {}
+            None => {
+                self.archivos.clear();
+                self.documento = None;
+                self.ir(Pantalla::Inicio);
+            }
+        }
+        self.error(&e);
+    }
+
+    /// El diálogo queda abierto hasta que el PDF se abra o la persona cancele.
+    fn pedir_clave(&mut self, archivo: usize, motivo: String) {
+        let escribio = self.archivos[archivo].clave.take().is_some();
+        let de_permisos = motivo == NO_DEJA_FIRMAR;
+        let (nombre, texto) = if de_permisos {
+            ("Contraseña de permisos", "Se puede ver, pero quien lo protegió no permite firmarlo. Escribí la contraseña de permisos.")
+        } else {
+            ("Contraseña del PDF", "Escribí la contraseña para abrirlo y firmarlo.")
+        };
+        let error = match (escribio, de_permisos) {
+            (false, _) => "",
+            (true, false) => "La contraseña no es correcta.",
+            (true, true) => "Esa contraseña no permite firmarlo.",
+        };
+        let archivo_visible = self.archivos[archivo].nombre.clone();
+        self.espera_clave = Some((archivo, motivo));
+        self.ver(|_, e| {
+            e.set_clave(SharedString::new());
+            e.set_clave_archivo(archivo_visible.into());
+            e.set_clave_nombre(nombre.into());
+            e.set_clave_texto(texto.into());
+        });
+        self.abrir_dialogo(Dialogo::Clave);
+        self.error_dialogo = error.into();
+        self.mostrar();
+    }
+
+    fn usar_clave(&mut self) {
+        let clave = self.ver(|_, e| e.get_clave().to_string()).unwrap_or_default();
+        if self.ocupado || clave.is_empty() {
+            return;
+        }
+        let Some((archivo, _)) = self.espera_clave.take() else { return };
+        self.ver(|_, e| e.set_clave(SharedString::new()));
+        self.error_dialogo.clear();
+        self.archivos[archivo].clave = Some(clave);
+        self.activar(archivo);
     }
 
     /// Lo que hay en pantalla ya no corresponde a la página.
@@ -974,9 +1056,13 @@ impl App {
         if self.sin_aviso() {
             self.pasos_hechos.insert(1, hecho("Firmas anteriores", "No se tocaron. La tuya va sin aviso visible."));
         }
+        let clave = self.documento.as_ref().and_then(|d| self.archivos[d.archivo].clave());
+        if clave.is_some() {
+            self.pasos_hechos.push(hecho("Contraseña", "La copia queda con la misma protección."));
+        }
         (self.pie, self.nota_pasos, self.copia) = (3, nota, Some(ruta.clone()));
         self.mostrar();
-        self.abrir_archivo(ruta, move |app, resultado| {
+        self.abrir_archivo(ruta, clave, move |app, resultado| {
             // La copia ya está guardada. Si no se puede mostrar, queda a la vista la página de antes.
             if resultado.is_ok() && app.pie == 3 {
                 app.firmada = true;
@@ -1059,6 +1145,10 @@ impl App {
         if self.al_explicar.is_some() {
             self.mostrar();
             return self.red_local_explicada();
+        }
+        if let Some((archivo, motivo)) = self.espera_clave.take() {
+            self.ver(|_, e| e.set_clave(SharedString::new()));
+            return self.no_se_abrio(archivo, &motivo);
         }
         (self.reenviar_al_conectar, self.seguir_al_conectar) = (false, false);
         self.error_dialogo.clear();
@@ -1195,6 +1285,9 @@ fn elegir_archivos() {
 
 /// Una copia con el aviso marcado como muestra, para ver cómo queda sin firmar.
 fn exportar() {
+    if App::mirar(|a| Some(a.archivos[a.documento.as_ref()?.archivo].protegido)) == Some(true) {
+        return con_app(|a| a.error("La muestra no se puede exportar de un PDF con contraseña."));
+    }
     let Some((ventana, propuesta)) = App::mirar(|a| {
         let d = a.documento.as_ref()?;
         Some((a.ventana()?, nombre_libre(&a.archivos[d.archivo].ruta, "-vista-previa")))
@@ -1371,6 +1464,7 @@ fn conectar(v: &Ventana) {
     let previa = if env!("CARGO_PKG_VERSION_MAJOR") == "0" { " · vista previa" } else { "" };
     e.set_version(format!("{}{previa}", env!("CARGO_PKG_VERSION")).into());
     e.on_cerrar_dialogo(|| con_app(App::cerrar_dialogo));
+    e.on_usar_clave(|| con_app(App::usar_clave));
     acerca::conectar(&e);
     recientes::conectar(&e);
     mi_firma::conectar(&e);
@@ -1528,6 +1622,7 @@ pub fn ejecutar(
         dialogo: Dialogo::Ninguno,
         al_explicar: None,
         error_dialogo: String::new(),
+        espera_clave: None,
         edicion: Edicion::default(),
         office: Office::default(),
         acerca,

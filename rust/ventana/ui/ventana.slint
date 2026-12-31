@@ -5,7 +5,7 @@ import { Inicio } from "inicio.slint";
 import { Mesa, Miniaturas } from "mesa.slint";
 import { Editor } from "panel.slint";
 import { Avance, Con-gaudi, Con-tarjeta } from "firma.slint";
-import { Acceso-gaudi, Acerca, Mi-firma, Office, Red-local, Requisitos } from "dialogos.slint";
+import { Acceso-gaudi, Acerca, Clave, Mi-firma, Office, Red-local, Requisitos } from "dialogos.slint";
 
 export { AvisoVista, Marca, Tema, Dialogo, Escritura, Estado, Pantalla, Miniatura, Muestra, PasoDeFirma, Resultado, VistaFirma }
 
@@ -158,6 +158,7 @@ export component Ventana inherits Window {
         if Estado.dialogo == Dialogo.office: Office { }
         if Estado.dialogo == Dialogo.red-local: Red-local { }
         if Estado.dialogo == Dialogo.requisitos: Requisitos { }
+        if Estado.dialogo == Dialogo.clave: Clave { }
         if Estado.arrastrando: Rectangle {
             background: Tema.panel.with-alpha(0.9);
             Rectangle {

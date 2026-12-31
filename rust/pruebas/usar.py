@@ -105,6 +105,7 @@ def tecla(*cuales):
 
 # Dónde está cada cosa con la ventana en su tamaño inicial.
 CONTINUAR, GAUDI, YA_ME_CONECTE, GUARDAR_POSICION = (1111, 781), (1186, 588), (690, 473), (1111, 727)
+TARJETA = (1036, 588)
 ABAJO, OFFICE = (1111, 803), (979, 30)
 
 
@@ -239,6 +240,103 @@ def con_tarjeta():
     caso("firma con la tarjeta, después de un PIN incorrecto", una)
     caso("firma un lote de tres", lote)
     caso("no firma con un certificado revocado", revocada)
+
+
+# --- PDF con contraseña ---
+
+def con_clave():
+    from firma import cifrar, comprobar
+    # El diálogo está centrado: el campo tiene el teclado desde que aparece.
+    CONTRATO = ("--x", "28", "--y", "668")
+
+    def protegido(nombre, *como):
+        origen = documento(nombre)
+        origen.write_bytes(cifrar(origen.read_bytes(), "256", *como))
+        return origen
+
+    def firmar_con(origen, clave):
+        clic(CONTINUAR, 1.5)
+        escribir(PIN)
+        tecla("Return")
+        pdf = firmado(origen)
+        sleep(1.5)
+        foto(f"clave-lista-{origen.stem}")
+        comprobar(origen.read_bytes(), pdf, CONTRATO, clave=clave)
+
+    def una():
+        origen = protegido("contrato.pdf")
+        with Ventana(origen):
+            foto("clave-pide")
+            escribir("otra")
+            tecla("Return")
+            sleep(1)
+            foto("clave-mal")
+            escribir("abre")
+            tecla("Return")
+            sleep(1.5)
+            foto("clave-abierto")
+            firmar_con(origen, "abre")
+        guardado = "".join(f.read_text(errors="replace") for f in DATOS.rglob("*") if f.is_file())
+        assert "abre" not in guardado.replace("abrev", ""), "guardó la contraseña"
+
+    def de_permisos():
+        origen = protegido("contrato.pdf", "", "permisos", "--modify=none")
+        with Ventana(origen):
+            foto("clave-permisos")
+            escribir("permisos")
+            tecla("Return")
+            sleep(1.5)
+            firmar_con(origen, "permisos")
+
+    def sin_escribirla():
+        """Cifrado, pero se abre y se firma sin contraseña."""
+        origen = protegido("contrato.pdf", "", "permisos")
+        with Ventana(origen):
+            firmar_con(origen, "")
+
+    def cancelar():
+        with Ventana(protegido("contrato.pdf")):
+            escribir("ab")
+            tecla("Escape")
+            sleep(0.8)
+            foto("clave-cancelada")
+
+    def lote():
+        origenes = [documento("uno.pdf"), protegido("dos.pdf"), documento("tres.pdf")]
+        with Ventana(*origenes):
+            clic(GUARDAR_POSICION, 1)
+            foto("clave-lote")
+            escribir("abre")
+            tecla("Return")
+            sleep(1.2)
+            clic(GUARDAR_POSICION, 1)
+            clic(GUARDAR_POSICION, 1)
+            clic(CONTINUAR, 1.5)
+            escribir(PIN)
+            tecla("Return")
+            for origen, clave in zip(origenes, (None, "abre", None)):
+                comprobar(origen.read_bytes(), firmado(origen), CONTRATO, clave=clave)
+
+    def por_gaudi():
+        origen = protegido("contrato.pdf")
+        with Ventana(origen):
+            escribir("abre")
+            tecla("Return")
+            sleep(1.5)
+            clic(GAUDI, 0.8)
+            clic(YA_ME_CONECTE, 0.6)
+            clic(CONTINUAR, 1)
+            foto("clave-gaudi")
+            assert not list(PARA_GAUDI.rglob("*.pdf")), "le entregó a GAUDI un PDF con contraseña"
+            clic(TARJETA, 0.8)
+            firmar_con(origen, "abre")
+
+    caso("pide la contraseña, avisa si está mal y firma", una)
+    caso("pide la de permisos si no se puede firmar", de_permisos)
+    caso("cifrado, sin contraseña para abrirlo", sin_escribirla)
+    caso("cancela sin abrirlo", cancelar)
+    caso("uno con contraseña en un lote", lote)
+    caso("con GAUDI manda a la tarjeta", por_gaudi)
 
 
 # --- GAUDI ---
@@ -681,6 +779,6 @@ def con_monitor():
     caso("Full HD al 200 %", probar("945x455"))
 
 
-for que in ({"mac": con_mac, "monitor": con_monitor, "inicio": con_inicio, "tarjeta": con_tarjeta, "gaudi": con_gaudi, "repetir": con_repetidos, "office": con_office, "acerca": con_acerca}[n] for n in sys.argv[1:]):
+for que in ({"mac": con_mac, "monitor": con_monitor, "inicio": con_inicio, "tarjeta": con_tarjeta, "clave": con_clave, "gaudi": con_gaudi, "repetir": con_repetidos, "office": con_office, "acerca": con_acerca}[n] for n in sys.argv[1:]):
     que()
 terminar()

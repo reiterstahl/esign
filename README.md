@@ -162,6 +162,14 @@ Con tarjeta ingresás el PIN una vez. Con GAUDI, conectate al seleccionar ese m�
 
 Al terminar, **Regresar** conserva los PDFs y sus posiciones. Si se interrumpió el lote, podés reanudar los pendientes o cambiar de método para volver a firmar todos. **Nuevo** abre una sesión vacía y **Salir** cierra eSign.
 
+## Firmar PDFs con contraseña
+
+Al abrir un PDF protegido, eSign pide la contraseña. Se usa para abrirlo y firmarlo, y no se guarda. La copia firmada queda con la misma contraseña y los mismos permisos.
+
+Algunos PDF se abren sin contraseña, pero quien los protegió no permite firmarlos. En ese caso eSign pide la **contraseña de permisos**.
+
+Los PDF con contraseña se firman **con tarjeta**. Con GAUDI todavía no se puede.
+
 ## Firmar documentos de Office
 
 1. Pulsá **Office** en la barra de eSign y elegí un archivo de Word (`.docx`), Excel (`.xlsx`) o PowerPoint (`.pptx`).

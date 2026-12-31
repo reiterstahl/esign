@@ -7,11 +7,13 @@ import { Datos-de-la-persona, Ficha } from "firma.slint";
 component Marco inherits Rectangle {
     in property <length> ancho: 400px;
     in property <string> titulo;
+    // Falso si el teclado es para un campo del diálogo.
+    in property <bool> toma-el-teclado: true;
     background: #0c120e8c;
     accessible-role: groupbox; accessible-label: root.titulo;
     TouchArea { }
     teclas := FocusScope {
-        init => { self.focus(); }
+        init => { if (root.toma-el-teclado) { self.focus(); } }
         key-pressed(e) => {
             if (e.text == Key.Escape) { Estado.cerrar-dialogo(); }
             accept
@@ -109,6 +111,31 @@ export component Requisitos inherits Rectangle {
             Boton { texto: "Agente GAUDI"; pulsado => { Estado.ir-a-gaudi(); } }
         }
         HorizontalLayout { alignment: start; Enlace { texto: "Ahora no"; alineado: left; pulsado => { Estado.cerrar-dialogo(); } } }
+    }
+}
+
+// Un PDF protegido. La contraseña se usa para abrirlo y firmarlo, y no se guarda.
+export component Clave inherits Rectangle {
+    init => { clave.enfocar(); }
+    Marco {
+        titulo: "Este PDF tiene contraseña"; ancho: 440px; toma-el-teclado: false;
+        Text { text: Estado.clave-archivo; color: Tema.texto; font-family: Tema.media; overflow: elide; min-width: 0px; }
+        Parrafo { text: Estado.clave-texto; }
+        VerticalLayout {
+            spacing: 6px;
+            Etiqueta { text: Estado.clave-nombre; }
+            clave := Campo {
+                nombre: Estado.clave-nombre; secreto: true; mal: Estado.error-dialogo != "";
+                texto <=> Estado.clave;
+                aceptado => { Estado.usar-clave(); }
+            }
+        }
+        if Estado.error-dialogo != "": Aviso-error { texto: Estado.error-dialogo; }
+        Ayuda { text: "eSign no la guarda. La copia firmada queda con la misma protección."; }
+        Acciones {
+            Boton { texto: "Abrir"; principal: true; height: 44px; activo: Estado.clave != "" && !Estado.ocupado; pulsado => { Estado.usar-clave(); } }
+            Boton { texto: "Cancelar"; activo: !Estado.ocupado; pulsado => { Estado.cerrar-dialogo(); } }
+        }
     }
 }
 
