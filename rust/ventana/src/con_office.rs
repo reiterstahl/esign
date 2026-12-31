@@ -6,7 +6,8 @@ use crate::dialogos;
 use crate::formularios::nombre_libre;
 use crate::guardado::guardar_persona;
 use crate::interfaz::{Dialogo, Estado, Pantalla};
-use crate::mundo;
+use crate::{mundo, tienda};
+use crate::idioma::t;
 use esign_motor::office::{self, Tipo};
 use esign_motor::persona::Persona;
 use esign_motor::sistema::{self, Copia};
@@ -105,8 +106,8 @@ impl App {
             e.set_office_fase(fase);
             e.set_office_archivo(archivo.into());
             e.set_office_carpeta(carpeta.into());
-            e.set_office_estado(o.estado.as_str().into());
-            e.set_office_nota(o.nota.as_str().into());
+            e.set_office_estado(t(&o.estado).into());
+            e.set_office_nota(t(&o.nota).into());
         });
     }
 
@@ -156,7 +157,7 @@ impl App {
                 office::revisar_documento(&original, tipo)?;
                 let nombre = partes(&origen).0;
                 let copia =
-                    Copia::crear(&sistema::carpeta_gaudi().join("Office"), &original, Some(&origen), |_| nombre)?;
+                    Copia::crear(&tienda::carpeta_gaudi().join("Office"), &original, Some(&origen), |_| nombre)?;
                 Ok(Sesion { origen, tipo, original, copia, persona })
             };
             let sesion = preparar().map_err(|e| e.to_string());

@@ -53,14 +53,14 @@ export component Editor inherits Rectangle {
             vertical-stretch: 1;
             if Estado.sin-aviso: VerticalLayout {
                 spacing: 6px;
-                Text { text: "Este PDF ya tiene una firma"; color: Tema.texto; font-family: Tema.fuerte; font-size: 17px; accessible-role: text; }
+                Text { text: @tr("Este PDF ya tiene una firma"); color: Tema.texto; font-family: Tema.fuerte; font-size: 17px; accessible-role: text; }
                 Ayuda {
-                    text: "Podés firmarlo igual. Con GAUDI, tu firma va sin aviso visible, para no alterar la que ya está, y queda en el panel de firmas del PDF.\n\nSi querés que se vea en la página, con su representación gráfica, firmá con la tarjeta.";
+                    text: @tr("Podés firmarlo igual. Con GAUDI, tu firma va sin aviso visible, para no alterar la que ya está, y queda en el panel de firmas del PDF.\n\nSi querés que se vea en la página, con su representación gráfica, firmá con la tarjeta.");
                 }
             }
             if !Estado.sin-aviso: VerticalLayout {
                 spacing: 6px;
-                Text { text: "Elegí tu aviso"; color: Tema.texto; font-family: Tema.fuerte; font-size: 17px; accessible-role: text; }
+                Text { text: @tr("Elegí tu aviso"); color: Tema.texto; font-family: Tema.fuerte; font-size: 17px; accessible-role: text; }
                 rejilla := Rectangle {
                     property <length> casilla: (self.width - 21px) / 4;
                     property <int> extras: Estado.cambiar-fondo != "" ? 1 : 0;
@@ -82,39 +82,39 @@ export component Editor inherits Rectangle {
                         }
                     }
                 }
-                Enlace { texto: Estado.tiene-firma ? "Editar mi firma" : "Cargar mi firma"; pulsado => { Estado.mi-firma(); } }
+                Enlace { texto: Estado.tiene-firma ? @tr("Editar mi firma") : @tr("Cargar mi firma"); pulsado => { Estado.mi-firma(); } }
             }
             if !Estado.sin-aviso: VerticalLayout {
                 spacing: 6px;
-                Etiqueta { text: "Formato"; }
+                Etiqueta { text: @tr("Formato"); }
                 Segmentos {
-                    nombre: "Formato"; opciones: ["Estándar", "Franja", "Cuadro"]; elegida: Estado.formato;
+                    nombre: @tr("Formato"); opciones: [@tr("Estándar"), @tr("Franja"), @tr("Cuadro")]; elegida: Estado.formato;
                     elegir(i) => { Estado.elegir-formato(i); }
                 }
-                Ayuda { text: "Si estirás el aviso desde la esquina, el formato se adapta solo."; }
+                Ayuda { text: @tr("Si estirás el aviso desde la esquina, el formato se adapta solo."); }
             }
             VerticalLayout {
                 spacing: 6px;
-                Etiqueta { text: "Firmar con"; }
+                Etiqueta { text: @tr("Firmar con"); }
                 Segmentos {
-                    nombre: "Firmar con"; opciones: ["Tarjeta", "GAUDI"]; elegida: Estado.modo;
+                    nombre: @tr("Firmar con"); opciones: [@tr("Tarjeta"), "GAUDI"]; elegida: Estado.modo;
                     elegir(i) => { Estado.elegir-modo(i); }
                 }
             }
             if Estado.modo == 0: VerticalLayout {
                 spacing: 6px;
-                Etiqueta { text: "Razón de la firma"; }
+                Etiqueta { text: @tr("Razón de la firma"); }
                 Lista {
-                    etiqueta: "Razón de la firma"; opciones: Estado.razones; elegida: Estado.razon;
+                    etiqueta: @tr("Razón de la firma"); opciones: Estado.razones; elegida: Estado.razon;
                     elegir(i) => { Estado.elegir-razon(i); }
                 }
                 Casilla {
-                    texto: "Mostrarla en el aviso estándar"; marcada: Estado.mostrar-razon; activo: Estado.razon != 0;
+                    texto: @tr("Mostrarla en el aviso estándar"); marcada: Estado.mostrar-razon; activo: Estado.razon != 0;
                     pulsado => { Estado.alternar-razon(); }
                 }
             }
             if Estado.modo == 1 && !Estado.sin-aviso: Ayuda {
-                text: "El aviso muestra la hora de la solicitud. La hora oficial queda en el sello del PDF.";
+                text: @tr("El aviso muestra la hora de la solicitud. La hora oficial queda en el sello del PDF.");
             }
         }
         Pie {
@@ -132,7 +132,7 @@ export component Editor inherits Rectangle {
                 texto: Estado.continuar; principal: true; activo: Estado.puede-continuar && !Estado.ocupado;
                 pulsado => { Estado.seguir(); }
             }
-            Enlace { texto: "Exportar una muestra"; activo: !Estado.ocupado && !Estado.sin-aviso; pulsado => { Estado.exportar(); } }
+            Enlace { texto: @tr("Exportar una muestra"); activo: !Estado.ocupado && !Estado.sin-aviso; pulsado => { Estado.exportar(); } }
         }
     }
 }

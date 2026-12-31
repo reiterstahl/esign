@@ -4,6 +4,8 @@ medida=1290x900; [ "$1" = chica ] && medida=1024x720
 (Xvfb :9 -screen 0 ${medida}x24 >/dev/null 2>&1 &); export DISPLAY=:9; sleep 0.7
 wineboot -i >/dev/null 2>&1
 datos=$(winepath -u "$(wine cmd /c 'echo %LOCALAPPDATA%' 2>/dev/null | tr -d '\r')")/eSign
+# El Windows de Wine está en inglés: las escenas van en español, menos la que lo prueba.
+[ "$1" = ingles ] || { mkdir -p "$datos"; echo '{"idioma":"es"}' > "$datos/preferencias.json"; }
 
 foto() { sleep "${2:-0.6}"; import -window root "/salida/$1.png"; }
 clic() { xdotool mousemove "$1" "$2" click "${3:-1}"; sleep 0.25; }
@@ -53,6 +55,8 @@ guardado() { cat "$datos/$1" 2>/dev/null && echo || echo "(no hay $1)"; }
 
 inicio() { (wine esign.exe 2>/tmp/p/errores.txt &); espera_titulo eSign; foto inicio 2.5; }
 editor() { con_pdf; foto editor; }
+# Sin elegir nada, sigue el idioma de Windows.
+ingles() { con_pdf; foto ingles; }
 # En un monitor chico entra entera, con el marco.
 chica() {
   con_pdf; foto chica

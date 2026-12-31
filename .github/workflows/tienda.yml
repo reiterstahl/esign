@@ -1,0 +1,138 @@
+# El paquete para la Microsoft Store. Lo arma con el mismo programa que se publica, le pasa la revisión previa de Microsoft
+# y lo usa instalado. Subirlo a Partner Center es siempre a mano. Ver docs/tienda.md.
+name: Tienda
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths: ['.github/workflows/tienda.yml', 'VERSION', 'tienda/**', 'windows/*tienda.ps1', 'windows/manos.ps1', 'windows/empaquetar.ps1', 'windows/comprobar-identidad.ps1', 'rust/**', '!rust/pruebas/**']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: never
+  # Las mismas que en empaquetar.ps1.
+  RUSTFLAGS: -C target-feature=+crt-static -C link-arg=/Brepro
+  AWS_LC_SYS_PREBUILT_NASM: '1'
+
+jobs:
+  paquete:
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+          architecture: x64
+      - name: Instalar Rust
+        shell: powershell
+        run: rustup toolchain install 1.100.1 --profile minimal; rustup default 1.100.1
+      - name: Compilar eSign y la opción del Explorador
+        shell: powershell
+        run: |
+          .\windows\empaquetar.ps1
+          cargo build --manifest-path rust/Cargo.toml --locked --release -p esign-explorador
+          if ($LASTEXITCODE -ne 0) { throw 'No se pudo compilar la opción del Explorador.' }
+          Copy-Item rust/target/release/esign_explorador.dll dist/eSign
+      - name: Armar el paquete
+        shell: powershell
+        run: |
+          $v = (Get-Content VERSION -Raw).Trim(); New-Item entrega -ItemType Directory | Out-Null
+          .\windows\tienda.ps1 -Salida "$pwd\entrega\eSign-$v.msix"
+          Copy-Item "entrega\eSign-$v.msix" prueba.msix
+      # El que se sube va sin firmar: el certificado inventado solo sirve para probarlo.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: paquete-para-la-tienda
+          path: entrega
+          if-no-files-found: error
+          retention-days: 14
+      - name: La revisión previa de Microsoft
+        shell: powershell
+        timeout-minutes: 15
+        run: |
+          .\windows\instalar-tienda.ps1 -Paquete "$pwd\prueba.msix"
+          $k = 'C:\Program Files (x86)\Windows Kits\10\App Certification Kit\appcert.exe'
+          & $k reset; & $k test -appxpackagepath "$pwd\prueba.msix" -reportoutputpath "$pwd\informe.xml"
+          [xml]$x = Get-Content informe.xml
+          $x.SelectNodes('//TEST') | ForEach-Object { "$($_.RESULT.InnerText) · $($_.NAME) · opcional $($_.OPTIONAL)"; $_.MESSAGES.MESSAGE.TEXT }
+          "Total: $($x.REPORT.OVERALL_RESULT)"; if ($x.REPORT.OVERALL_RESULT -ne 'PASS') { exit 1 }
+
+  # La misma ventana, compilada para poder firmar con una autoridad, una tarjeta y un Agente GAUDI de mentira.
+  usar:
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # La tarjeta y la autoridad de prueba son las de Pidi, que firma con el motor de eSign.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: reiterstahl/pidi
+          ref: 8ed59c456883e2135299078057c11a48990ff175
+          path: pidi
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+          architecture: x64
+      - name: Instalar Rust
+        shell: powershell
+        run: rustup toolchain install 1.100.1 --profile minimal; rustup default 1.100.1
+      - name: Compilar
+        shell: powershell
+        run: |
+          cargo build --manifest-path rust/Cargo.toml --locked --release -p esign -p esign-explorador --features esign/pruebas
+          if ($LASTEXITCODE -ne 0) { throw 'No se pudo compilar eSign.' }
+          cargo build --manifest-path pidi/complementos/Cargo.toml --locked --release -p tarjeta-falsa
+          if ($LASTEXITCODE -ne 0) { throw 'No se pudo compilar la tarjeta de mentira.' }
+          python -m pip install -q --disable-pip-version-check --require-hashes -r requirements.txt
+          if ($LASTEXITCODE -ne 0) { throw 'No se pudieron instalar las herramientas de prueba.' }
+          New-Item p -ItemType Directory | Out-Null
+          Copy-Item rust/target/release/esign.exe p/eSign.exe; Copy-Item rust/target/release/esign_explorador.dll p
+          Copy-Item (python -c "import pathlib, pypdfium2_raw; print(pathlib.Path(pypdfium2_raw.__file__).parent / 'pdfium.dll')") p
+          Copy-Item LICENSE p/LICENSE.txt; Copy-Item LICENSE p/LICENCIAS-DE-TERCEROS.txt
+      - name: Instalar el paquete y preparar la autoridad de prueba
+        shell: powershell
+        run: |
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+          .\windows\tienda.ps1 -Programa p -Salida "$pwd\prueba.msix" -Pruebas; .\windows\instalar-tienda.ps1 -Paquete "$pwd\prueba.msix"
+          # La persona de los contratos de muestra. Windows PowerShell lee este texto sin UTF-8 y la eñe le corta la cadena.
+          $antes = "ANDREA MU$([char]0xD1)OZ VEGA"; $autoridad = [IO.File]::ReadAllText("$pwd\pidi\tools\autoridad.py")
+          if (-not $autoridad.Contains($antes)) { throw 'La autoridad de prueba cambió de persona.' }
+          $autoridad = $autoridad.Replace($antes, 'ANDREA MORALES VEGA')
+          [IO.File]::WriteAllText("$pwd\autoridad.py", $autoridad)
+          # También hace de GAUDI: mira la carpeta donde eSign le deja las copias.
+          $familia = (Get-AppxPackage (Get-Content tienda\identidad.json -Raw | ConvertFrom-Json).nombre).PackageFamilyName
+          $a = "$pwd\autoridad"; $g = "$env:LOCALAPPDATA\Packages\$familia\LocalState\GAUDI"
+          New-Item $a, $g -ItemType Directory -Force | Out-Null; New-Item "$a\gaudi" -ItemType Junction -Target $g | Out-Null
+          "PIDI_PRUEBA_TARJETA=$a\tarjeta", "ESIGN_PRUEBA_RAIZ=$a\raiz.pem", 'ESIGN_PRUEBA_TSA=http://127.0.0.1:47612/tsa' |
+            Add-Content $env:GITHUB_ENV -Encoding utf8
+      - name: Usarlo como una persona
+        shell: powershell
+        timeout-minutes: 8
+        run: |
+          $s = Start-Process python -ArgumentList 'autoridad.py', "$pwd\autoridad" -RedirectStandardError autoridad.txt -PassThru
+          foreach ($i in 1..60) { if (Test-Path autoridad\lista) { break }; Start-Sleep 1 }
+          if (-not (Test-Path autoridad\lista)) { Get-Content autoridad.txt; exit 1 }
+          $m = "$pwd\pidi\complementos\target\release\tarjeta_falsa.dll"
+          powershell -NoProfile -ExecutionPolicy Bypass -File windows\probar-tienda.ps1 -Carpeta "$pwd\capturas\prueba" -Autoridad "$pwd\autoridad" -Modulo $m
+          $r = $LASTEXITCODE; Get-Content autoridad.txt; if ($r) { exit 1 }
+          powershell -NoProfile -ExecutionPolicy Bypass -File windows\fotos-tienda.ps1 -Carpeta "$pwd\capturas\ficha" -Paquete "$pwd\prueba.msix" -Modulo $m
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: capturas-de-la-tienda
+          path: capturas
+          retention-days: 7

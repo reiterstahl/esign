@@ -1,5 +1,6 @@
 //! Lo que solo existe en macOS.
 
+use crate::idioma::en_ingles;
 use crate::pantalla::Monitor;
 use objc2::{MainThreadMarker, sel};
 use objc2_app_kit::{NSApplication, NSScreen, NSWindow, NSWindowStyleMask, NSWorkspace};
@@ -34,29 +35,32 @@ pub fn monitor() -> Option<Monitor> {
 
 /// El menú que pone Slint al activarse la ventana está en inglés, y su «Salir» cierra eSign aunque haya una firma en curso.
 pub fn menu() {
+    const TITULOS: [(&str, &str); 6] = [
+        ("About eSign", "Acerca de eSign"),
+        ("Services", "Servicios"),
+        ("Hide eSign", "Ocultar eSign"),
+        ("Hide Others", "Ocultar otros"),
+        ("Show All", "Mostrar todo"),
+        ("Quit eSign", SALIR),
+    ];
+    const SALIR: &str = "Salir de eSign";
     let Some(hilo) = MainThreadMarker::new() else { return };
     let programa = NSApplication::sharedApplication(hilo);
     let Some(menu) = programa.mainMenu().and_then(|m| m.itemAtIndex(0)).and_then(|i| i.submenu()) else { return };
     for uno in menu.itemArray() {
-        let titulo = match uno.title().to_string().as_str() {
-            "About eSign" => "Acerca de eSign",
-            "Services" => "Servicios",
-            "Hide eSign" => "Ocultar eSign",
-            "Hide Others" => "Ocultar otros",
-            "Show All" => "Mostrar todo",
-            "Quit eSign" => {
-                // Igual que el botón rojo de la ventana: pregunta antes si se puede cerrar.
-                if let Some(ventana) = programa.windows().firstObject() {
-                    // SAFETY: NSWindow tiene ese método con esa forma, y vive tanto como el programa.
-                    unsafe {
-                        uno.setTarget(Some(&ventana));
-                        uno.setAction(Some(sel!(performClose:)));
-                    }
+        let titulo = uno.title().to_string();
+        // Puede estar en cualquiera de los dos, si la persona ya cambió el idioma.
+        let Some((ingles, espanol)) = TITULOS.into_iter().find(|(i, e)| *i == titulo || *e == titulo) else { continue };
+        if espanol == SALIR {
+            // Igual que el botón rojo de la ventana: pregunta antes si se puede cerrar.
+            if let Some(ventana) = programa.windows().firstObject() {
+                // SAFETY: NSWindow tiene ese método con esa forma, y vive tanto como el programa.
+                unsafe {
+                    uno.setTarget(Some(&ventana));
+                    uno.setAction(Some(sel!(performClose:)));
                 }
-                "Salir de eSign"
             }
-            _ => continue,
-        };
-        uno.setTitle(&NSString::from_str(titulo));
+        }
+        uno.setTitle(&NSString::from_str(if en_ingles() { ingles } else { espanol }));
     }
 }

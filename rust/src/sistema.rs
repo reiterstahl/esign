@@ -333,6 +333,15 @@ pub fn abrir_agente() -> bool {
     agente::abrir()
 }
 
+/// Si el Agente GAUDI para Windows está instalado: agrega su opción al menú contextual de los PDF, y para verla hace falta
+/// uno. Se crea en `carpeta` y se borra enseguida. `None` si Windows no contestó.
+#[cfg(windows)]
+pub fn hay_agente(carpeta: &Path) -> Option<bool> {
+    fs::create_dir_all(carpeta).ok()?;
+    let muestra = tempfile::Builder::new().prefix("eSign-").suffix(".pdf").tempfile_in(carpeta).ok()?;
+    agente::esta(muestra.path())
+}
+
 #[cfg(windows)]
 pub fn mostrar_en_carpeta(archivo: &Path) -> io::Result<()> {
     use std::os::windows::process::CommandExt;
@@ -363,24 +372,29 @@ mod agente {
     /// Elige «Agente GAUDI Firmar» en el menú contextual del archivo, como lo haría la persona.
     pub fn firmar(archivo: &Path) -> bool {
         let archivo = archivo.to_path_buf();
-        en_su_hilo(move || unsafe { elegir_del_menu(archivo) })
+        en_su_hilo(move || unsafe { buscar_en_el_menu(archivo, true) }).unwrap_or(false)
+    }
+
+    pub fn esta(archivo: &Path) -> Option<bool> {
+        let archivo = archivo.to_path_buf();
+        en_su_hilo(move || unsafe { buscar_en_el_menu(archivo, false) })
     }
 
     pub fn abrir() -> bool {
-        en_su_hilo(|| unsafe { abrir_desde_inicio() })
+        en_su_hilo(|| unsafe { abrir_desde_inicio() }).unwrap_or(false)
     }
 
     /// El menú contextual necesita un hilo con COM propio, y una extensión trabada no tiene que trabar a eSign.
-    fn en_su_hilo(tarea: impl FnOnce() -> Result<bool> + Send + 'static) -> bool {
+    fn en_su_hilo(tarea: impl FnOnce() -> Result<bool> + Send + 'static) -> Option<bool> {
         let (aviso, resultado) = channel();
         std::thread::spawn(move || {
             let iniciado = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.is_ok();
-            _ = aviso.send(iniciado && tarea().unwrap_or(false));
+            _ = aviso.send(if iniciado { tarea().ok() } else { None });
             if iniciado {
                 unsafe { CoUninitialize() };
             }
         });
-        resultado.recv_timeout(ESPERA).unwrap_or(false)
+        resultado.recv_timeout(ESPERA).ok().flatten()
     }
 
     fn texto(t: &std::ffi::OsStr) -> BSTR {
@@ -391,7 +405,7 @@ mod agente {
         String::from_utf16_lossy(&t)
     }
 
-    unsafe fn elegir_del_menu(archivo: PathBuf) -> Result<bool> {
+    unsafe fn buscar_en_el_menu(archivo: PathBuf, elegir: bool) -> Result<bool> {
         let (Some(carpeta), Some(nombre)) = (archivo.parent(), archivo.file_name()) else { return Ok(false) };
         unsafe {
             let shell: IShellDispatch = CoCreateInstance(&Shell, None, CLSCTX_INPROC_SERVER)?;
@@ -400,7 +414,9 @@ mod agente {
             for i in 0..acciones.Count()? {
                 let accion = acciones.Item(&VARIANT::from(i))?;
                 if leer(accion.Name()?).replace('&', "").trim() == "Agente GAUDI Firmar" {
-                    accion.DoIt()?;
+                    if elegir {
+                        accion.DoIt()?;
+                    }
                     return Ok(true);
                 }
             }

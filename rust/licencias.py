@@ -49,7 +49,7 @@ def bibliotecas(plataforma):
     datos = json.loads(subprocess.run(orden, cwd=AQUI, check=True, stdout=subprocess.PIPE).stdout)
     paquetes = {p["id"]: p for p in datos["packages"]}
     nodos = {n["id"]: n for n in datos["resolve"]["nodes"]}
-    pendientes = [i for i, p in paquetes.items() if p["name"] == "esign"]
+    pendientes = [i for i, p in paquetes.items() if p["name"] in ("esign", "esign-explorador")]
     vistos = set()
     while pendientes:
         if (uno := pendientes.pop()) not in vistos:

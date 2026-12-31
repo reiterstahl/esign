@@ -1,5 +1,6 @@
 //! Lo que eSign recuerda entre una vez y otra. Son los mismos archivos que usa la versión en Python.
 
+use crate::idioma::Idioma;
 use esign_motor::persona::Persona;
 use serde_json::{Value, json};
 use std::path::Path;
@@ -13,11 +14,12 @@ pub struct Preferencias {
     /// `None` hasta que la persona lo elige: se sigue el tema del sistema.
     pub oscuro: Option<bool>,
     pub gaudi: bool,
+    pub idioma: Idioma,
 }
 
 impl Default for Preferencias {
     fn default() -> Self {
-        Self { estilo: "roseta".into(), claro: false, oscuro: None, gaudi: false }
+        Self { estilo: "roseta".into(), claro: false, oscuro: None, gaudi: false, idioma: Idioma::Sistema }
     }
 }
 
@@ -43,6 +45,7 @@ impl Preferencias {
                 _ => None,
             },
             gaudi: v["modo"] == "gaudi",
+            idioma: Idioma::leer(v["idioma"].as_str()),
         }
     }
 
@@ -50,7 +53,7 @@ impl Preferencias {
         let tema = self.oscuro.map(|o| if o { "oscuro" } else { "claro" });
         let valor = json!({
             "estilo": self.estilo, "fondo": if self.claro { "claro" } else { "oscuro" }, "tema": tema,
-            "modo": if self.gaudi { "gaudi" } else { "tarjeta" },
+            "modo": if self.gaudi { "gaudi" } else { "tarjeta" }, "idioma": self.idioma.codigo(),
         });
         guardar(&carpeta.join("preferencias.json"), &valor)
     }
@@ -77,7 +80,13 @@ mod pruebas {
         let carpeta = std::env::temp_dir().join(format!("esign-guardado-{}", std::process::id()));
         assert_eq!(Preferencias::cargar(&carpeta), Preferencias::default());
         assert_eq!(cargar_persona(&carpeta), None);
-        let p = Preferencias { estilo: "sello".into(), claro: true, oscuro: Some(true), gaudi: true };
+        let p = Preferencias {
+            estilo: "sello".into(),
+            claro: true,
+            oscuro: Some(true),
+            gaudi: true,
+            idioma: Idioma::Ingles,
+        };
         p.guardar(&carpeta).unwrap();
         assert_eq!(Preferencias::cargar(&carpeta), p);
         let persona = Persona { nombre: "Ana Pérez".into(), identificacion: "0-0000-0000".into(), tipo: "Cédula".into() };

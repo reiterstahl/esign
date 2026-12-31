@@ -2,6 +2,7 @@
 
 use crate::app::{App, con_app, en_la_ventana, partes};
 use crate::guardado;
+use crate::idioma::{en_ingles, t};
 use crate::interfaz::{Estado, Pantalla, Reciente};
 use esign_motor::{ahora, sistema};
 use serde_json::{Value, json};
@@ -68,8 +69,8 @@ impl Recientes {
             Reciente {
                 nombre: nombre.into(),
                 carpeta: carpeta.into(),
-                cuando: hace_poco(f.cuando, hoy).into(),
-                metodo: if f.metodo == Metodo::Gaudi { "GAUDI" } else { "Tarjeta" }.into(),
+                cuando: hace_poco(f.cuando, hoy, en_ingles()).into(),
+                metodo: t(if f.metodo == Metodo::Gaudi { "GAUDI" } else { "Tarjeta" }).into(),
             }
         };
         self.lista.iter().map(uno).collect()
@@ -103,15 +104,24 @@ pub fn fecha_local(segundos: u64) -> Fecha {
     Fecha { anio, mes, dia, hora: resto / 3600, minuto: resto / 60 % 60, segundo: resto % 60, dias }
 }
 
-fn hace_poco(cuando: u64, hoy: u64) -> String {
+fn hace_poco(cuando: u64, hoy: u64, ingles: bool) -> String {
+    const DAYS: [&str; 7] = ["Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed"];
+    const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
     const DIAS: [&str; 7] = ["Jue", "Vie", "Sáb", "Dom", "Lun", "Mar", "Mié"];
     const MESES: [&str; 12] = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
     let (f, h) = (fecha_local(cuando), fecha_local(hoy));
-    let (hora, mes) = (format!("{}:{:02}", f.hora, f.minuto), MESES[f.mes as usize - 1]);
+    let (hora, mes) =
+        (format!("{}:{:02}", f.hora, f.minuto), (if ingles { MONTHS } else { MESES })[f.mes as usize - 1]);
+    let semana = || (if ingles { DAYS } else { DIAS })[(f.dias % 7) as usize];
     match h.dias.checked_sub(f.dias) {
+        Some(0) if ingles => format!("Today, {hora}"),
+        Some(1) if ingles => format!("Yesterday, {hora}"),
+        Some(2..=6) if ingles => format!("{} {mes} {}, {hora}", semana(), f.dia),
+        _ if ingles && f.anio == h.anio => format!("{mes} {}, {hora}", f.dia),
+        _ if ingles => format!("{mes} {}, {}", f.dia, f.anio),
         Some(0) => format!("Hoy, {hora}"),
         Some(1) => format!("Ayer, {hora}"),
-        Some(2..=6) => format!("{} {} {mes}, {hora}", DIAS[(f.dias % 7) as usize], f.dia),
+        Some(2..=6) => format!("{} {} {mes}, {hora}", semana(), f.dia),
         _ if f.anio == h.anio => format!("{} {mes}, {hora}", f.dia),
         _ => format!("{} {mes} {}", f.dia, f.anio),
     }
@@ -194,18 +204,19 @@ mod pruebas {
     #[test]
     fn fechas_cercanas() {
         const DIA: u64 = 86_400;
-        for (atras, esperado) in [
-            (0, "Hoy, 9:00"),
-            (9 * 3600, "Hoy, 0:00"),
-            (9 * 3600 + 60, "Ayer, 23:59"),
-            (4 * DIA, "Mié 23 dic, 9:00"),
-            (6 * DIA, "Lun 21 dic, 9:00"),
-            (7 * DIA, "20 dic, 9:00"),
-            (400 * DIA, "22 nov 2025"),
+        for (atras, esperado, ingles) in [
+            (0, "Hoy, 9:00", "Today, 9:00"),
+            (9 * 3600, "Hoy, 0:00", "Today, 0:00"),
+            (9 * 3600 + 60, "Ayer, 23:59", "Yesterday, 23:59"),
+            (4 * DIA, "Mié 23 dic, 9:00", "Wed Dec 23, 9:00"),
+            (6 * DIA, "Lun 21 dic, 9:00", "Mon Dec 21, 9:00"),
+            (7 * DIA, "20 dic, 9:00", "Dec 20, 9:00"),
+            (400 * DIA, "22 nov 2025", "Nov 22, 2025"),
         ] {
-            assert_eq!(hace_poco(HOY - atras, HOY), esperado);
+            assert_eq!(hace_poco(HOY - atras, HOY, false), esperado);
+            assert_eq!(hace_poco(HOY - atras, HOY, true), ingles);
         }
-        assert_eq!(hace_poco(HOY + DIA, HOY), "28 dic, 9:00", "un reloj que se corrigió");
+        assert_eq!(hace_poco(HOY + DIA, HOY, false), "28 dic, 9:00", "un reloj que se corrigió");
     }
 
     #[test]

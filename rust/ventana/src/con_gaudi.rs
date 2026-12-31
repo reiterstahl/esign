@@ -6,7 +6,7 @@ use crate::dialogos;
 use crate::formularios::{cedula, nombre_libre};
 use crate::guardado::{TIPOS, guardar_persona};
 use crate::interfaz::{Dialogo, Pantalla};
-use crate::mundo;
+use crate::{mundo, tienda};
 use esign_motor::gaudi::{self, Pedido, Respuesta};
 use esign_motor::persona::Persona;
 use esign_motor::sistema::{self, Copia};
@@ -193,8 +193,12 @@ impl App {
             let abierto = sistema::abrir_agente();
             en_la_ventana(move |app| {
                 app.desocupar();
-                let donde = if mundo::en_mac() { "la barra de menús de macOS" } else { "el área de notificaciones de Windows" };
-                app.error_dialogo = if abierto { String::new() } else { format!("Abrí el Agente GAUDI desde {donde}.") };
+                let a_mano = if mundo::en_mac() {
+                    "Abrí el Agente GAUDI desde la barra de menús de macOS."
+                } else {
+                    "Abrí el Agente GAUDI desde el área de notificaciones de Windows."
+                };
+                app.error_dialogo = if abierto { "" } else { a_mano }.into();
                 app.mostrar();
             });
         });
@@ -280,7 +284,7 @@ impl App {
                 };
                 let preparado = gaudi::preparar(&original, &pedido)?;
                 let nombre = |id: &str| format!("para-gaudi-{id}.pdf");
-                let copia = Copia::crear(&sistema::carpeta_gaudi(), &preparado, Some(&origen), nombre)?;
+                let copia = Copia::crear(&tienda::carpeta_gaudi(), &preparado, Some(&origen), nombre)?;
                 Ok(Sesion { archivo, origen, preparado, copia, persona, conserva_etiquetas })
             };
             let sesion = preparar().map_err(|e| e.to_string());

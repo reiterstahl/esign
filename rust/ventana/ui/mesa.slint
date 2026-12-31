@@ -12,7 +12,7 @@ component ListaDePaginas inherits Flickable {
                 property <bool> actual: i == Estado.pagina;
                 property <length> arriba: self.absolute-position.y - root.absolute-position.y;
                 property <bool> a-la-vista: self.arriba + self.height > -200px && self.arriba < root.height + 200px;
-                nombre: "Página \{i + 1}"; width: 78px; border-radius: 3px;
+                nombre: @tr("Página {}", i + 1); width: 78px; border-radius: 3px;
                 init => { if (self.a-la-vista) { Estado.pide-miniatura(i); } }
                 changed a-la-vista => { if (self.a-la-vista && !m.lista) { Estado.pide-miniatura(i); } }
                 changed actual => {
@@ -51,7 +51,7 @@ component ListaDePaginas inherits Flickable {
 
 export component Miniaturas inherits Rectangle {
     width: 112px; clip: true;
-    accessible-role: list; accessible-label: "Páginas";
+    accessible-role: list; accessible-label: @tr("Páginas");
     ListaDePaginas { }
 }
 
@@ -81,8 +81,9 @@ component Aviso-en-pagina inherits Rectangle {
     Image { source: root.aviso.imagen; width: 100%; height: 100%; }
     if root.editable: teclas := FocusScope {
         accessible-role: button;
-        accessible-label: (Estado.avisos-puestos > 1 ? "Aviso de firma \{root.aviso.numero + 1} de \{Estado.avisos-puestos}" : "Aviso de firma")
-            + ". Arrastralo o usá las flechas para moverlo. Con Mayús y las flechas cambia de tamaño.";
+        accessible-label: Estado.avisos-puestos > 1
+            ? @tr("Aviso de firma {} de {}. Arrastralo o usá las flechas para moverlo. Con Mayús y las flechas cambia de tamaño.", root.aviso.numero + 1, Estado.avisos-puestos)
+            : @tr("Aviso de firma. Arrastralo o usá las flechas para moverlo. Con Mayús y las flechas cambia de tamaño.");
         focus-on-click: true;
         changed has-focus => { if (self.has-focus && !root.aviso.elegido) { Estado.elegir-aviso(root.aviso.numero); } }
         key-pressed(e) => {
@@ -121,7 +122,7 @@ component Destino inherits Pulsable {
     in property <bool> lista;
     in property <bool> a-la-vista;
     property <bool> esta: root.pagina == Estado.pagina;
-    nombre: root.esta ? "En esta página, la \{root.pagina + 1}" : "En la página \{root.pagina + 1}";
+    nombre: root.esta ? @tr("En esta página, la {}", root.pagina + 1) : @tr("En la página {}", root.pagina + 1);
     border-radius: 8px; background: root.encima ? Tema.hundido : transparent;
     init => { if (self.a-la-vista && !root.lista) { Estado.pide-miniatura(root.pagina); } }
     changed a-la-vista => { if (self.a-la-vista && !root.lista) { Estado.pide-miniatura(root.pagina); } }
@@ -130,7 +131,7 @@ component Destino inherits Pulsable {
         Image { source: root.imagen; width: 100%; height: 100%; image-fit: contain; }
     }
     Text {
-        y: 98px; width: 100%; height: 24px; text: root.esta ? "Esta, \{root.pagina + 1}" : root.pagina + 1;
+        y: 98px; width: 100%; height: 24px; text: root.esta ? @tr("Esta, {}", root.pagina + 1) : root.pagina + 1;
         color: Tema.texto; font-family: Tema.media; font-size: 13px; horizontal-alignment: center; vertical-alignment: center;
     }
 }
@@ -165,14 +166,14 @@ component Barra-del-aviso inherits Rectangle {
     opciones := HorizontalLayout {
         padding: 3px; spacing: 2px;
         Opcion-de-barra {
-            texto: "Repetir el aviso"; trazo: "M12 5V3H2V10H4M6 7H16V15H6ZM11 9V13M9 11H13"; abierta: menu.is-open;
+            texto: @tr("Repetir el aviso"); trazo: "M12 5V3H2V10H4M6 7H16V15H6ZM11 9V13M9 11H13"; abierta: menu.is-open;
             activo: !Estado.ocupado;
             pulsado => {
                 if (Estado.paginas == 1 && !Estado.ya-firmado) { Estado.repetir-aviso(0); } else { menu.show(); }
             }
         }
         if Estado.avisos-puestos > 1: Opcion-de-barra {
-            texto: "Quitar este"; tinta: Tema.error; activo: !Estado.ocupado; pulsado => { Estado.quitar-aviso(); }
+            texto: @tr("Quitar este"); tinta: Tema.error; activo: !Estado.ocupado; pulsado => { Estado.quitar-aviso(); }
         }
     }
     menu := PopupWindow {
@@ -184,12 +185,12 @@ component Barra-del-aviso inherits Rectangle {
             if Estado.ya-firmado: VerticalLayout {
                 padding: 14px; padding-left: 16px; padding-right: 16px;
                 Text {
-                    text: "Este PDF ya tiene una firma. Podés agregar la tuya con un solo aviso: repetirlo haría que la firma anterior salga alterada.";
+                    text: @tr("Este PDF ya tiene una firma. Podés agregar la tuya con un solo aviso: repetirlo haría que la firma anterior salga alterada.");
                     color: Tema.texto; font-size: 14px; wrap: word-wrap; accessible-role: text; accessible-live-region: polite;
                 }
             }
             if !Estado.ya-firmado: Text {
-                x: 16px; y: 13px; text: "¿En qué página va el otro?"; color: Tema.texto; font-family: Tema.fuerte; font-size: 15px;
+                x: 16px; y: 13px; text: @tr("¿En qué página va el otro?"); color: Tema.texto; font-family: Tema.fuerte; font-size: 15px;
                 accessible-role: text;
             }
             if !Estado.ya-firmado: hojas := Flickable {
@@ -314,7 +315,7 @@ export component Mesa inherits Rectangle {
             drop-shadow-offset-y: 6px; drop-shadow-blur: 22px; drop-shadow-color: #14211a50;
             Image {
                 source: Estado.imagen-pagina; width: 100%; height: 100%;
-                accessible-role: image; accessible-label: "Página del documento";
+                accessible-role: image; accessible-label: @tr("Página del documento");
             }
             if Estado.aviso-visible: Rectangle {
                 width: 100%; height: 100%;

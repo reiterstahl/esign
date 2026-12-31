@@ -10,6 +10,7 @@ pub mod dialogos;
 pub mod dibujante;
 pub mod formularios;
 pub mod guardado;
+pub mod idioma;
 pub mod instancia;
 pub mod lugar;
 #[cfg(target_os = "macos")]
@@ -20,6 +21,7 @@ pub mod mundo;
 pub mod pantalla;
 pub mod pdfium;
 pub mod recientes;
+pub mod tienda;
 
 mod interfaz {
     #![allow(clippy::all)]

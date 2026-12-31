@@ -31,15 +31,15 @@ component Barra inherits Rectangle {
             HorizontalLayout {
                 spacing: 4px;
                 Icono {
-                    nombre: "Página anterior"; trazo: "M11 4L6 9L11 14"; activo: Estado.pagina > 0;
+                    nombre: @tr("Página anterior"); trazo: "M11 4L6 9L11 14"; activo: Estado.pagina > 0;
                     pulsado => { Estado.ir-a-pagina(Estado.pagina - 1); }
                 }
                 Text {
-                    text: "Página \{Estado.pagina + 1} de \{Estado.paginas}"; color: Tema.texto; min-width: 56px;
+                    text: @tr("Página {} de {}", Estado.pagina + 1, Estado.paginas); color: Tema.texto; min-width: 56px;
                     horizontal-alignment: center; vertical-alignment: center; accessible-live-region: polite;
                 }
                 Icono {
-                    nombre: "Página siguiente"; trazo: "M7 4L12 9L7 14"; activo: Estado.pagina < Estado.paginas - 1;
+                    nombre: @tr("Página siguiente"); trazo: "M7 4L12 9L7 14"; activo: Estado.pagina < Estado.paginas - 1;
                     pulsado => { Estado.ir-a-pagina(Estado.pagina + 1); }
                 }
             }
@@ -48,9 +48,9 @@ component Barra inherits Rectangle {
             alignment: center;
             HorizontalLayout {
                 spacing: 4px;
-                Icono { nombre: "Alejar"; trazo: "M4 9H14"; pulsado => { Estado.acercar(false); } }
+                Icono { nombre: @tr("Alejar"); trazo: "M4 9H14"; pulsado => { Estado.acercar(false); } }
                 Pulsable {
-                    nombre: "Zoom \{Estado.zoom} %. Ajustar a la ventana"; width: 60px; border-radius: 8px;
+                    nombre: @tr("Zoom {} %. Ajustar a la ventana", Estado.zoom); width: 60px; border-radius: 8px;
                     background: self.encima ? Tema.hundido : transparent;
                     pulsado => { Estado.ajustar-zoom(); }
                     Text {
@@ -58,7 +58,7 @@ component Barra inherits Rectangle {
                         horizontal-alignment: center; vertical-alignment: center;
                     }
                 }
-                Icono { nombre: "Acercar"; trazo: "M4 9H14M9 4V14"; pulsado => { Estado.acercar(true); } }
+                Icono { nombre: @tr("Acercar"); trazo: "M4 9H14M9 4V14"; pulsado => { Estado.acercar(true); } }
             }
         }
         Rectangle { horizontal-stretch: 1; }
@@ -68,7 +68,7 @@ component Barra inherits Rectangle {
                 spacing: 8px; alignment: end;
                 if Estado.con-office: Boton { texto: "Office"; relleno: 12px; activo: !Estado.ocupado && Estado.pie != 1; pulsado => { Estado.abrir-office(); } }
                 Icono {
-                    nombre: Estado.hay-novedad ? "Acerca de eSign. Hay una actualización disponible" : "Acerca de eSign"; pulsado => { Estado.abrir-acerca(); }
+                    nombre: Estado.hay-novedad ? @tr("Acerca de eSign. Hay una actualización disponible") : @tr("Acerca de eSign"); pulsado => { Estado.abrir-acerca(); }
                     Rectangle { width: 15px; height: 15px; border-radius: 7.5px; border-width: 2px; border-color: Tema.texto; }
                     Rectangle { x: 19px; y: 19px; width: 2px; height: 5px; background: Tema.texto; }
                     Rectangle { x: 19px; y: 16px; width: 2px; height: 2px; background: Tema.texto; }
@@ -77,7 +77,7 @@ component Barra inherits Rectangle {
                     }
                 }
                 Icono {
-                    nombre: Tema.oscuro ? "Cambiar a tema claro" : "Cambiar a tema oscuro";
+                    nombre: Tema.oscuro ? @tr("Cambiar a tema claro") : @tr("Cambiar a tema oscuro");
                     pulsado => { Estado.cambiar-tema(); }
                     Rectangle { width: 14px; height: 14px; border-radius: 7px; border-width: 2px; border-color: Tema.texto; }
                     Path {
@@ -86,7 +86,7 @@ component Barra inherits Rectangle {
                     }
                 }
                 if root.con-documento: Boton {
-                    texto: "Agregar PDFs"; activo: !Estado.ocupado; pulsado => { Estado.abrir(); }
+                    texto: @tr("Agregar PDFs"); activo: !Estado.ocupado; pulsado => { Estado.abrir(); }
                 }
             }
         }
@@ -99,12 +99,12 @@ component Lote inherits Rectangle {
     Rectangle { y: parent.height - 1px; height: 1px; background: Tema.linea; }
     HorizontalLayout {
         padding: 8px; padding-left: 20px; padding-right: 20px; spacing: 14px;
-        Etiqueta { text: "Documentos"; vertical-alignment: center; }
+        Etiqueta { text: @tr("Documentos"); vertical-alignment: center; }
         Lista {
-            width: 380px; etiqueta: "Documentos"; opciones: Estado.lote; elegida: Estado.lote-elegido;
+            width: 380px; etiqueta: @tr("Documentos"); opciones: Estado.lote; elegida: Estado.lote-elegido;
             activo: root.libre; elegir(i) => { Estado.elegir-del-lote(i); }
         }
-        Enlace { texto: "Quitar PDF"; activo: root.libre; pulsado => { Estado.quitar-del-lote(); } }
+        Enlace { texto: @tr("Quitar PDF"); activo: root.libre; pulsado => { Estado.quitar-del-lote(); } }
         Rectangle { horizontal-stretch: 1; }
         Ayuda { text: Estado.lote-estado; vertical-alignment: center; accessible-live-region: polite; }
     }
@@ -164,7 +164,7 @@ export component Ventana inherits Window {
                 x: 16px; y: 16px; width: parent.width - 32px; height: parent.height - 32px;
                 border-width: 3px; border-color: Tema.accion; border-radius: 16px;
             }
-            Text { text: "Soltá los PDFs para abrirlos"; color: Tema.texto; font-family: Tema.fuerte; font-size: 26px; }
+            Text { text: @tr("Soltá los PDFs para abrirlos"); color: Tema.texto; font-family: Tema.fuerte; font-size: 26px; }
         }
     }
 }

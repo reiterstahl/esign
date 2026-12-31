@@ -31,7 +31,8 @@ shutil.copy(next(Path(pypdfium2_raw.__file__).parent.glob("libpdfium.*")), PROGR
 DATOS = CASA / "Library" / "Application Support" / "eSign" if MAC else CASA / "eSign"
 PARA_GAUDI = CASA / "eSign" / "GAUDI"
 ENTORNO = {**os.environ, "DISPLAY": PANTALLA, "HOME" if MAC else "XDG_DATA_HOME": str(CASA), "ESIGN_PRUEBA_MODULO": MODULO,
-           "ESIGN_PRUEBA_TSA": f"{BASE}/tsa", "ESIGN_PRUEBA_RAIZ": str(T / "raiz.pem")}
+           "ESIGN_PRUEBA_TSA": f"{BASE}/tsa", "ESIGN_PRUEBA_RAIZ": str(T / "raiz.pem"),
+           "ESIGN_PRUEBA_IDIOMA": "es-CR"}
 ENTORNO.pop("WAYLAND_DISPLAY", None)
 if not MAC:
     subprocess.Popen(["Xvfb", PANTALLA, "-screen", "0", "1280x860x24"], stderr=subprocess.DEVNULL)
@@ -477,7 +478,7 @@ def con_office():
 # --- Acerca de eSign ---
 
 def con_acerca():
-    ACERCA, AUTOMATICAS, BOTON = (1056, 30), (600, 448), (560, 531)
+    ACERCA, AUTOMATICAS, BOTON = (1056, 30), (600, 488), (560, 571)
     preferencia = DATOS / "actualizaciones.json"
 
     def descargar():
@@ -570,6 +571,88 @@ def con_inicio():
     if not MAC:  # Usa un `xdg-open` de mentira.
         caso("abre los recientes y avisa si uno ya no está", lista)
     caso("anota lo que se firma", anotado)
+
+
+# --- En inglés y desde la Microsoft Store ---
+
+def con_ingles():
+    from firma import comprobar
+
+    # En inglés «Add PDFs» es más angosto y corre los botones de al lado.
+    ACERCA, ACERCA_INGLES, ESPANOL, INGLES = (1056, 30), (1083, 30), (650, 436), (761, 427)
+    PREFERENCIAS = DATOS / "preferencias.json"
+    ingles = {"ESIGN_PRUEBA_IDIOMA": "en-US"}
+
+    def con_tarjeta():
+        origen = documento("contract.pdf")
+        with Ventana(**ingles):
+            foto("en-inicio")
+        with Ventana(origen, **ingles):
+            foto("en-editor")
+            clic((1111, 670), 0.6)
+            foto("en-razones")
+            tecla("Escape")
+            clic(CONTINUAR, 1.5)
+            escribir("999999")
+            tecla("Return")
+            sleep(1.5)
+            foto("en-pin-mal")
+            escribir(PIN)
+            tecla("Return")
+            pdf = firmado(origen)
+            sleep(1.5)
+            foto("en-lista")
+        # El aviso del documento va siempre en español.
+        comprobar(origen.read_bytes(), pdf, ("--x", "28", "--y", "668"))
+        with Ventana(**ingles):
+            foto("en-recientes")
+
+    def con_gaudi():
+        origen = documento("letter.pdf")
+        con_identidad()
+        with Ventana(origen, **ingles):
+            clic(GAUDI, 0.8)
+            foto("en-gaudi-conectar")
+            clic(YA_ME_CONECTE, 0.6)
+            clic(CONTINUAR, 1)
+            foto("en-gaudi-datos")
+            clic(ABAJO, 1.5)
+            copia_para_gaudi(".pdf")
+            foto("en-gaudi-esperando")
+
+    def cambia_en_el_momento():
+        origenes = [documento(f"{n}.pdf") for n in ("uno", "dos")]
+        with Ventana(*origenes):
+            clic(ACERCA, 0.8)
+            foto("en-acerca-antes")
+            clic(INGLES, 0.6)
+            foto("en-acerca")
+            assert json.loads(PREFERENCIAS.read_text())["idioma"] == "en"
+            tecla("Escape")
+            sleep(0.4)
+            foto("en-lote")
+        # La elección vale más que el idioma del sistema.
+        with Ventana(origenes[0]):
+            foto("en-recordado")
+            clic(ACERCA_INGLES, 0.8)
+            clic(ESPANOL, 0.6)
+            foto("en-de-vuelta")
+            assert json.loads(PREFERENCIAS.read_text())["idioma"] == "es"
+
+    def de_la_tienda():
+        documento("nota.pdf")
+        with Ventana(ESIGN_PRUEBA_TIENDA="1", ESIGN_PRUEBA_MODULO="/no/esta.so"):
+            foto("tienda-requisitos")
+        with Ventana(ESIGN_PRUEBA_TIENDA="1", ESIGN_PRUEBA_MODULO="/no/esta.so", **ingles):
+            foto("tienda-requisitos-en")
+        with Ventana(ESIGN_PRUEBA_TIENDA="1"):
+            clic(ACERCA, 0.8)
+            foto("tienda-acerca")
+
+    caso("firma con la tarjeta, en inglés", con_tarjeta)
+    caso("prepara para GAUDI, en inglés", con_gaudi)
+    caso("cambia el idioma sin cerrar y lo recuerda", cambia_en_el_momento)
+    caso("desde la Microsoft Store avisa qué falta y no busca actualizaciones", de_la_tienda)
 
 
 # --- Lo que solo pasa en macOS ---
@@ -681,6 +764,6 @@ def con_monitor():
     caso("Full HD al 200 %", probar("945x455"))
 
 
-for que in ({"mac": con_mac, "monitor": con_monitor, "inicio": con_inicio, "tarjeta": con_tarjeta, "gaudi": con_gaudi, "repetir": con_repetidos, "office": con_office, "acerca": con_acerca}[n] for n in sys.argv[1:]):
+for que in ({"mac": con_mac, "monitor": con_monitor, "inicio": con_inicio, "tarjeta": con_tarjeta, "gaudi": con_gaudi, "repetir": con_repetidos, "office": con_office, "acerca": con_acerca, "ingles": con_ingles}[n] for n in sys.argv[1:]):
     que()
 terminar()

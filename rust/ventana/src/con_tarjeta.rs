@@ -4,6 +4,7 @@ use crate::recientes::Metodo;
 use crate::app::{App, AvisoElegido, Hecho, con_app, en_la_ventana};
 use crate::dialogos;
 use crate::formularios::nombre_libre;
+use crate::idioma::t;
 use crate::interfaz::{Dialogo, Pantalla};
 use crate::{guardado, mundo};
 use esign_motor::aviso::Estilo;
@@ -37,6 +38,20 @@ pub struct Leida {
     certificado: Vec<u8>,
     /// Lo que la tarjeta dice de los intentos de PIN que quedan.
     aviso_pin: &'static str,
+}
+
+/// Lo que dice la pantalla de inicio sobre la tarjeta.
+pub struct Busqueda {
+    estado: String,
+    boton: &'static str,
+    /// Se puede buscar otra vez.
+    posible: bool,
+}
+
+impl Default for Busqueda {
+    fn default() -> Self {
+        Self { estado: "Buscando la tarjeta…".into(), boton: "Buscar de nuevo", posible: false }
+    }
 }
 
 /// Un error listo para mostrar.
@@ -135,17 +150,34 @@ impl App {
     /// Al abrir. En macOS cargar el controlador puede hacer que el sistema pida permiso para usar la red local: ahí la
     /// tarjeta se busca recién cuando la persona la elige.
     pub fn primera_busqueda(&mut self) {
-        if !mundo::en_mac() {
-            return self.buscar_tarjeta();
+        if mundo::en_mac() {
+            self.busqueda = Busqueda {
+                estado: "La tarjeta se busca cuando elegís firmar con ella.".into(),
+                boton: "Buscar ahora",
+                posible: true,
+            };
+            self.mostrar();
+        } else {
+            self.buscar_tarjeta();
         }
-        self.ver(|_, e| {
-            e.set_estado_tarjeta("La tarjeta se busca cuando elegís firmar con ella.".into());
-            e.set_texto_buscar_tarjeta("Buscar ahora".into());
-            e.set_puede_buscar_tarjeta(true);
+        self.revisar_requisitos();
+    }
+
+    /// En Windows lo revisa el instalador. En macOS y en la Microsoft Store no hay uno que lo haga.
+    fn revisar_requisitos(&mut self) {
+        if !mundo::en_mac() && !mundo::en_tienda() {
+            return;
+        }
+        // Preguntarle a Windows por el Agente GAUDI puede tardar.
+        std::thread::spawn(|| {
+            if !mundo::hay_con_que_firmar() {
+                en_la_ventana(|a| {
+                    if a.dialogo == Dialogo::Ninguno {
+                        a.abrir_dialogo(Dialogo::Requisitos);
+                    }
+                });
+            }
         });
-        if !mundo::hay_con_que_firmar() {
-            self.abrir_dialogo(Dialogo::Requisitos);
-        }
     }
 
     /// La primera vez explica en macOS el pedido de red local. Al cerrar la explicación sigue con `despues`.
@@ -169,11 +201,8 @@ impl App {
         if self.falta_explicar(App::buscar_tarjeta) {
             return;
         }
-        self.ver(|_, e| {
-            e.set_estado_tarjeta("Buscando la tarjeta…".into());
-            e.set_texto_buscar_tarjeta("Buscar de nuevo".into());
-            e.set_puede_buscar_tarjeta(false);
-        });
+        self.busqueda = Busqueda::default();
+        self.mostrar();
         std::thread::spawn(|| {
             let leida = leer();
             en_la_ventana(move |app| _ = app.tarjeta_leida(leida));
@@ -194,10 +223,7 @@ impl App {
                 (f.mensaje.clone(), Some(f))
             }
         };
-        self.ver(|_, e| {
-            e.set_estado_tarjeta(texto.into());
-            e.set_puede_buscar_tarjeta(fallo.is_some());
-        });
+        (self.busqueda.estado, self.busqueda.posible) = (texto, fallo.is_some());
         self.mostrar();
         fallo
     }
@@ -241,22 +267,26 @@ impl App {
     pub fn mostrar_tarjeta(&self) {
         let pendientes = self.pendientes().len();
         self.ver(|_, e| {
+            e.set_estado_tarjeta(t(&self.busqueda.estado).into());
+            e.set_texto_buscar_tarjeta(t(self.busqueda.boton).into());
+            e.set_puede_buscar_tarjeta(self.busqueda.posible);
             if let Some(l) = &self.tarjeta {
                 e.set_tarjeta_nombre(l.persona.nombre.as_str().into());
-                e.set_tarjeta_identificacion(format!("{} {}", l.persona.tipo, l.persona.identificacion).into());
-                e.set_aviso_pin(l.aviso_pin.into());
-                e.set_tarjeta_emisor(format!("Certificado de {}", l.emisor).into());
+                e.set_tarjeta_identificacion(format!("{} {}", t(&l.persona.tipo), l.persona.identificacion).into());
+                e.set_aviso_pin(t(l.aviso_pin).into());
+                e.set_tarjeta_emisor(t(&format!("Certificado de {}", l.emisor)).into());
             }
             let (archivo, carpeta) = match &self.destino {
                 Some(d) => crate::app::partes(d),
-                None => (format!("{pendientes} copias firmadas"), "Junto a cada PDF original".into()),
+                None => (t(&format!("{pendientes} copias firmadas")), t("Junto a cada PDF original")),
             };
             e.set_destino_archivo(archivo.into());
             e.set_destino_carpeta(carpeta.into());
             e.set_puede_cambiar_destino(self.destino.is_some());
-            e.set_firmar_texto(if self.es_lote() { format!("Firmar {pendientes} PDFs") } else { "Firmar PDF".into() }.into());
+            let firmar = if self.es_lote() { format!("Firmar {pendientes} PDFs") } else { "Firmar PDF".into() };
+            e.set_firmar_texto(t(&firmar).into());
             let f = self.fallo_tarjeta.as_ref();
-            e.set_error_tarjeta(f.map(|f| f.mensaje.as_str()).unwrap_or_default().into());
+            e.set_error_tarjeta(f.map(|f| t(&f.mensaje)).unwrap_or_default().into());
             e.set_revisar_tarjeta(f.is_some_and(|f| f.motivo == Some(Motivo::SinTarjeta)));
             e.set_pin_mal(f.is_some_and(|f| f.motivo == Some(Motivo::Pin)));
             e.set_ofrecer_soporte(f.is_some_and(|f| f.actualizar));

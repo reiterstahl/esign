@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- El paquete de la Microsoft Store. Lo que va en @ lo completa windows/tienda.ps1; los textos están en tienda/textos. -->
+<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+         xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+         xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3"
+         xmlns:desktop4="http://schemas.microsoft.com/appx/manifest/desktop/windows10/4"
+         xmlns:com="http://schemas.microsoft.com/appx/manifest/com/windows10"
+         xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+         IgnorableNamespaces="uap uap3 desktop4 com rescap">
+  <Identity Name="@NOMBRE@" Publisher="@EDITOR@" Version="@VERSION@.0" ProcessorArchitecture="x64" />
+  <Properties>
+    <!-- El reservado en la Store. En Windows, la app se llama «eSign». -->
+    <DisplayName>@TITULO@</DisplayName>
+    <PublisherDisplayName>@AUTOR@</PublisherDisplayName>
+    <Logo>logos\StoreLogo.png</Logo>
+  </Properties>
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+  <Resources>
+    <Resource Language="en-US" />
+    <Resource Language="es" />
+  </Resources>
+  <Applications>
+    <Application Id="eSign" Executable="eSign.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements DisplayName="@MENU@" Description="ms-resource:Descripcion" BackgroundColor="transparent"
+                          Square150x150Logo="logos\Square150x150Logo.png" Square44x44Logo="logos\Square44x44Logo.png" />
+      <Extensions>
+        <!-- «Abrir con». No cambia el programa con el que se abren los PDF. -->
+        <uap3:Extension Category="windows.fileTypeAssociation">
+          <uap3:FileTypeAssociation Name="pdf" Parameters="&quot;%1&quot;" MultiSelectModel="Player">
+            <uap:DisplayName>ms-resource:PDF</uap:DisplayName>
+            <uap:Logo>logos\Square44x44Logo.png</uap:Logo>
+            <uap:SupportedFileTypes>
+              <uap:FileType>.pdf</uap:FileType>
+            </uap:SupportedFileTypes>
+          </uap3:FileTypeAssociation>
+        </uap3:Extension>
+        <!-- «Firmar con eSign» en el clic derecho. Windows carga la biblioteca en un proceso aparte del Explorador. -->
+        <com:Extension Category="windows.comServer">
+          <com:ComServer>
+            <com:SurrogateServer DisplayName="eSign">
+              <com:Class Id="6f1d3c52-8a0e-4b7b-9d64-2c5b7e90a1f3" Path="esign_explorador.dll" ThreadingModel="STA" />
+            </com:SurrogateServer>
+          </com:ComServer>
+        </com:Extension>
+        <desktop4:Extension Category="windows.fileExplorerContextMenus">
+          <desktop4:FileExplorerContextMenus>
+            <desktop4:ItemType Type=".pdf">
+              <desktop4:Verb Id="Firmar" Clsid="6f1d3c52-8a0e-4b7b-9d64-2c5b7e90a1f3" />
+            </desktop4:ItemType>
+          </desktop4:FileExplorerContextMenus>
+        </desktop4:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+  <Capabilities>
+    <rescap:Capability Name="runFullTrust" />
+  </Capabilities>
+</Package>

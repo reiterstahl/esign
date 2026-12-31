@@ -1,5 +1,7 @@
 //! Los diálogos del sistema para elegir archivos.
 
+#[cfg(any(windows, target_os = "macos"))]
+use crate::idioma::t;
 use std::path::{Path, PathBuf};
 
 pub type Filtro = (&'static str, &'static [&'static str]);
@@ -9,7 +11,7 @@ pub const IMAGENES: Filtro = ("Imágenes PNG o JPG", &["png", "jpg", "jpeg"]);
 
 #[cfg(any(windows, target_os = "macos"))]
 fn dialogo(ventana: &slint::Window, (nombre, extensiones): Filtro, carpeta: Option<&Path>) -> rfd::FileDialog {
-    let d = rfd::FileDialog::new().set_parent(&ventana.window_handle()).add_filter(nombre, extensiones);
+    let d = rfd::FileDialog::new().set_parent(&ventana.window_handle()).add_filter(t(nombre), extensiones);
     match carpeta {
         Some(c) => d.set_directory(c),
         None => d,
@@ -35,7 +37,7 @@ pub fn guardar(v: &slint::Window, filtro: Filtro, propuesta: &Path) -> Option<Pa
 /// Un aviso del sistema, para cuando no hay ventana.
 #[cfg(any(windows, target_os = "macos"))]
 pub fn avisar(mensaje: &str) {
-    rfd::MessageDialog::new().set_title("eSign").set_description(mensaje).show();
+    rfd::MessageDialog::new().set_title("eSign").set_description(t(mensaje)).show();
 }
 
 #[cfg(not(any(windows, target_os = "macos")))]

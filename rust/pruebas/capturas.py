@@ -33,7 +33,8 @@ DOCUMENTOS.mkdir(parents=True)
 shutil.copy(COMPILADO / "debug" / "esign", PROGRAMA)
 shutil.copy(next(Path(pypdfium2_raw.__file__).parent.glob("libpdfium.*")), PROGRAMA)
 ENTORNO = {**os.environ, "DISPLAY": ":30", "XDG_DATA_HOME": str(CASA), "SLINT_SCALE_FACTOR": str(ESCALA), "ESIGN_PRUEBA_AGENTE": "1",
-           "ESIGN_PRUEBA_MODULO": MODULO, "ESIGN_PRUEBA_TSA": f"{BASE}/tsa", "ESIGN_PRUEBA_RAIZ": str(T / "raiz.pem")}
+           "ESIGN_PRUEBA_MODULO": MODULO, "ESIGN_PRUEBA_TSA": f"{BASE}/tsa", "ESIGN_PRUEBA_RAIZ": str(T / "raiz.pem"),
+           "ESIGN_PRUEBA_IDIOMA": "es-CR"}
 ENTORNO.pop("WAYLAND_DISPLAY", None)
 subprocess.Popen(["Xvfb", ":30", "-nocursor", "-fbdir", T, "-screen", "0", f"{ANCHO * ESCALA}x{ALTO * ESCALA}x24"], stderr=subprocess.DEVNULL)
 sleep(1)

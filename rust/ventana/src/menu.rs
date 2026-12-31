@@ -3,6 +3,7 @@
 //! Python: al reemplazarla quedan apuntando a este programa.
 #![cfg(windows)]
 
+use crate::idioma::t;
 use std::path::Path;
 use windows::Win32::UI::Shell::{SHCNE_ASSOCCHANGED, SHCNF_IDLIST, SHChangeNotify};
 use windows_registry::{CURRENT_USER, Result, Type};
@@ -18,12 +19,12 @@ fn valores(ejecutable: &Path) -> Vec<(String, &'static str, String)> {
     let comando = format!("\"{programa}\" \"%1\"");
     let v = |ruta: &str, nombre, valor: &str| (ruta.to_string(), nombre, valor.to_string());
     vec![
-        v(VERBO, "", "Firmar con eSign"),
+        v(VERBO, "", &t("Firmar con eSign")),
         v(VERBO, "Icon", &format!("\"{programa}\",0")),
         // Con «Player», Windows muestra la opción hasta con 100 PDF elegidos; con «Document» el tope es 15.
         v(VERBO, "MultiSelectModel", "Player"),
         v(&format!(r"{VERBO}\command"), "", &comando),
-        v(PROGID, "", "Documento PDF"),
+        v(PROGID, "", &t("Documento PDF")),
         v(&format!(r"{PROGID}\shell\open\command"), "", &comando),
         v(APLICACION, "FriendlyAppName", "eSign"),
         v(&format!(r"{APLICACION}\SupportedTypes"), ".pdf", ""),

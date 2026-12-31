@@ -182,6 +182,9 @@ export global Estado {
     callback cerrar-dialogo();
     callback abrir-acerca();
     callback ver-licencia();
+    // 0 el del sistema, 1 español, 2 inglés.
+    in property <int> idioma;
+    callback elegir-idioma(int);
 
     // Actualizaciones
     in property <bool> puede-actualizar;
@@ -196,10 +199,13 @@ export global Estado {
     in property <bool> puede-reiniciar;
     in property <string> buscar-texto;
     in property <bool> descarga-manual;
+    // De la Microsoft Store: ahí se actualiza.
+    in property <bool> en-tienda;
     callback alternar-automaticas();
     callback buscar-actualizacion();
     callback reiniciar-para-instalar();
     callback descargar-instalador();
+    callback abrir-tienda();
 
     // Mi firma
     in property <bool> firma-lista;

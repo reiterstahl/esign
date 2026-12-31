@@ -2,8 +2,7 @@
 
 use esign::acerca::Acerca;
 use esign::actualizar::{self, Canal, Modo};
-use esign::{app, dialogos, instancia};
-use esign_motor::sistema::carpeta_datos;
+use esign::{app, dialogos, idioma, instancia, tienda};
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::Duration;
@@ -11,8 +10,9 @@ use std::time::Duration;
 fn main() -> ExitCode {
     #[cfg(windows)]
     let carpeta_segura = esign_motor::sistema::no_buscar_dll_en_la_carpeta_actual();
+    let carpeta = tienda::carpeta_datos();
+    idioma::iniciar(&carpeta);
     actualizar::al_arrancar();
-    let carpeta = carpeta_datos();
     #[cfg(windows)]
     if let Err(e) = carpeta_segura {
         actualizar::registrar(&carpeta, &format!("Las DLL se siguen buscando en la carpeta actual: {e}"));
@@ -32,7 +32,7 @@ fn main() -> ExitCode {
         .map(|r| std::path::absolute(&r).unwrap_or(r))
         .collect();
     // La versión portátil de Windows no se cruza con la instalada. En macOS hay una sola.
-    let unica = cfg!(target_os = "macos") || instancia::instalada().is_some();
+    let unica = cfg!(target_os = "macos") || instancia::instalada().is_some() || tienda::familia().is_some();
     let cerrojo = match unica.then(|| instancia::tomar(&carpeta, "instancia.lock")) {
         Some(Ok(None)) => return pasar(&carpeta, &archivos),
         Some(Ok(cerrojo)) => cerrojo,

@@ -2,7 +2,7 @@
 # Prueba el motor de Linux contra las bibliotecas de la versión en Python.
 #   correr.sh firma [--sinpe]   Firma con una autoridad propia. Con --sinpe, los sellos los da el servicio real.
 #   correr.sh avisos            Compara cada diseño del aviso.
-#   correr.sh usar tarjeta      Firma usando la ventana, como una persona: monitor, inicio, tarjeta, gaudi, repetir, office o acerca.
+#   correr.sh usar tarjeta      Firma usando la ventana, como una persona: monitor, inicio, tarjeta, gaudi, repetir, office, acerca o ingles.
 #                               Antes: ./en-docker.sh cargo build -p esign --features pruebas
 #   correr.sh capturas claro    Saca las capturas del README en target/capturas: claro, oscuro o demo. Usa la misma compilación.
 set -euo pipefail

@@ -6,7 +6,7 @@ import { Paso, Pie } from "panel.slint";
 component Volver inherits HorizontalLayout {
     alignment: start;
     Pulsable {
-        nombre: "Volver al aviso"; activo: !Estado.ocupado; height: 36px; border-radius: 8px;
+        nombre: @tr("Volver al aviso"); activo: !Estado.ocupado; height: 36px; border-radius: 8px;
         background: self.encima ? Tema.hundido : transparent;
         pulsado => { Estado.volver(); }
         HorizontalLayout {
@@ -18,7 +18,7 @@ component Volver inherits HorizontalLayout {
                     commands: "M5.5 0.5L0.5 5.5L5.5 10.5"; stroke: Tema.tenue; stroke-width: 2px;
                 }
             }
-            Text { text: "Volver al aviso"; color: Tema.tenue; font-family: Tema.media; vertical-alignment: center; }
+            Text { text: @tr("Volver al aviso"); color: Tema.tenue; font-family: Tema.media; vertical-alignment: center; }
         }
     }
 }
@@ -42,9 +42,9 @@ export component Datos-de-la-persona inherits VerticalLayout {
     spacing: 12px;
     VerticalLayout {
         spacing: 6px;
-        Etiqueta { text: "Nombre, igual que en el certificado"; }
+        Etiqueta { text: @tr("Nombre, igual que en el certificado"); }
         campo-nombre := Campo {
-            nombre: "Nombre, igual que en el certificado"; texto <=> root.nombre; activo: !Estado.ocupado;
+            nombre: @tr("Nombre, igual que en el certificado"); texto <=> root.nombre; activo: !Estado.ocupado;
             editado => { root.cambio(); }
         }
     }
@@ -52,17 +52,17 @@ export component Datos-de-la-persona inherits VerticalLayout {
         spacing: 10px;
         VerticalLayout {
             spacing: 6px; width: 124px;
-            Etiqueta { text: "Documento"; }
+            Etiqueta { text: @tr("Documento"); }
             Lista {
-                etiqueta: "Documento"; opciones: Estado.tipos; elegida: root.tipo; activo: !Estado.ocupado;
+                etiqueta: @tr("Documento"); opciones: Estado.tipos; elegida: root.tipo; activo: !Estado.ocupado;
                 elegir(i) => { root.elegir-tipo(i); }
             }
         }
         VerticalLayout {
             spacing: 6px;
-            Etiqueta { text: "Número"; }
+            Etiqueta { text: @tr("Número"); }
             Campo {
-                nombre: "Número"; texto <=> root.numero; sugerencia: root.tipo == 0 ? "0-0000-0000" : ""; activo: !Estado.ocupado;
+                nombre: @tr("Número"); texto <=> root.numero; sugerencia: root.tipo == 0 ? "0-0000-0000" : ""; activo: !Estado.ocupado;
                 editado => { root.cambio(); }
             }
         }
@@ -75,7 +75,7 @@ export component Con-tarjeta inherits Rectangle {
         Paso {
             vertical-stretch: 1; separacion: 22px;
             Volver { }
-            Titulo { text: "Firmar con tarjeta"; }
+            Titulo { text: @tr("Firmar con tarjeta"); }
             Ficha {
                 Text { text: Estado.tarjeta-nombre; color: Tema.texto; font-family: Tema.fuerte; font-size: 17px; wrap: word-wrap; }
                 Text { text: Estado.tarjeta-identificacion; color: Tema.tenue; font-size: 14.5px; wrap: word-wrap; }
@@ -83,7 +83,7 @@ export component Con-tarjeta inherits Rectangle {
             }
             VerticalLayout {
                 spacing: 6px;
-                Etiqueta { text: "Copia firmada"; }
+                Etiqueta { text: @tr("Copia firmada"); }
                 HorizontalLayout {
                     spacing: 12px;
                     VerticalLayout {
@@ -92,15 +92,15 @@ export component Con-tarjeta inherits Rectangle {
                         Text { text: Estado.destino-carpeta; color: Tema.tenue; font-size: 13.5px; overflow: elide; min-width: 0px; }
                     }
                     if Estado.puede-cambiar-destino: Boton {
-                        texto: "Cambiar"; relleno: 14px; activo: !Estado.ocupado; pulsado => { Estado.cambiar-destino(); }
+                        texto: @tr("Cambiar"); relleno: 14px; activo: !Estado.ocupado; pulsado => { Estado.cambiar-destino(); }
                     }
                 }
             }
             VerticalLayout {
                 spacing: 6px;
-                Etiqueta { text: "PIN de la tarjeta"; }
+                Etiqueta { text: @tr("PIN de la tarjeta"); }
                 pin := Campo {
-                    nombre: "PIN de la tarjeta"; secreto: true; mal: Estado.pin-mal; activo: !Estado.revisar-tarjeta && !Estado.ocupado;
+                    nombre: @tr("PIN de la tarjeta"); secreto: true; mal: Estado.pin-mal; activo: !Estado.revisar-tarjeta && !Estado.ocupado;
                     texto <=> Estado.pin;
                     editado => { Estado.pin-editado(); }
                     aceptado => { Estado.firmar-con-tarjeta(); }
@@ -108,9 +108,9 @@ export component Con-tarjeta inherits Rectangle {
                 if Estado.aviso-pin != "": Ayuda { text: Estado.aviso-pin; }
                 if Estado.error-tarjeta != "": Aviso-error { texto: Estado.error-tarjeta; }
                 if Estado.revisar-tarjeta: Boton {
-                    texto: "Volver a detectar tarjeta"; activo: !Estado.ocupado; pulsado => { Estado.volver-a-detectar(); }
+                    texto: @tr("Volver a detectar tarjeta"); activo: !Estado.ocupado; pulsado => { Estado.volver-a-detectar(); }
                 }
-                if Estado.ofrecer-soporte: Enlace { texto: "Ir a Soporte Firma Digital"; pulsado => { Estado.ir-a-soporte(); } }
+                if Estado.ofrecer-soporte: Enlace { texto: @tr("Ir a Soporte Firma Digital"); pulsado => { Estado.ir-a-soporte(); } }
             }
         }
         Pie {
@@ -128,7 +128,7 @@ export component Con-gaudi inherits Rectangle {
         Paso {
             vertical-stretch: 1; separacion: 22px;
             Volver { }
-            Titulo { text: "Firmar con GAUDI"; }
+            Titulo { text: @tr("Firmar con GAUDI"); }
             datos := Datos-de-la-persona {
                 nombre <=> Estado.gaudi-nombre; numero <=> Estado.gaudi-numero; tipo: Estado.gaudi-tipo;
                 cambio => { Estado.gaudi-editado(); }
@@ -136,20 +136,20 @@ export component Con-gaudi inherits Rectangle {
             }
             Ficha {
                 Text {
-                    text: "Retirá la tarjeta del lector antes de continuar, para que GAUDI pida la aprobación en tu teléfono.";
+                    text: @tr("Retirá la tarjeta del lector antes de continuar, para que GAUDI pida la aprobación en tu teléfono.");
                     color: Tema.tenue; font-size: 14.5px; wrap: word-wrap;
                 }
             }
             if Estado.sin-aviso: Ayuda {
-                text: "Este PDF ya tiene una firma. La tuya va sin aviso visible y queda en el panel de firmas del PDF. Para que se vea en la página, firmá con la tarjeta.";
+                text: @tr("Este PDF ya tiene una firma. La tuya va sin aviso visible y queda en el panel de firmas del PDF. Para que se vea en la página, firmá con la tarjeta.");
             }
             if Estado.gaudi-etiquetado: VerticalLayout {
                 spacing: 6px;
                 Casilla {
-                    texto: "Compatibilidad con Acrobat"; marcada: Estado.gaudi-acrobat; activo: !Estado.ocupado;
+                    texto: @tr("Compatibilidad con Acrobat"); marcada: Estado.gaudi-acrobat; activo: !Estado.ocupado;
                     pulsado => { Estado.alternar-acrobat(); }
                 }
-                Ayuda { text: "Quita las etiquetas de accesibilidad de la copia antes de firmarla."; }
+                Ayuda { text: @tr("Quita las etiquetas de accesibilidad de la copia antes de firmarla."); }
             }
             if Estado.error-gaudi != "": Aviso-error { texto: Estado.error-gaudi; }
         }
@@ -164,7 +164,7 @@ component Marca inherits Rectangle {
     in property <int> situacion;
     width: 28px; height: 28px;
     accessible-role: image;
-    accessible-label: root.situacion == 0 ? "Listo" : root.situacion == 1 ? "En curso" : root.situacion == 2 ? "Pendiente" : "Requiere revisión";
+    accessible-label: root.situacion == 0 ? @tr("Listo") : root.situacion == 1 ? @tr("En curso") : root.situacion == 2 ? @tr("Pendiente") : @tr("Requiere revisión");
     if root.situacion == 0: Rectangle {
         width: 26px; height: 26px; border-radius: 13px; background: Tema.valido;
         Path {
@@ -222,34 +222,34 @@ export component Avance inherits Rectangle {
             if Estado.copia-archivo != "": Ficha {
                 Enlace { texto: Estado.copia-archivo; alineado: left; pulsado => { Estado.abrir-copia(); } }
                 Ayuda { text: Estado.copia-carpeta; }
-                Enlace { texto: "Mostrar en la carpeta"; alineado: left; pulsado => { Estado.mostrar-en-carpeta(); } }
-                Enlace { texto: "Abrir el validador del BCCR"; alineado: left; pulsado => { Estado.abrir-validador(); } }
+                Enlace { texto: @tr("Mostrar en la carpeta"); alineado: left; pulsado => { Estado.mostrar-en-carpeta(); } }
+                Enlace { texto: @tr("Abrir el validador del BCCR"); alineado: left; pulsado => { Estado.abrir-validador(); } }
             }
             if Estado.nota-pasos != "": Ayuda { text: Estado.nota-pasos; }
             if Estado.error-pasos != "": Aviso-error { texto: Estado.error-pasos; }
         }
         if Estado.pie == 1: Pie {
-            Boton { texto: "Comprobar la firma"; principal: true; activo: !Estado.ocupado; pulsado => { Estado.comprobar-gaudi(); } }
+            Boton { texto: @tr("Comprobar la firma"); principal: true; activo: !Estado.ocupado; pulsado => { Estado.comprobar-gaudi(); } }
             if Estado.gaudi-asistida: Boton {
-                texto: "Mostrar la copia en el Finder"; activo: !Estado.ocupado; pulsado => { Estado.mostrar-copia-gaudi(); }
+                texto: @tr("Mostrar la copia en el Finder"); activo: !Estado.ocupado; pulsado => { Estado.mostrar-copia-gaudi(); }
             }
-            Boton { texto: "Elegir el archivo firmado"; activo: !Estado.ocupado; pulsado => { Estado.elegir-gaudi(); } }
-            Enlace { texto: "Reconectar y reenviar"; activo: !Estado.ocupado; pulsado => { Estado.reenviar-gaudi(); } }
-            Enlace { texto: "Cancelar"; activo: !Estado.ocupado; pulsado => { Estado.cancelar-gaudi(); } }
+            Boton { texto: @tr("Elegir el archivo firmado"); activo: !Estado.ocupado; pulsado => { Estado.elegir-gaudi(); } }
+            Enlace { texto: @tr("Reconectar y reenviar"); activo: !Estado.ocupado; pulsado => { Estado.reenviar-gaudi(); } }
+            Enlace { texto: @tr("Cancelar"); activo: !Estado.ocupado; pulsado => { Estado.cancelar-gaudi(); } }
         }
         if Estado.pie == 2: Pie {
-            Boton { texto: "Enviar el siguiente PDF"; principal: true; activo: !Estado.ocupado; pulsado => { Estado.gaudi-siguiente(); } }
-            Enlace { texto: "Terminar por ahora"; activo: !Estado.ocupado; pulsado => { Estado.pausar-lote(); } }
+            Boton { texto: @tr("Enviar el siguiente PDF"); principal: true; activo: !Estado.ocupado; pulsado => { Estado.gaudi-siguiente(); } }
+            Enlace { texto: @tr("Terminar por ahora"); activo: !Estado.ocupado; pulsado => { Estado.pausar-lote(); } }
         }
         if Estado.pie == 3: Pie {
             HorizontalLayout {
                 spacing: 8px;
-                Boton { texto: "Regresar"; relleno: 6px; horizontal-stretch: 1; activo: !Estado.ocupado; pulsado => { Estado.regresar(); } }
+                Boton { texto: @tr("Regresar"); relleno: 6px; horizontal-stretch: 1; activo: !Estado.ocupado; pulsado => { Estado.regresar(); } }
                 Boton {
-                    texto: "Nuevo"; relleno: 6px; principal: true; height: 44px; horizontal-stretch: 1; activo: !Estado.ocupado;
+                    texto: @tr("Nuevo"); relleno: 6px; principal: true; height: 44px; horizontal-stretch: 1; activo: !Estado.ocupado;
                     pulsado => { Estado.nuevo(); }
                 }
-                Boton { texto: "Salir"; relleno: 6px; peligro: true; horizontal-stretch: 1; activo: !Estado.ocupado; pulsado => { Estado.salir(); } }
+                Boton { texto: @tr("Salir"); relleno: 6px; peligro: true; horizontal-stretch: 1; activo: !Estado.ocupado; pulsado => { Estado.salir(); } }
             }
         }
     }
