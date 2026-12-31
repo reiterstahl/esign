@@ -61,8 +61,9 @@ function Color($x, $y) { $q = Punto $x $y; $b = New-Object Drawing.Bitmap 1, 1; 
 # Los textos de la ventana, como los lee un lector de pantalla.
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 function Dice($texto) {
-  $que = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::NameProperty), $texto
-  Espera 60 { $null -ne [Windows.Automation.AutomationElement]::FromHandle($script:h).FindFirst([Windows.Automation.TreeScope]::Descendants, $que) } }
+  # «$que» es de Espera: con ese nombre, adentro se vería el suyo.
+  $buscado = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::NameProperty), $texto
+  Espera 60 { $null -ne [Windows.Automation.AutomationElement]::FromHandle($script:h).FindFirst([Windows.Automation.TreeScope]::Descendants, $buscado) } }
 function Cierra { [void][W]::PostMessage($script:h, 0x10, 0, 0); if (-not $script:p.WaitForExit(8000)) { $script:p.Kill(); Exige $false 'cierra' } }
 function Prefiere($que, $recientes = @()) {
   New-Item $datos -ItemType Directory -Force | Out-Null
