@@ -105,7 +105,7 @@ jobs:
       - name: Compilar aparte el ejecutable para el canal local
         shell: powershell
         env:
-          RUSTFLAGS: -C target-feature=+crt-static
+          RUSTFLAGS: -C target-feature=+crt-static -C link-arg=/Brepro
           AWS_LC_SYS_PREBUILT_NASM: '1'
         run: |
           # dist ya está completo. El segundo ejecutable no se empaqueta ni se publica.
